@@ -95,6 +95,7 @@
       <button class="main" id="h-start">はじめる</button>
       <button class="sm" id="h-edit">なおす</button>
       <button class="sm" id="h-link">リンクをコピー</button>
+      <button class="sm" id="h-send">みんなの譜面に送る</button>
       <button class="sm" id="h-del">けす</button>
       <button class="sm" id="h-back">もどる</button>
     </div>
@@ -186,12 +187,12 @@
   <div class="row">
     <button class="main" id="sv-play">あそぶ</button>
     <button id="sv-link">リンクをコピー</button>
-    <button id="sv-line">一覧用の1行をコピー</button>
+    <button id="sv-send">みんなの譜面に送る</button>
     <button class="sm" id="sv-menu">一覧へ</button>
   </div>
   <p class="dim" id="sv-msg"></p>
-  <p class="dim">リンクを送ると、相手はそのまま遊べる。<br>「みんなの譜面」に載せるには、下の1行を <b>charts.js</b> の <b>];</b> の前に足して、Pull Request を出す。</p>
-  <textarea id="sv-text" readonly></textarea>
+  <p class="dim">リンクを送ると、相手はそのまま遊べる。<br>「みんなの譜面に送る」を押すと、確かめたあとで、みんなの一覧に出る（すぐには出ない）。<br>送ると、曲名と「作った人」の名前がだれにでも見える。本名は書かない。</p>
+  <input type="text" id="sv-text" readonly hidden style="width:min(560px,92%)">
 </div>
 
 <div class="screen mid" id="s-result" hidden>
@@ -280,6 +281,36 @@ function unpackChart(s) {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
     return cleanChart({ video: o.v, title: o.t, by: o.b, bpm: o.m, off: o.o, notes: o.n });
   } catch (_) { return null; }
+}
+
+// ---------- みんなの譜面（Firestore） ----------
+// 送った譜面は ok:false で入り、確かめたあとで ok:true になったものだけが一覧に出る。
+// 書きかえと消すのは、ここからはできない（決まりは firebase/firestore.rules）。ログインも鍵もいらない
+const DB = 'https://firestore.googleapis.com/v1/projects/loohcs-games/databases/(default)/documents';
+const dbId = c => fnv([c.video, c.notes, c.title, c.by].join('|')).toString(36);
+function toDoc(c) {
+  const S = v => ({ stringValue: String(v) }), N = v => ({ doubleValue: Number(v) || 0 });
+  return { fields: { video: S(c.video), title: S(c.title), by: S(c.by), bpm: N(c.bpm), off: N(c.off), notes: S(c.notes), ok: { booleanValue: false } } };
+}
+// 一覧の答えから、読める譜面だけを取り出す。新しい順
+function fromDocs(rows) {
+  const val = v => !v || typeof v !== 'object' ? undefined : 'stringValue' in v ? v.stringValue : 'doubleValue' in v ? v.doubleValue : 'integerValue' in v ? Number(v.integerValue) : undefined;
+  return (Array.isArray(rows) ? rows : []).map(r => {
+    const d = r && r.document, f = d && d.fields; if (!f || typeof f !== 'object') return null;
+    const c = cleanChart({ video: val(f.video), title: val(f.title), by: val(f.by), bpm: val(f.bpm), off: val(f.off), notes: val(f.notes) });
+    return c && { c, at: Date.parse(d.createTime) || 0 };
+  }).filter(Boolean).sort((a, b) => b.at - a.at).map(x => x.c);
+}
+const dbPost = (fetchFn, url, body) => fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function dbList(fetchFn) {
+  const r = await dbPost(fetchFn, DB + ':runQuery', { structuredQuery: { from: [{ collectionId: 'charts' }], where: { fieldFilter: { field: { fieldPath: 'ok' }, op: 'EQUAL', value: { booleanValue: true } } }, limit: 500 } });
+  if (!r.ok) throw new Error('db ' + r.status);
+  return fromDocs(await r.json());
+}
+// 'sent' 送った ／ 'dup' 同じ譜面がもうある（同じ番号には二度書けない） ／ 'fail' 届かなかった
+async function dbSend(c, fetchFn) {
+  try { const r = await dbPost(fetchFn, DB + '/charts?documentId=' + dbId(c), toDoc(c)); return r.ok ? 'sent' : r.status === 403 || r.status === 409 ? 'dup' : 'fail'; }
+  catch (_) { return 'fail'; }
 }
 function levelOf(notes) {
   if (!notes.length) return '';
@@ -719,6 +750,13 @@ function runTests() {
   { const g = makeGame([{ t: 1, lane: 0, d: 2 }]); laneDown(g, 0, 1); g.held[0].free = true; const u = laneUp(g, 0, 1.2); gameUpdate(g, 3.01);
     T('長い印：一時停止をまたいだら、離しても MISS にしない', u === null && g.n[0] === 0 && g.n[3] === 2 && g.ended); }
   T('譜面の番号は中身で決まる', chartId('a', 'd1') === chartId('a', 'd1') && chartId('a', 'd1') !== chartId('a', 'd2') && chartId('a', 'd1') !== chartId('b', 'd1'));
+  { const c = cleanChart({ video: 'jNQXAC9IVRw', title: '曲の名前 ♪', by: 'だれか', bpm: 128, off: .2, notes: enc }), doc = toDoc(c);
+    const back = fromDocs([{ readTime: 'x' }, null, { document: { fields: doc.fields, createTime: '2026-11-29T00:00:00Z' } }]);
+    T('みんなの譜面：送る形にして、一覧の答えから戻す', back.length === 1 && JSON.stringify(back[0]) === JSON.stringify(c) && doc.fields.ok.booleanValue === false, JSON.stringify(back[0]).length + '文字');
+    const mk = (notes, time, bpm) => ({ document: { fields: { ...doc.fields, notes: { stringValue: notes }, bpm }, createTime: time } });
+    const l = fromDocs([mk('d100', '2026-11-01T00:00:00Z', { integerValue: '90' }), mk('ごみ', '2026-11-02T00:00:00Z', doc.fields.bpm), mk('f200', '2026-11-03T00:00:00Z', { stringValue: 'x' }), { document: {} }]);
+    T('みんなの譜面：読めないものは外し、新しい順にならべる', l.length === 2 && l[0].notes === 'f200' && l[0].bpm === 0 && l[1].notes === 'd100' && l[1].bpm === 90 && fromDocs({ error: 1 }).length === 0);
+    T('みんなの譜面：番号は曲名と作った人でも変わり、ルールの形に合う', dbId(c) === dbId({ ...c }) && dbId(c) !== dbId({ ...c, title: 'x' }) && dbId(c) !== dbId({ ...c, by: 'x' }) && /^[0-9a-z]{1,13}$/.test(dbId(c)), dbId(c)); }
   return out;
 }
 
@@ -806,17 +844,45 @@ function runTests() {
 
   // ----- 譜面の一覧 -----
   const cleanList = a => (Array.isArray(a) ? a : []).map(cleanChart).filter(Boolean); // 読めない譜面は、その1件だけ外す
-  const pubList = () => cleanList(window.CHARTS);
+  let dbCharts = cleanList(store.get('pubcache', [])), dbFail = false; // 前に読んだ分を先に出し、届いたら入れかえる
+  const pubList = () => { // charts.js の分と、DB の分。同じ譜面は1つに
+    const seen = new Set();
+    return cleanList(window.CHARTS).concat(dbCharts).filter(r => { const id = chartId(r.video, r.notes); return !seen.has(id) && !!seen.add(id); });
+  };
+  const sentIds = () => { const a = store.get('sent', []); return Array.isArray(a) ? a : []; };
+  const rowOf = c => ({ video: c.video, title: c.title, by: c.by, bpm: c.bpm, off: c.off, notes: c.str });
+  // 送るボタンの見た目。みんなの譜面にもうあるものと、送ったものは押せない
+  function sendBtn(btn) {
+    const isPub = cur.kind === 'pub' || pubList().some(r => chartId(r.video, r.notes) === cur.id), sent = sentIds().includes(dbId(rowOf(cur)));
+    btn.hidden = cur.kind === 'pub'; btn.disabled = isPub || sent; btn.textContent = isPub ? 'みんなの譜面にある' : sent ? '送ってある' : 'みんなの譜面に送る';
+  }
+  async function sendCur(btn, msgEl) {
+    const c = cur, row = rowOf(c);
+    btn.disabled = true; msgEl.textContent = '送っている…';
+    const res = await dbSend(row, (u, o) => fetch(u, o));
+    if (res !== 'fail') store.set('sent', [...new Set(sentIds().concat(dbId(row)))].slice(-500));
+    if (cur !== c) return;
+    sendBtn(btn);
+    msgEl.textContent = res === 'sent' ? '送った。確かめたあとで「みんなの譜面」に出る（すぐには出ない）。' : res === 'dup' ? '同じ譜面が、もう送ってある。' : '送れなかった。ネットワークを確かめて、もう一度。';
+  }
+  function loadPub() {
+    dbList((u, o) => fetch(u, o)).then(l => { dbCharts = l; dbFail = false; store.set('pubcache', l); }, () => { dbFail = true; }).then(() => {
+      if (state !== 'menu') return;
+      const a = document.activeElement, at = a && a.closest && a.closest('#list') ? [...$('list').querySelectorAll('button')].indexOf(a) : -1;
+      buildMenu($('mn-msg').textContent);
+      if (at >= 0) { const b = $('list').querySelectorAll('button'); if (b.length) b[Math.min(at, b.length - 1)].focus(); }
+    });
+  }
   const mineList = () => cleanList(store.get('charts', []));
   const toChart = (r, kind, idx) => ({ video: r.video, title: r.title || '（名前なし）', by: r.by || '', bpm: r.bpm || 0, off: r.off || 0, str: r.notes, notes: decNotes(r.notes), id: chartId(r.video, r.notes), kind, idx });
   const linkOf = c => location.origin + location.pathname + '#c=' + packChart({ ...c, notes: c.str });
-  const lineOf = c => `  { video: ${JSON.stringify(c.video)}, title: ${JSON.stringify(c.title)}, by: ${JSON.stringify(c.by)}, bpm: ${c.bpm}, off: ${c.off}, notes: ${JSON.stringify(c.str)} },`;
   function buildMenu(msg) {
     const list = $('list'); list.textContent = '';
     const groups = [['みんなの譜面', pubList().map((r, i) => toChart(r, 'pub', i))], ['じぶんの譜面・もらった譜面', mineList().map((r, i) => toChart(r, 'mine', i))]];
     for (const [name, arr] of groups) {
       const h = document.createElement('h2'); h.textContent = name; list.appendChild(h);
-      if (!arr.length) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = 'まだない。「あたらしく作る」から最初の1つを。'; list.appendChild(p); }
+      if (name === 'みんなの譜面' && dbFail) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = 'みんなの譜面を読みこめなかった（ネットワークを確かめる）。前に読んだ分だけ出している。'; list.appendChild(p); }
+      else if (!arr.length) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = name === 'みんなの譜面' ? 'まだない。作った譜面を保存して「みんなの譜面に送る」を押すと、確かめたあとでここに出る。' : 'まだない。「あたらしく作る」から最初の1つを。'; list.appendChild(p); }
       for (const c of arr) {
         const b = document.createElement('button'); b.className = 'chart';
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = `https://i.ytimg.com/vi/${c.video}/mqdefault.jpg`; img.onerror = () => { img.style.visibility = 'hidden'; };
@@ -843,7 +909,7 @@ function runTests() {
     state = 'howto'; P.pause();
     $('h-title').textContent = cur.title;
     $('h-info').textContent = `${levelOf(cur.notes)}　印 ${cur.notes.length}こ　${fmtTime(cur.notes[cur.notes.length - 1].t)}${cur.by ? '　作：' + cur.by : ''}`;
-    $('h-edit').hidden = $('h-del').hidden = cur.kind !== 'mine'; $('h-del').textContent = 'けす'; $('h-msg').textContent = ''; $('h-linktext').hidden = true;
+    $('h-edit').hidden = $('h-del').hidden = cur.kind !== 'mine'; $('h-del').textContent = 'けす'; $('h-msg').textContent = ''; $('h-linktext').hidden = true; sendBtn($('h-send'));
     show('p-howto');
   }
   function startPlay(chart, opt) {
@@ -948,8 +1014,8 @@ function runTests() {
     const ok = store.set('charts', mine);
     cur = toChart(r, 'mine', idx); draft = null; P.pause();
     $('sv-title').textContent = ok ? '保存した' : 'このブラウザには保存できなかった';
-    $('sv-where').textContent = ok ? 'この譜面は、このブラウザの「じぶんの譜面」に入った。' : 'ブラウザの保存先が使えない。この画面を閉じると譜面は消える。いま、リンクか下の1行をコピーして控えておく。';
-    $('sv-text').value = lineOf(cur); $('sv-msg').textContent = linkOf(cur).length > 6000 ? 'リンクがとても長い。送れないときは、一覧用の1行を使う。' : '';
+    $('sv-where').textContent = ok ? 'この譜面は、このブラウザの「じぶんの譜面」に入った。' : 'ブラウザの保存先が使えない。この画面を閉じると譜面は消える。いま、リンクをコピーして控えておく。';
+    $('sv-text').hidden = true; sendBtn($('sv-send')); $('sv-msg').textContent = linkOf(cur).length > 6000 ? 'リンクがとても長い。送れないときは「みんなの譜面に送る」を使う。' : '';
     state = 'saved'; show('s-saved');
   }
 
@@ -1062,7 +1128,8 @@ function runTests() {
   $('ps-retry').onclick = () => startPlay(cur, playOpt);
   $('ps-quit').onclick = () => { if (playOpt.back === 'make') { P.pause(); g = null; state = 'make'; refreshMake(''); show('p-make'); } else toMenu(); };
   $('sv-play').onclick = () => openChart(cur); $('sv-menu').onclick = () => toMenu();
-  $('sv-link').onclick = () => copy(linkOf(cur), $('sv-msg')); $('sv-line').onclick = () => copy(lineOf(cur), $('sv-msg'));
+  $('sv-link').onclick = () => copy(linkOf(cur), $('sv-msg'), $('sv-text')); $('sv-send').onclick = () => sendCur($('sv-send'), $('sv-msg'));
+  $('h-send').onclick = () => sendCur($('h-send'), $('h-msg'));
   $('r-retry').onclick = () => openChart(cur); $('r-menu').onclick = () => toMenu();
 
   // 始まるのを待っている間の知らせ。広告の間は、プレーヤーは「始まっていない」と言いながら時刻だけ進む
@@ -1107,6 +1174,7 @@ function runTests() {
     if (kept) history.replaceState(null, '', location.pathname + location.search); // 保存できなかったときは、リンクを残しておく
     buildMenu(); show('s-menu'); openChart(toChart(mine[idx], 'mine', idx));
   } else toMenu(m ? 'リンクの譜面を読めなかった。' : '');
+  loadPub();
   requestAnimationFrame(frame);
   window.__db = { get state() { return state; }, get g() { return g; }, get draft() { return draft; }, get fit() { return fit; }, get armed() { return armed; }, P, now, view };
 })();
