@@ -26,6 +26,7 @@ const TEST=Q.has('test'),AUTO=Q.has('auto');
 
 //CORE> ここから下は画面なしで動く部分（盤を作る、開く、旗、推理）
 const DIFFS=[
+ {id:'intro',name:'入門',w:7,h:7,m:5},
  {id:'easy',name:'初級',w:9,h:9,m:10},
  {id:'mid',name:'中級',w:16,h:16,m:40},
  {id:'hard',name:'上級',w:30,h:16,m:99}];
@@ -85,7 +86,7 @@ function canSolve(w,h,m,mine,num,start){
 function newGame(d,seed,portrait){
  const flip=portrait&&d.w>d.h,w=flip?d.h:d.w,h=flip?d.w:d.h,n=w*h;
  return{d,w,h,m:d.m,n,seed:seed>>>0,mine:null,num:null,st:new Uint8Array(n),opened:0,flags:0,state:'ready',sure:false,tries:0,
-  hit:-1,endO:-1,t0:0,tEnd:0,penalty:0,hints:0,
+  hit:-1,endO:-1,t0:0,tEnd:0,penalty:0,hints:0,charm:1,saved:null,
   ra:new Float64Array(n),fa:new Float64Array(n),ed:new Float64Array(n),cx:(w/2)|0,cy:(h/2)|0,sx:-1,sy:-1,
   msg:'',msgT:-1e9,hint:null,press:null,petals:null,record:false}}
 function build(g,start){
@@ -97,6 +98,7 @@ function build(g,start){
 function openCell(g,i,now){
  if(g.state==='won'||g.state==='lost'||g.st[i]!==0)return[];
  if(g.state==='ready'){build(g,i);g.state='play';g.t0=now}
+ if(g.mine[i]&&g.charm>0){g.charm--;g.st[i]=2;g.flags++;g.penalty+=30;g.saved={i,t:now};return[]}
  if(g.mine[i]){g.st[i]=1;g.state='lost';g.hit=i;g.endO=i;g.tEnd=now;return[i]}
  const N=nbl(g.w,g.h),out=[],s=[i];
  while(s.length){const j=s.pop();if(g.st[j]!==0)continue;g.st[j]=1;g.opened++;out.push(j);if(g.num[j]===0)for(const q of N[j])if(g.st[q]===0)s.push(q)}
@@ -143,7 +145,7 @@ let themeName=Q.get('theme')||store('theme')||'light';if(!THEMES[themeName])them
 let TH=THEMES[themeName];
 let muted=store('mute')==='1';
 let best={};try{best=JSON.parse(store('best')||'{}')||{}}catch(e){best={}}
-let scene='title',sel=Math.max(0,DIFFS.findIndex(d=>d.id===(Q.get('diff')||store('diff')||'easy')));
+let scene='title',sel=Math.max(0,DIFFS.findIndex(d=>d.id===(Q.get('diff')||store('diff')||'intro')));
 let g=null,touchUI=Q.has('touch'),flagMode=false,lastAuto=0;
 const fixedSeed=Q.has('seed')?(parseInt(Q.get('seed'))||0):null;let seedN=0;
 const btns=[];
@@ -193,11 +195,12 @@ function endSetup(now){
   if(!AUTO&&!TEST&&(best[id]==null||t<best[id])){best[id]=Math.round(t*10)/10;store('best',JSON.stringify(best));g.record=true}
   g.petals=[];const r=mulberry(g.seed^0x9e3779b9);
   for(let k=0;k<70;k++)g.petals.push({x:r(),y:-r()*1.2-.05,v:.1+r()*.12,sw:r()*6.28,sa:.02+r()*.04,rot:r()*6.28,vr:(r()-.5)*3,col:PETAL[(r()*PETAL.length)|0],s:.6+r()*.8})}}
+function charmCheck(c0,now){if(g.charm<c0){g.fa[g.saved.i]=now;say('地雷だった。お守りが身代わりになった（+30秒）。次はない',now);noise(0,.25,.5,700);tone(660,0,.5,'sine',.2);tone(990,.12,.6,'sine',.15)}}
 function uiOpen(i,now){
- const was=g.state;
- if(g.st[i]===0){const l=openCell(g,i,now);afterOpen(l,i,now,was)}
+ const was=g.state,c0=g.charm;
+ if(g.st[i]===0){const l=openCell(g,i,now);afterOpen(l,i,now,was);charmCheck(c0,now)}
  else if(g.st[i]===1&&g.num[i]>0){const r=chordCell(g,i,now);if(!r)return;
-  if(r.miss){g.press={cells:r.cells,t:now};sndMiss()}else if(r.opened.length)afterOpen(r.opened,g.state==='lost'?g.hit:i,now,was)}}
+  if(r.miss){g.press={cells:r.cells,t:now};sndMiss()}else{if(r.opened.length)afterOpen(r.opened,g.state==='lost'?g.hit:i,now,was);charmCheck(c0,now)}}}
 function uiFlag(i,now){const r=flagCell(g,i);if(r){g.fa[i]=now;sndFlag(r>0)}}
 function uiHint(now){
  if(g.state==='ready'){say('まず、どこでも1マス開けてみよう。最初の一手は必ず安全',now);return}
@@ -348,14 +351,16 @@ function drawGame(now){
  if(g.hint&&now-g.hint.t<3200){const t=(now-g.hint.t)/3200,hx=bx+(g.hint.i%g.w)*cs+cs/2,hy=by+((g.hint.i/g.w)|0)*cs+cs/2,col=g.hint.kind==='safe'?TH.safe:TH.acc;
   for(let k=0;k<2;k++){const q=((now-g.hint.t)/900+k*.5)%1;ctx.globalAlpha=(1-q)*(1-t)*.9;ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(hx,hy,cs*(.35+q*.6),0,6.29);ctx.stroke()}
   ctx.globalAlpha=(1-t)*.3;ctx.fillStyle=col;rr(hx-cs/2+2,hy-cs/2+2,cs-4,cs-4,cs*.2);ctx.fill();ctx.globalAlpha=1}
+ if(g.saved&&now-g.saved.t<1400){const q=(now-g.saved.t)/1400,hx=bx+(g.saved.i%g.w)*cs+cs/2,hy=by+((g.saved.i/g.w)|0)*cs+cs/2;ctx.globalAlpha=1-q;ctx.strokeStyle=TH.acc;ctx.lineWidth=4;ctx.beginPath();ctx.arc(hx,hy,cs*(.4+q*1.6),0,6.29);ctx.stroke();ctx.globalAlpha=1}
  ctx.restore();
  // 上の表示
  const hy=by-20,lx=Math.max(14,bx),rx=Math.min(W-14,bx+bw);
  ctx.textBaseline='middle';ctx.font=`600 20px ${SANS}`;
  drawMine(lx+11,hy,26,1,TH.ink);ctx.fillStyle=TH.ink;ctx.textAlign='left';ctx.fillText(String(g.m-g.flags),lx+28,hy+1);
+ {const ax=lx+28+ctx.measureText(String(g.m-g.flags)).width+18;ctx.globalAlpha=g.charm?1:.25;ctx.fillStyle=TH.acc;ctx.beginPath();ctx.moveTo(ax,hy-9);ctx.lineTo(ax+8,hy);ctx.lineTo(ax,hy+9);ctx.lineTo(ax-8,hy);ctx.closePath();ctx.fill();ctx.globalAlpha=1;ctx.fillStyle=TH.ink}
  ctx.textAlign='right';ctx.fillText(fmt(Math.min(5999,gameTime(g,now))),rx,hy+1);
  ctx.textAlign='center';ctx.font=`14px ${MIN}`;ctx.fillStyle=TH.sub;
- const wide=rx-lx>330;
+ const wide=rx-lx>420;
  ctx.fillText(g.d.name+(g.state!=='ready'&&g.sure&&wide?'　推理だけで解ける盤':g.state==='ready'&&wide?'　最初の一手は必ず安全':''),W/2,hy+1);
  // 一言
  ctx.font=`22px ${MIN}`;let line='',col=TH.ink,al=1;
@@ -390,15 +395,15 @@ function backdrop(now){
  ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
 function drawTitle(now){
  backdrop(now);
- const narrow=innerWidth<620,VW=narrow?400:760,VH=narrow?640:500,F=fit(VW,VH);
+ const narrow=innerWidth<620,VW=narrow?400:800,VH=narrow?690:500,F=fit(VW,VH);
  ctx.textAlign='center';ctx.textBaseline='middle';
  ctx.fillStyle=TH.sub;ctx.font=`13px ${SANS}`;ctx.fillText('M I N E S W E E P E R',VW/2,narrow?70:78);
  ctx.fillStyle=TH.ink;ctx.font=`${narrow?38:52}px ${MIN}`;ctx.fillText('花のマインスイーパー',VW/2,narrow?112:128);
  drawFlower(VW/2,narrow?28:30,44,1,3,now);
  ctx.fillStyle=TH.sub;ctx.font=`${narrow?15:17}px ${MIN}`;ctx.fillText('地雷をぜんぶよけると、花が咲く。',VW/2,narrow?156:180);
- const cw=narrow?320:210,ch=narrow?92:150,gap=narrow?14:22;
+ const cw=narrow?320:176,ch=narrow?80:150,gap=narrow?12:16,nd=DIFFS.length;
  DIFFS.forEach((d,k)=>{
-  const x=narrow?(VW-cw)/2:VW/2-(cw*3+gap*2)/2+k*(cw+gap),y=narrow?200+k*(ch+gap):232,on=k===sel,lift=on?-4:0;
+  const x=narrow?(VW-cw)/2:VW/2-(cw*nd+gap*(nd-1))/2+k*(cw+gap),y=narrow?200+k*(ch+gap):232,on=k===sel,lift=on?-4:0;
   ctx.fillStyle=TH.tileSh;ctx.globalAlpha=on?.9:.5;rr(x,y+5,cw,ch,16);ctx.fill();ctx.globalAlpha=1;
   ctx.fillStyle=TH.tile;rr(x,y+lift,cw,ch,16);ctx.fill();
   if(on){ctx.strokeStyle=TH.acc;ctx.lineWidth=2.5;rr(x,y+lift,cw,ch,16);ctx.stroke()}
@@ -435,7 +440,7 @@ function drawHowto(now){
   [['#*#','#2#','*##'],'数字は、そのマスのまわり8マスにある地雷の数。\n地雷のないマスを、ぜんぶ開けるのが目的。'],
   [['...','11.','F1.'],'地雷だと分かったマスには、旗を立てておく。'],
   [['ooo','F1o','.1o'],'数字のまわりの旗が、数字と同じ数になったら、数字の上でもう一度ひらく。残りがまとめて開く。'],
-  [['.1W','.11','...'],'地雷のないマスを開けきると、地雷が花に変わる。\n最初の一手は、どこを開けても安全。']];
+  [['.1W','.11','...'],'地雷のないマスを開けきると、地雷が花に変わる。\n最初の一手は、どこを開けても安全。地雷を踏んでも、1回だけはお守り（◆）が身代わりになる。']];
  const cs=narrow?26:30,tx=px+24+cs*3+20,tw=VW-tx-px-18;let y=112;
  rows.forEach(([cells,text])=>{mini(px+24,y,cs,cells);ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=TH.ink;ctx.font=`15px ${SANS}`;
   const bottom=wrap(text,tx,y+8,tw,23);y=Math.max(y+cs*3,bottom)+(narrow?14:18)});
@@ -466,12 +471,13 @@ function frame(){
 
 // ---------- 自己テスト ----------
 function selfTest(){
+ const DF=DIFFS.slice(1);
  const out=[],T=(n,ok,info)=>out.push({n,ok:!!ok,info:info==null?'':String(info)});
- const mk=(k,seed,start)=>{const x=newGame(DIFFS[k],seed,false);const l=openCell(x,start,1000);return{x,l}};
+ const mk=(k,seed,start)=>{const x=newGame(DF[k],seed,false);x.charm=0;const l=openCell(x,start,1000);return{x,l}};
  // 1 地雷の数
- {let ok=true,info=[];for(let k=0;k<3;k++){const{x}=mk(k,7+k,0);const c=x.mine.reduce((a,b)=>a+b,0);ok=ok&&c===DIFFS[k].m;info.push(c)}T('地雷の数が難しさどおり',ok,info.join(' / '))}
+ {let ok=true,info=[];for(let k=0;k<3;k++){const{x}=mk(k,7+k,0);const c=x.mine.reduce((a,b)=>a+b,0);ok=ok&&c===DF[k].m;info.push(c)}T('地雷の数が難しさどおり',ok,info.join(' / '))}
  // 2 最初の一手
- {let ok=true;for(let s=0;s<40;s++){const k=s%3,d=DIFFS[k],st=(s*37)%(d.w*d.h);const{x}=mk(k,s,st);if(x.mine[st]||nbl(x.w,x.h)[st].some(j=>x.mine[j])||x.state!=='play')ok=false}T('最初の一手とそのまわりに地雷がない（40盤）',ok)}
+ {let ok=true;for(let s=0;s<40;s++){const k=s%3,d=DF[k],st=(s*37)%(d.w*d.h);const{x}=mk(k,s,st);if(x.mine[st]||nbl(x.w,x.h)[st].some(j=>x.mine[j])||x.state!=='play')ok=false}T('最初の一手とそのまわりに地雷がない（40盤）',ok)}
  // 3 数字
  {const{x}=mk(1,3,40);let ok=true;for(let i=0;i<x.n;i++){let c=0;for(const j of nbl(x.w,x.h)[i])c+=x.mine[j];if(c!==x.num[i])ok=false}T('数字がまわりの地雷の数と合う',ok)}
  // 4 ひとまとめに開く
@@ -496,19 +502,19 @@ function selfTest(){
  // 10 推理だけで解ける盤
  {const info=[];let ok=true;
   for(let k=0;k<3;k++){let sure=0,tries=0,mx=0,ms=0;const N=k===2?12:20;
-   for(let s=0;s<N;s++){const d=DIFFS[k],t0=performance.now();const{x}=mk(k,1000+s*13,(s*53+d.w*3)%(d.w*d.h));const dt=performance.now()-t0;ms=Math.max(ms,dt);
+   for(let s=0;s<N;s++){const d=DF[k],t0=performance.now();const{x}=mk(k,1000+s*13,(s*53+d.w*3)%(d.w*d.h));const dt=performance.now()-t0;ms=Math.max(ms,dt);
     if(x.sure){sure++;if(!canSolve(x.w,x.h,x.m,x.mine,x.num,(s*53+d.w*3)%(d.w*d.h)))ok=false}tries+=x.tries;mx=Math.max(mx,x.tries)}
-   if(sure<N)ok=false;info.push(`${DIFFS[k].name} ${sure}/${N}盤、作り直し平均${(tries/N).toFixed(1)}回・最大${mx}回、最長${ms.toFixed(0)}ms`)}
+   if(sure<N)ok=false;info.push(`${DF[k].name} ${sure}/${N}盤、作り直し平均${(tries/N).toFixed(1)}回・最大${mx}回、最長${ms.toFixed(0)}ms`)}
   T('どの難しさでも、推理だけで解ける盤が出る',ok,info.join('　'))}
  // 11 ヒント
  {let ok=true,cnt=0;for(let s=0;s<10;s++){const{x}=mk(1,50+s,100);const h=hintFor(x);for(const i of h.safe){cnt++;if(x.mine[i])ok=false}for(const i of h.mines)if(!x.mine[i])ok=false;if(h.luck)ok=false}T('ヒントの「安全」は本当に安全、「地雷」は本当に地雷',ok&&cnt>0,cnt+'マス')}
  // 12 自動で最後まで
  {const info=[];let ok=true;const sv=g,ss=scene;
-  for(let k=0;k<3;k++){g=newGame(DIFFS[k],4242+k,false);let now=1000,steps=0;while(g.state!=='won'&&g.state!=='lost'&&steps<3000){autoStep(now);now+=100;steps++}
-   ok=ok&&g.state==='won'&&g.sure;info.push(DIFFS[k].name+' '+steps+'手 '+g.state)}
+  for(let k=0;k<3;k++){g=newGame(DF[k],4242+k,false);let now=1000,steps=0;while(g.state!=='won'&&g.state!=='lost'&&steps<3000){autoStep(now);now+=100;steps++}
+   ok=ok&&g.state==='won'&&g.sure;info.push(DF[k].name+' '+steps+'手 '+g.state)}
   g=sv;scene=ss;T('自動で3つの難しさを最後まで解く（画面の操作と同じ道を通る）',ok,info.join(' / '))}
  // 13 キー操作
- {const sv=g,ss=scene,sl=sel;scene='title';sel=0;onKey('ArrowRight',false,0);const s1=sel;onKey('z',false,0);const sc1=scene;onKey('z',false,0);const sc2=scene;
+ {const sv=g,ss=scene,sl=sel;scene='title';sel=0;onKey('ArrowRight',false,0);const s1=sel;sel=2;onKey('z',false,0);const sc1=scene;onKey('z',false,0);const sc2=scene;
   const c0=g.cx;onKey('ArrowRight',false,10);onKey('s',false,10);const moved=g.cx===c0+1;onKey('x',false,20);const fl=g.flags===1;onKey('f',false,30);onKey(' ',false,40);
   const opened=g.state==='play'&&g.opened>0;onKey('h',false,50);const hinted=g.hints===1&&g.penalty===10;onKey('Escape',false,60);
   T('キー：えらぶ → 説明 → 始める、うごく、旗、開く、ヒント、題へ',s1===1&&sc1==='howto'&&sc2==='game'&&moved&&fl&&opened&&hinted&&scene==='title',[s1,sc1,sc2,moved,fl,opened,hinted,scene].join(' '));
@@ -519,12 +525,17 @@ function selfTest(){
  {let err='';const sv=g,ss=scene,tn=themeName;
   try{for(const th of['light','dark']){themeName=th;TH=THEMES[th];
     scene='title';draw(100);scene='howto';draw(200);
-    for(let k=0;k<3;k++){scene='game';g=newGame(DIFFS[k],77+k,false);draw(300);uiOpen(((g.h/2)|0)*g.w+((g.w/2)|0),400);draw(450);draw(900);uiHint(1000);draw(1100);
+    for(let k=0;k<3;k++){scene='game';g=newGame(DF[k],77+k,false);draw(300);uiOpen(((g.h/2)|0)*g.w+((g.w/2)|0),400);draw(450);draw(900);uiHint(1000);draw(1100);
      const f=[...g.st].findIndex(v=>v===0);uiFlag(f,1200);draw(1300);
-     const a=newGame(DIFFS[k],77+k,false);g=a;let now=1000;for(let n=0;n<3000&&g.state!=='won';n++){autoStep(now);now+=50}draw(now+100);draw(now+3000);
-     g=newGame(DIFFS[k],77+k,false);uiOpen(0,500);uiOpen(g.mine.findIndex(v=>v===1),600);draw(700);draw(2500)}}}
+     const a=newGame(DF[k],77+k,false);g=a;let now=1000;for(let n=0;n<3000&&g.state!=='won';n++){autoStep(now);now+=50}draw(now+100);draw(now+3000);
+     g=newGame(DF[k],77+k,false);uiOpen(0,500);uiOpen(g.mine.findIndex(v=>v===1),600);draw(700);const m2=g.mine.findIndex((v,q)=>v===1&&g.st[q]===0);uiOpen(m2,800);if(g.state!=='lost')throw new Error('負けにならない');draw(900);draw(2500)}}}
   catch(e){err=e.stack||String(e)}
   themeName=tn;TH=THEMES[tn];g=sv;scene=ss;T('題・説明・盤・ヒント・勝ち・負けを、2つの色で描いて例外が出ない',!err,err)}
+ // 16 お守りと入門
+ {const x=newGame(DIFFS[0],9,false);openCell(x,24,1000);const m1=x.mine.findIndex(v=>v===1);const r=openCell(x,m1,2000);const a=x.state==='play'&&x.charm===0&&x.st[m1]===2&&x.flags===1&&r.length===0&&Math.abs(gameTime(x,2000)-31)<1e-9;
+  const m2=x.mine.findIndex((v,q)=>v===1&&q!==m1);openCell(x,m2,3000);const b=x.state==='lost';
+  let sure=0;for(let q=0;q<20;q++){const y=newGame(DIFFS[0],300+q,false);openCell(y,(q*11)%49,0);if(y.sure&&y.mine.reduce((u,v)=>u+v,0)===5)sure++}
+  T('地雷を踏んでも1回だけお守りが身代わり（+30秒）、2回目は負け。入門 7×7・地雷5 も推理だけで解ける',a&&b&&sure===20,'入門 '+sure+'/20盤')}
  const pass=out.filter(o=>o.ok).length;
  const div=document.createElement('div');div.id='test';div.textContent=`花のマインスイーパー 自己テスト ${pass}/${out.length}\n\n`+out.map(o=>`${o.ok?'○':'×'} ${o.n}${o.info?'　（'+o.info+'）':''}`).join('\n');document.body.appendChild(div);
  out.forEach(o=>console.log((o.ok?'PASS ':'FAIL ')+o.n+' '+o.info));window.__test={pass,total:out.length,out}}
