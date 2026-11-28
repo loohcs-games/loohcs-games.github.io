@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>花のマインスイーパー</title>
+<style>
+html,body{margin:0;height:100%;background:#e6dfd2;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100vw;height:100vh}
+#back{position:fixed;left:14px;top:12px;z-index:5;color:#8b8377;text-decoration:none;font:13px sans-serif}
+#back:hover{color:#d9482b}
+#back[hidden]{display:none}
+#test{position:fixed;inset:0;overflow:auto;background:rgba(0,0,0,.88);color:#fff;font:15px/1.7 monospace;padding:20px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<a id="back" href="../../" hidden>← ゲーム一覧にもどる</a>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+// 花のマインスイーパー
+// ?test 自己テスト / ?auto 自動で解く / ?diff=easy|mid|hard / ?seed= / ?howto 説明画面 / ?theme=dark / ?touch
+const Q=new URLSearchParams(location.search);
+const TEST=Q.has('test'),AUTO=Q.has('auto');
+
+//CORE> ここから下は画面なしで動く部分（盤を作る、開く、旗、推理）
+const DIFFS=[
+ {id:'easy',name:'初級',w:9,h:9,m:10},
+ {id:'mid',name:'中級',w:16,h:16,m:40},
+ {id:'hard',name:'上級',w:30,h:16,m:99}];
+const MAXTRY=600; // 推理だけで解ける盤が出るまで作り直す回数の上限
+function mulberry(a){a>>>=0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+const NBC={};
+function nbl(w,h){const k=w+'x'+h;if(NBC[k])return NBC[k];const a=[];
+ for(let i=0;i<w*h;i++){const x=i%w,y=(i/w)|0,l=[];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h)l.push(Y*w+X)}
+  a.push(l)}
+ return NBC[k]=a}
+function placeMines(w,h,m,start,rng){
+ const n=w*h,N=nbl(w,h),ban=new Uint8Array(n);ban[start]=1;
+ if(n-1-N[start].length>=m)for(const j of N[start])ban[j]=1;
+ const pool=[];for(let i=0;i<n;i++)if(!ban[i])pool.push(i);
+ const mine=new Uint8Array(n);
+ for(let k=0;k<m;k++){const r=k+Math.floor(rng()*(pool.length-k));const t=pool[k];pool[k]=pool[r];pool[r]=t;mine[pool[k]]=1}
+ return mine}
+function calcNum(w,h,mine){const N=nbl(w,h),num=new Uint8Array(w*h);for(let i=0;i<w*h;i++){let c=0;for(const j of N[i])c+=mine[j];num[i]=c}return num}
+// 開いている数字だけから言えることを集める。kn: 0 わからない / 1 開いている / 2 地雷と分かった
+function deduce(w,h,num,kn,total){
+ const n=w*h,N=nbl(w,h),safe=[],mines=[],mark=new Uint8Array(n);
+ const addS=j=>{if(!mark[j]){mark[j]=1;safe.push(j)}},addM=j=>{if(!mark[j]){mark[j]=2;mines.push(j)}};
+ const cons=[],conAt=new Int32Array(n).fill(-1);let unk=0,mk=0;
+ for(let i=0;i<n;i++){if(kn[i]===0)unk++;else if(kn[i]===2)mk++}
+ for(let i=0;i<n;i++){
+  if(kn[i]!==1||num[i]===0)continue;
+  const cells=[];let c=num[i];
+  for(const j of N[i]){if(kn[j]===0)cells.push(j);else if(kn[j]===2)c--}
+  if(!cells.length)continue;
+  if(c===0)cells.forEach(addS);else if(c===cells.length)cells.forEach(addM);
+  conAt[i]=cons.length;cons.push({i,cells,c})}
+ if(safe.length||mines.length)return{safe,mines};
+ // 片方のまわりが、もう片方のまわりにすっぽり入るとき、差のマスの地雷の数が決まる
+ for(const A of cons){const x=A.i%w,y=(A.i/w)|0;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+   if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;
+   const bi=conAt[Y*w+X];if(bi<0)continue;const B=cons[bi];
+   if(B.cells.length<=A.cells.length)continue;
+   let sub=true;for(const q of A.cells)if(B.cells.indexOf(q)<0){sub=false;break}
+   if(!sub)continue;
+   const diff=B.cells.filter(q=>A.cells.indexOf(q)<0),d=B.c-A.c;
+   if(d===0)diff.forEach(addS);else if(d===diff.length)diff.forEach(addM)}}
+ if(safe.length||mines.length)return{safe,mines};
+ // 残りの地雷の数から
+ const rem=total-mk;
+ if(unk>0&&rem===0){for(let i=0;i<n;i++)if(kn[i]===0)addS(i)}
+ else if(unk>0&&rem===unk){for(let i=0;i<n;i++)if(kn[i]===0)addM(i)}
+ return{safe,mines}}
+function canSolve(w,h,m,mine,num,start){
+ const n=w*h,N=nbl(w,h),kn=new Uint8Array(n);let opened=0;
+ const op=i=>{const s=[i];while(s.length){const j=s.pop();if(kn[j])continue;kn[j]=1;opened++;if(num[j]===0)for(const q of N[j])if(!kn[q])s.push(q)}};
+ op(start);
+ while(opened<n-m){const d=deduce(w,h,num,kn,m);if(!d.safe.length&&!d.mines.length)return false;
+  for(const i of d.mines)kn[i]=2;for(const i of d.safe)op(i)}
+ return true}
+function newGame(d,seed,portrait){
+ const flip=portrait&&d.w>d.h,w=flip?d.h:d.w,h=flip?d.w:d.h,n=w*h;
+ return{d,w,h,m:d.m,n,seed:seed>>>0,mine:null,num:null,st:new Uint8Array(n),opened:0,flags:0,state:'ready',sure:false,tries:0,
+  hit:-1,endO:-1,t0:0,tEnd:0,penalty:0,hints:0,
+  ra:new Float64Array(n),fa:new Float64Array(n),ed:new Float64Array(n),cx:(w/2)|0,cy:(h/2)|0,sx:-1,sy:-1,
+  msg:'',msgT:-1e9,hint:null,press:null,petals:null,record:false}}
+function build(g,start){
+ const rng=mulberry(g.seed);
+ for(let t=1;t<=MAXTRY;t++){
+  g.mine=placeMines(g.w,g.h,g.m,start,rng);g.num=calcNum(g.w,g.h,g.mine);g.tries=t;
+  if(canSolve(g.w,g.h,g.m,g.mine,g.num,start)){g.sure=true;return}}
+ g.sure=false}
+function openCell(g,i,now){
+ if(g.state==='won'||g.state==='lost'||g.st[i]!==0)return[];
+ if(g.state==='ready'){build(g,i);g.state='play';g.t0=now}
+ if(g.mine[i]){g.st[i]=1;g.state='lost';g.hit=i;g.endO=i;g.tEnd=now;return[i]}
+ const N=nbl(g.w,g.h),out=[],s=[i];
+ while(s.length){const j=s.pop();if(g.st[j]!==0)continue;g.st[j]=1;g.opened++;out.push(j);if(g.num[j]===0)for(const q of N[j])if(g.st[q]===0)s.push(q)}
+ if(g.opened===g.n-g.m){g.state='won';g.tEnd=now;g.endO=i;for(let k=0;k<g.n;k++)if(g.mine[k])g.st[k]=2;g.flags=g.m}
+ return out}
+function flagCell(g,i){
+ if(g.state!=='play'&&g.state!=='ready')return 0;
+ if(g.st[i]===0){g.st[i]=2;g.flags++;return 1}
+ if(g.st[i]===2){g.st[i]=0;g.flags--;return-1}
+ return 0}
+// 数字の上で押す：まわりの旗の数が数字と同じなら、残りをまとめて開く
+function chordCell(g,i,now){
+ if(g.state!=='play'||g.st[i]!==1||g.num[i]===0)return null;
+ const N=nbl(g.w,g.h)[i];let f=0;const hid=[];
+ for(const j of N){if(g.st[j]===2)f++;else if(g.st[j]===0)hid.push(j)}
+ if(f!==g.num[i])return{miss:true,cells:hid,opened:[]};
+ let opened=[];for(const j of hid)opened=opened.concat(openCell(g,j,now));
+ return{miss:false,cells:hid,opened}}
+// いま開いている数字だけから、安全と言えるマス・地雷と言えるマスを出す
+function hintFor(g){
+ const kn=new Uint8Array(g.n);for(let i=0;i<g.n;i++)if(g.st[i]===1)kn[i]=1;
+ const mines=[];
+ for(;;){const d=deduce(g.w,g.h,g.num,kn,g.m);
+  for(const i of d.mines){kn[i]=2;mines.push(i)}
+  if(d.safe.length)return{safe:d.safe,mines,luck:false};
+  if(!d.mines.length)break}
+ const N=nbl(g.w,g.h);let best=-1,edge=false;
+ for(let i=0;i<g.n;i++){if(g.st[i]===1||g.mine[i])continue;const e=N[i].some(j=>g.st[j]===1);if(best<0||(e&&!edge)){best=i;edge=e}}
+ return{safe:best>=0?[best]:[],mines,luck:true}}
+function gameTime(g,now){if(g.state==='ready')return 0;return((g.state==='play'?now:g.tEnd)-g.t0)/1000+g.penalty}
+//<CORE
+
+// ---------- 画面 ----------
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const THEMES={
+ light:{bg1:'#f7f2e9',bg2:'#e4dccd',card:'#f7f2e9',tile:'#fffdf8',tileSh:'#cdc3b1',open:'#e9e2d4',ink:'#2e2a25',sub:'#8b8377',acc:'#d9482b',safe:'#3f9a6f',
+  nums:['','#3d6fb4','#3f8f6b','#d9482b','#5b4a9e','#a0522d','#2f8f9a','#2e2a25','#8a8580'],panel:'rgba(255,253,248,.92)',leaf:'#6aa978'},
+ dark:{bg1:'#20242f',bg2:'#0e1015',card:'#12141a',tile:'#3d4459',tileSh:'#07080b',open:'#272b38',ink:'#ece7dc',sub:'#8d93a3',acc:'#ff7a55',safe:'#5fd3a0',
+  nums:['','#7fb2ff','#6fd6a0','#ff8a70','#b79bff','#e0a06a','#5fd0dc','#ece7dc','#9aa0ae'],panel:'rgba(40,45,58,.92)',leaf:'#4f9a68'}};
+const PETAL=['#e8798f','#f2a65a','#f3c84e','#b58be0','#6fb7e8','#f08fb8','#ff8f6b'];
+const MIN='"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif',SANS='"Avenir Next","Helvetica Neue","Hiragino Sans","Yu Gothic",sans-serif';
+function store(k,v){try{if(v===undefined)return localStorage.getItem('hanamine.'+k);localStorage.setItem('hanamine.'+k,v)}catch(e){return null}}
+let themeName=Q.get('theme')||store('theme')||'light';if(!THEMES[themeName])themeName='light';
+let TH=THEMES[themeName];
+let muted=store('mute')==='1';
+let best={};try{best=JSON.parse(store('best')||'{}')||{}}catch(e){best={}}
+let scene='title',sel=Math.max(0,DIFFS.findIndex(d=>d.id===(Q.get('diff')||store('diff')||'easy')));
+let g=null,touchUI=Q.has('touch'),flagMode=false,lastAuto=0;
+const fixedSeed=Q.has('seed')?(parseInt(Q.get('seed'))||0):null;let seedN=0;
+const btns=[];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,eOut=t=>1-(1-t)**3,eBack=t=>{const c=1.9;return 1+(c+1)*(t-1)**3+c*(t-1)**2};
+const clock=()=>performance.now();
+const onSite=/\/games\/[^/]+\/(index\.html)?$/.test(location.pathname),backEl=document.getElementById('back');
+
+// ---------- 音（中で合成） ----------
+let AC=null,master=null;
+function au(){if(TEST||muted)return null;
+ if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.32;master.connect(AC.destination)}catch(e){return null}}
+ if(AC.state==='suspended')AC.resume();return AC}
+function tone(f,t,dur,type,vol){const a=au();if(!a)return;const o=a.createOscillator(),v=a.createGain(),s=a.currentTime+t;
+ o.type=type||'sine';o.frequency.value=f;v.gain.setValueAtTime(0,s);v.gain.linearRampToValueAtTime(vol||.25,s+.008);v.gain.exponentialRampToValueAtTime(.0001,s+dur);
+ o.connect(v);v.connect(master);o.start(s);o.stop(s+dur+.03)}
+function noise(t,dur,vol,freq){const a=au();if(!a)return;const len=Math.ceil(a.sampleRate*dur),b=a.createBuffer(1,len,a.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**2;
+ const s=a.createBufferSource(),f=a.createBiquadFilter(),v=a.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=freq;v.gain.value=vol;
+ s.connect(f);f.connect(v);v.connect(master);s.start(a.currentTime+t)}
+const SCALE=[392,523,587,659,784,880,1047,1175,1319];
+function sndOpen(list){if(!list.length)return;
+ if(list.length===1){tone(SCALE[g.num[list[0]]],0,.28,'triangle',.22);return}
+ const k=Math.min(9,2+Math.ceil(list.length/4));for(let i=0;i<k;i++)tone(SCALE[i%SCALE.length]*(i>=SCALE.length?2:1),i*.038,.3,'triangle',.16)}
+function sndFlag(on){tone(on?1175:784,0,.07,'square',.06);tone(on?1568:587,.04,.1,'sine',.12)}
+function sndMiss(){tone(196,0,.09,'square',.05)}
+function sndLose(){noise(0,.7,.9,420);tone(110,0,.6,'sawtooth',.2);tone(82,.08,.8,'sine',.3)}
+function sndWin(){[523,659,784,988,1175,1568,2093].forEach((f,i)=>{tone(f,i*.09,1.4,'sine',.16);tone(f*2,i*.09,.5,'triangle',.04)})}
+function sndMove(){tone(1800,0,.02,'sine',.02)}
+
+// ---------- 進行 ----------
+function startGame(){
+ const seed=fixedSeed!==null?fixedSeed+seedN++:((Date.now()^(Math.random()*4294967296))>>>0);
+ g=newGame(DIFFS[sel],seed,innerHeight>innerWidth*1.1);scene='game';store('diff',DIFFS[sel].id)}
+function say(t,now){g.msg=t;g.msgT=now}
+function stagger(list,o,now,per){const ox=o%g.w,oy=(o/g.w)|0;for(const j of list)g.ra[j]=now+Math.hypot(j%g.w-ox,((j/g.w)|0)-oy)*per}
+function afterOpen(list,o,now,was){
+ stagger(list,o,now,24);
+ if(g.state==='lost'&&was!=='lost'){sndLose();endSetup(now)}
+ else if(g.state==='won'&&was!=='won'){sndOpen(list);setTimeout(sndWin,TEST?0:260);endSetup(now)}
+ else sndOpen(list)}
+function endSetup(now){
+ const ox=g.endO%g.w,oy=(g.endO/g.w)|0;
+ for(let i=0;i<g.n;i++)g.ed[i]=Math.hypot(i%g.w-ox,((i/g.w)|0)-oy)*(g.state==='won'?55:38);
+ g.hint=null;
+ if(g.state==='won'){
+  const t=gameTime(g,now),id=g.d.id;
+  if(!AUTO&&!TEST&&(best[id]==null||t<best[id])){best[id]=Math.round(t*10)/10;store('best',JSON.stringify(best));g.record=true}
+  g.petals=[];const r=mulberry(g.seed^0x9e3779b9);
+  for(let k=0;k<70;k++)g.petals.push({x:r(),y:-r()*1.2-.05,v:.1+r()*.12,sw:r()*6.28,sa:.02+r()*.04,rot:r()*6.28,vr:(r()-.5)*3,col:PETAL[(r()*PETAL.length)|0],s:.6+r()*.8})}}
+function uiOpen(i,now){
+ const was=g.state;
+ if(g.st[i]===0){const l=openCell(g,i,now);afterOpen(l,i,now,was)}
+ else if(g.st[i]===1&&g.num[i]>0){const r=chordCell(g,i,now);if(!r)return;
+  if(r.miss){g.press={cells:r.cells,t:now};sndMiss()}else if(r.opened.length)afterOpen(r.opened,g.state==='lost'?g.hit:i,now,was)}}
+function uiFlag(i,now){const r=flagCell(g,i);if(r){g.fa[i]=now;sndFlag(r>0)}}
+function uiHint(now){
+ if(g.state==='ready'){say('まず、どこでも1マス開けてみよう。最初の一手は必ず安全',now);return}
+ if(g.state!=='play')return;
+ const h=hintFor(g),dist=i=>Math.hypot(i%g.w-g.cx,((i/g.w)|0)-g.cy);
+ const pick=a=>a.slice().sort((p,q)=>dist(p)-dist(q))[0];
+ const um=h.mines.filter(i=>g.st[i]!==2);
+ let i,kind;
+ if(!h.luck&&h.safe.length){i=pick(h.safe);kind='safe';say(g.st[i]===2?'この旗はちがう。ここは安全':'ここは安全（ヒント +10秒）',now)}
+ else if(um.length){i=pick(um);kind='mine';say('ここは地雷（ヒント +10秒）',now)}
+ else if(h.safe.length){i=h.safe[0];kind='safe';say('ここは数字からは決まらない。安全なマスをひとつ（+10秒）',now)}
+ else return;
+ g.hint={i,kind,t:now};g.penalty+=10;g.hints++;tone(kind==='safe'?1047:330,0,.25,'sine',.15)}
+function autoStep(now){
+ if(g.state==='ready'){g.cx=(g.w/2)|0;g.cy=(g.h/2)|0;uiOpen(g.cy*g.w+g.cx,now);return}
+ if(g.state!=='play')return;
+ const h=hintFor(g),m=h.mines.find(i=>g.st[i]!==2);
+ let i;
+ if(m!==undefined){i=m;uiFlag(i,now)}
+ else if(h.safe.length){i=h.safe[0];if(g.st[i]===2)uiFlag(i,now);uiOpen(i,now)}
+ else return;
+ g.cx=i%g.w;g.cy=(i/g.w)|0}
+function setTheme(){themeName=themeName==='light'?'dark':'light';TH=THEMES[themeName];store('theme',themeName);document.documentElement.style.background=document.body.style.background=TH.bg2}
+function setMute(){muted=!muted;store('mute',muted?'1':'0');if(!muted)tone(880,0,.12,'sine',.15)}
+function ended(){return g&&(g.state==='won'||g.state==='lost')}
+function canRestart(now){return ended()&&now-g.tEnd>900}
+
+// ---------- 入力 ----------
+function onKey(k,rep,now){
+ if(k==='t'&&!rep){setTheme();return}
+ if(k==='m'&&!rep){setMute();return}
+ const ok=k==='z'||k===' '||k==='Enter'||k==='j';
+ if(scene==='title'){
+  if(k==='ArrowLeft'||k==='a'||k==='ArrowUp'||k==='w'){sel=(sel+DIFFS.length-1)%DIFFS.length;sndMove()}
+  else if(k==='ArrowRight'||k==='d'||k==='ArrowDown'||k==='s'){sel=(sel+1)%DIFFS.length;sndMove()}
+  else if(ok&&!rep){scene='howto';tone(784,0,.15,'triangle',.15)}
+  return}
+ if(scene==='howto'){if(ok&&!rep){startGame();tone(1047,0,.2,'triangle',.15)}else if(k==='Escape')scene='title';return}
+ if(k==='Escape'){scene='title';return}
+ if(k==='r'&&!rep){startGame();return}
+ if(ended()){if(ok&&!rep&&canRestart(now))startGame();return}
+ let dx=0,dy=0;
+ if(k==='ArrowLeft'||k==='a')dx=-1;else if(k==='ArrowRight'||k==='d')dx=1;else if(k==='ArrowUp'||k==='w')dy=-1;else if(k==='ArrowDown'||k==='s')dy=1;
+ if(dx||dy){g.cx=clamp(g.cx+dx,0,g.w-1);g.cy=clamp(g.cy+dy,0,g.h-1);sndMove();return}
+ const i=g.cy*g.w+g.cx;
+ if(ok&&!rep)uiOpen(i,now);
+ else if((k==='x'||k==='f'||k==='k')&&!rep)uiFlag(i,now);
+ else if(k==='h'&&!rep)uiHint(now)}
+addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ const k=e.key.length===1?e.key.toLowerCase():e.key;
+ if(k.startsWith('Arrow')||k===' ')e.preventDefault();
+ onKey(k,e.repeat,clock())});
+function cellAt(x,y){if(!g||!g.L)return-1;const L=g.L,cx=Math.floor((x-L.bx)/L.cs),cy=Math.floor((y-L.by)/L.cs);return cx<0||cy<0||cx>=g.w||cy>=g.h?-1:cy*g.w+cx}
+function hitBtn(x,y){for(const b of btns)if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){b.fn();return true}return false}
+// kind: 'open' か 'flag'
+function press(x,y,kind,now){
+ if(hitBtn(x,y))return;
+ if(scene==='howto'){startGame();return}
+ if(scene!=='game')return;
+ if(ended()){if(canRestart(now))startGame();return}
+ const i=cellAt(x,y);if(i<0)return;
+ g.cx=i%g.w;g.cy=(i/g.w)|0;
+ if(kind==='flag'){if(g.st[i]===1)uiOpen(i,now);else uiFlag(i,now)}else uiOpen(i,now)}
+cv.addEventListener('mousedown',e=>{e.preventDefault();press(e.clientX,e.clientY,e.button===2||e.ctrlKey?'flag':'open',clock())});
+cv.addEventListener('mousemove',e=>{if(scene==='game'&&!ended()){const i=cellAt(e.clientX,e.clientY);if(i>=0&&(e.movementX||e.movementY)){g.cx=i%g.w;g.cy=(i/g.w)|0}}});
+addEventListener('contextmenu',e=>e.preventDefault());
+let tch=null;
+cv.addEventListener('touchstart',e=>{e.preventDefault();touchUI=true;const t=e.changedTouches[0];
+ tch={x:t.clientX,y:t.clientY,done:false,timer:setTimeout(()=>{if(tch&&!tch.done){tch.done=true;if(scene==='game'&&!ended()&&cellAt(tch.x,tch.y)>=0){press(tch.x,tch.y,'flag',clock());if(navigator.vibrate)navigator.vibrate(15)}}},380)}},{passive:false});
+cv.addEventListener('touchmove',e=>{e.preventDefault();if(tch){const t=e.changedTouches[0];if(Math.hypot(t.clientX-tch.x,t.clientY-tch.y)>14){tch.done=true;clearTimeout(tch.timer)}}},{passive:false});
+cv.addEventListener('touchend',e=>{e.preventDefault();if(tch){clearTimeout(tch.timer);if(!tch.done){tch.done=true;press(tch.x,tch.y,flagMode?'flag':'open',clock())}}tch=null},{passive:false});
+
+// ---------- 描く ----------
+function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function fmt(t,tenth){const m=Math.floor(t/60),s=t-m*60;return m+':'+(tenth?(s<10?'0':'')+s.toFixed(1):String(Math.floor(s)).padStart(2,'0'))}
+function tileHidden(x,y,s,r,sc,al,flat){
+ const o=s*(1-sc)/2;ctx.globalAlpha=al;
+ if(!flat){ctx.fillStyle=TH.tileSh;rr(x+o,y+o+Math.max(1.5,s*.07),s*sc,s*sc,r*sc);ctx.fill()}
+ ctx.fillStyle=TH.tile;rr(x+o,y+o+(flat?Math.max(1,s*.04):0),s*sc,s*sc,r*sc);ctx.fill();ctx.globalAlpha=1}
+function drawFlag(cx,cy,s,sc){
+ ctx.save();ctx.translate(cx,cy);ctx.scale(sc,sc);
+ ctx.strokeStyle=TH.ink;ctx.lineWidth=Math.max(1.5,s*.06);ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(-s*.1,-s*.26);ctx.lineTo(-s*.1,s*.26);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(-s*.24,s*.27);ctx.lineTo(s*.06,s*.27);ctx.stroke();
+ ctx.fillStyle=TH.acc;ctx.beginPath();ctx.moveTo(-s*.1,-s*.28);ctx.lineTo(s*.26,-s*.13);ctx.lineTo(-s*.1,s*.02);ctx.closePath();ctx.fill();
+ ctx.restore()}
+function drawMine(cx,cy,s,sc,col){
+ ctx.save();ctx.translate(cx,cy);ctx.scale(sc,sc);ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=Math.max(1.5,s*.07);ctx.lineCap='round';
+ for(let a=0;a<4;a++){const t=a*Math.PI/4,r=a%2?s*.25:s*.31;ctx.beginPath();ctx.moveTo(Math.cos(t)*r,Math.sin(t)*r);ctx.lineTo(-Math.cos(t)*r,-Math.sin(t)*r);ctx.stroke()}
+ ctx.beginPath();ctx.arc(0,0,s*.2,0,6.29);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.arc(-s*.07,-s*.07,s*.05,0,6.29);ctx.fill();ctx.restore()}
+function drawFlower(cx,cy,s,sc,seed,now){
+ const col=PETAL[seed%PETAL.length],n=5+seed%2;
+ ctx.save();ctx.translate(cx,cy);ctx.rotate((seed%7)*.5+Math.sin(now/900+seed)*.08+(1-sc)*1.6);ctx.scale(sc,sc);
+ ctx.fillStyle=col;
+ for(let k=0;k<n;k++){ctx.save();ctx.rotate(k*6.2832/n);ctx.beginPath();ctx.ellipse(0,-s*.2,s*.13,s*.2,0,0,6.29);ctx.fill();ctx.restore()}
+ ctx.globalAlpha=.25;ctx.fillStyle='#fff';
+ for(let k=0;k<n;k++){ctx.save();ctx.rotate(k*6.2832/n);ctx.beginPath();ctx.ellipse(0,-s*.24,s*.05,s*.1,0,0,6.29);ctx.fill();ctx.restore()}
+ ctx.globalAlpha=1;ctx.fillStyle='#fbe9a8';ctx.beginPath();ctx.arc(0,0,s*.11,0,6.29);ctx.fill();
+ ctx.fillStyle='#e9b949';ctx.beginPath();ctx.arc(0,0,s*.06,0,6.29);ctx.fill();ctx.restore()}
+function layout(){
+ const W=innerWidth,H=innerHeight,top=96,bot=62,pad=12;
+ const cs=Math.max(12,Math.min(50,Math.floor((W-pad*2)/g.w),Math.floor((H-top-bot)/g.h)));
+ const bw=cs*g.w,bh=cs*g.h;
+ return g.L={W,H,cs,bw,bh,bx:Math.round((W-bw)/2),by:top+Math.max(0,Math.round((H-top-bot-bh)/2))}}
+function drawCell(i,x,y,cs,now){
+ const pad=Math.max(1,cs*.05),s=cs-pad*2,r=cs*.2,st=g.st[i],X=x+pad,Y=y+pad,cx=x+cs/2,cy=y+cs/2;
+ const end=g.state==='won'||g.state==='lost',ed=end?now-g.tEnd-g.ed[i]:-1;
+ let p=st===1?clamp((now-g.ra[i])/170,0,1):0,mineShow=0,bloom=0;
+ if(g.state==='lost'&&g.mine[i]&&st!==2&&ed>0){mineShow=clamp(ed/240,0,1);p=Math.max(p,clamp(ed/170,0,1))}
+ if(g.state==='won'&&g.mine[i]&&ed>0)bloom=clamp(ed/520,0,1);
+ if(p>0){ctx.globalAlpha=p;ctx.fillStyle=i===g.hit?TH.acc:TH.open;rr(X,Y,s,s,r);ctx.fill();
+  if(!g.mine[i]&&g.num[i]>0){ctx.fillStyle=TH.nums[g.num[i]];ctx.fillText(g.num[i],cx,cy+cs*.03)}
+  ctx.globalAlpha=1}
+ if(p<1){const pr=g.press&&now-g.press.t<160&&g.press.cells.indexOf(i)>=0;
+  if(bloom>0){ctx.globalAlpha=1-p;ctx.fillStyle=TH.tileSh;rr(X,Y+Math.max(1.5,s*.07),s,s,r);ctx.fill();ctx.fillStyle=TH.tile;rr(X,Y,s,s,r);ctx.fill();
+   ctx.globalAlpha=bloom*.22;ctx.fillStyle=TH.leaf;rr(X,Y,s,s,r);ctx.fill();ctx.globalAlpha=1}
+  else tileHidden(X,Y,s,r,1-eOut(p)*.5,1-p,pr)}
+ if(st===2&&bloom<1){const a=clamp((now-g.fa[i])/170,0,1);drawFlag(cx,cy,cs,eBack(a)*(1-bloom))
+  if(g.state==='lost'&&!g.mine[i]&&ed>0){ctx.strokeStyle=TH.acc;ctx.lineWidth=Math.max(2,cs*.08);ctx.lineCap='round';ctx.globalAlpha=clamp(ed/200,0,1);
+   ctx.beginPath();ctx.moveTo(cx-cs*.26,cy-cs*.26);ctx.lineTo(cx+cs*.26,cy+cs*.26);ctx.moveTo(cx+cs*.26,cy-cs*.26);ctx.lineTo(cx-cs*.26,cy+cs*.26);ctx.stroke();ctx.globalAlpha=1}}
+ if(mineShow>0)drawMine(cx,cy,cs,eBack(mineShow),i===g.hit?'#fff':TH.ink);
+ if(bloom>0)drawFlower(cx,cy,cs,eBack(bloom),(i*2654435761>>>0)%1009,now)}
+function pill(label,key,x,y,h,on,fn,measure){
+ ctx.font=`600 ${Math.round(h*.42)}px ${SANS}`;const kw=key?ctx.measureText(key).width+h*.5:0,tw=ctx.measureText(label).width,w=kw+tw+h*.75;
+ if(measure)return w;
+ ctx.fillStyle=on?TH.acc:TH.panel;rr(x,y,w,h,h/2);ctx.fill();
+ ctx.strokeStyle=TH.tileSh;ctx.globalAlpha=.5;ctx.lineWidth=1;rr(x+.5,y+.5,w-1,h-1,h/2);ctx.stroke();ctx.globalAlpha=1;
+ ctx.textAlign='left';ctx.textBaseline='middle';
+ if(key){ctx.fillStyle=on?'#fff':TH.sub;ctx.fillText(key,x+h*.38,y+h/2+1)}
+ ctx.fillStyle=on?'#fff':TH.ink;ctx.fillText(label,x+h*.38+kw,y+h/2+1);
+ btns.push({x,y,w,h,fn});return w}
+function pillRow(items,cx,y,h,maxW){
+ let ws=items.map(it=>pill(it.t,it.k,0,0,h,false,null,true)),gap=8,tot=ws.reduce((a,b)=>a+b,0)+gap*(items.length-1);
+ if(tot>maxW){items=items.map(it=>({...it,k:''}));ws=items.map(it=>pill(it.t,'',0,0,h,false,null,true));tot=ws.reduce((a,b)=>a+b,0)+gap*(items.length-1)}
+ if(tot>maxW){h=Math.max(20,h*maxW/tot);gap=4;ws=items.map(it=>pill(it.t,'',0,0,h,false,null,true));tot=ws.reduce((a,b)=>a+b,0)+gap*(items.length-1)}
+ let x=cx-tot/2;items.forEach(it=>{x+=pill(it.t,it.k,x,y,h,!!it.on,it.fn)+gap})}
+function drawGame(now){
+ const L=layout(),{cs,bx,by,bw,bh,W,H}=L,end=ended();
+ ctx.save();
+ if(g.state==='lost'){const t=now-g.tEnd;if(t<380){const a=(1-t/380)*cs*.14;ctx.translate(Math.sin(t*.09)*a,Math.cos(t*.13)*a)}}
+ ctx.font=`700 ${Math.round(cs*.54)}px ${SANS}`;ctx.textAlign='center';ctx.textBaseline='middle';
+ for(let i=0;i<g.n;i++)drawCell(i,bx+(i%g.w)*cs,by+((i/g.w)|0)*cs,cs,now);
+ // カーソル
+ if(g.sx<0){g.sx=g.cx;g.sy=g.cy}g.sx+=(g.cx-g.sx)*.4;g.sy+=(g.cy-g.sy)*.4;
+ if(!end){const pu=1+Math.sin(now/260)*.5;ctx.strokeStyle=TH.acc;ctx.lineWidth=Math.max(2,cs*.07);rr(bx+g.sx*cs+1-pu*.5,by+g.sy*cs+1-pu*.5,cs-2+pu,cs-2+pu,cs*.24);ctx.stroke()}
+ if(g.hint&&now-g.hint.t<3200){const t=(now-g.hint.t)/3200,hx=bx+(g.hint.i%g.w)*cs+cs/2,hy=by+((g.hint.i/g.w)|0)*cs+cs/2,col=g.hint.kind==='safe'?TH.safe:TH.acc;
+  for(let k=0;k<2;k++){const q=((now-g.hint.t)/900+k*.5)%1;ctx.globalAlpha=(1-q)*(1-t)*.9;ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(hx,hy,cs*(.35+q*.6),0,6.29);ctx.stroke()}
+  ctx.globalAlpha=(1-t)*.3;ctx.fillStyle=col;rr(hx-cs/2+2,hy-cs/2+2,cs-4,cs-4,cs*.2);ctx.fill();ctx.globalAlpha=1}
+ ctx.restore();
+ // 上の表示
+ const hy=by-20,lx=Math.max(14,bx),rx=Math.min(W-14,bx+bw);
+ ctx.textBaseline='middle';ctx.font=`600 20px ${SANS}`;
+ drawMine(lx+11,hy,26,1,TH.ink);ctx.fillStyle=TH.ink;ctx.textAlign='left';ctx.fillText(String(g.m-g.flags),lx+28,hy+1);
+ ctx.textAlign='right';ctx.fillText(fmt(Math.min(5999,gameTime(g,now))),rx,hy+1);
+ ctx.textAlign='center';ctx.font=`14px ${MIN}`;ctx.fillStyle=TH.sub;
+ const wide=rx-lx>330;
+ ctx.fillText(g.d.name+(g.state!=='ready'&&g.sure&&wide?'　推理だけで解ける盤':g.state==='ready'&&wide?'　最初の一手は必ず安全':''),W/2,hy+1);
+ // 一言
+ ctx.font=`22px ${MIN}`;let line='',col=TH.ink,al=1;
+ if(g.state==='won'&&now-g.tEnd>500){line='花が咲いた　'+fmt(gameTime(g,now),true)+(g.record?'　最速！':'')+(g.hints?'（ヒント'+g.hints+'回）':'')}
+ else if(g.state==='lost'&&now-g.tEnd>500){line='地雷でした';col=TH.acc}
+ else if(now-g.msgT<3200){line=g.msg;al=clamp((3200-(now-g.msgT))/400,0,1);ctx.font=`16px ${MIN}`}
+ if(line){ctx.globalAlpha=al;ctx.fillStyle=col;
+  let fs=parseInt(ctx.font);while(ctx.measureText(line).width>W-24&&fs>10){fs--;ctx.font=`${fs}px ${MIN}`}
+  ctx.fillText(line,W/2,by-58);ctx.globalAlpha=1}
+ if(canRestart(now)){ctx.font=`14px ${SANS}`;ctx.fillStyle=TH.sub;ctx.globalAlpha=.6+Math.sin(now/300)*.4;ctx.fillText(touchUI?'画面にふれると、もう一回':'Z でもう一回',W/2,by-82+ (by<96?10:0));ctx.globalAlpha=1}
+ // 下のボタン
+ const items=[];
+ if(touchUI)items.push({k:'',t:flagMode?'旗を立てる':'ひらく',on:flagMode,fn:()=>{flagMode=!flagMode}});
+ items.push({k:'R',t:'新しい盤',fn:()=>startGame()},{k:'H',t:'ヒント',fn:()=>uiHint(clock())},{k:'T',t:themeName==='light'?'夜の色':'昼の色',fn:setTheme},{k:'M',t:muted?'音を出す':'音を消す',fn:setMute},{k:'Esc',t:'題へ',fn:()=>{scene='title'}});
+ pillRow(items,W/2,Math.min(H-44,by+bh+14),32,W-16);
+ // 花びら
+ if(g.petals){const t=(now-g.tEnd)/1000;for(const p of g.petals){const y=p.y+p.v*t;if(y<-.05||y>1.05)continue;const x=p.x+Math.sin(t*1.3+p.sw)*p.sa;
+  ctx.save();ctx.translate(x*W,y*H);ctx.rotate(p.rot+p.vr*t);ctx.globalAlpha=.85;ctx.fillStyle=p.col;ctx.beginPath();ctx.ellipse(0,0,7*p.s,3.6*p.s*(.4+.6*Math.abs(Math.cos(t*2+p.sw))),0,0,6.29);ctx.fill();ctx.restore()}}}
+// 仮の大きさ vw×vh の枠を画面のまん中に収める
+function fit(vw,vh,max){const W=innerWidth,H=innerHeight,sc=Math.min(W/vw,H/vh,max||1.3),ox=(W-vw*sc)/2,oy=(H-vh*sc)/2;ctx.save();ctx.translate(ox,oy);ctx.scale(sc,sc);return{sc,ox,oy}}
+function wrap(text,x,y,maxW,lh){let line='';for(const ch of text){if(ch==='\n'||ctx.measureText(line+ch).width>maxW){ctx.fillText(line,x,y);y+=lh;line=ch==='\n'?'':ch}else line+=ch}if(line){ctx.fillText(line,x,y);y+=lh}return y}
+function backdrop(now){
+ const W=innerWidth,H=innerHeight,cs=46,cols=Math.ceil(W/cs)+1,rows=Math.ceil(H/cs)+1,ox=(W-cols*cs)/2,oy=(H-rows*cs)/2;
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  const h=((x*73856093)^(y*19349663))>>>0,ph=Math.sin(now/2600+(h%628)/100),X=ox+x*cs+3,Y=oy+y*cs+3,s=cs-6;
+  ctx.globalAlpha=.34;
+  if(ph>.55){ctx.fillStyle=TH.open;rr(X,Y,s,s,9);ctx.fill();
+   if(h%5===0){ctx.globalAlpha=clamp((ph-.55)*5,0,1)*.5;drawFlower(X+s/2,Y+s/2,cs,clamp((ph-.55)*4,0,1),h%1009,now)}}
+  else{ctx.fillStyle=TH.tileSh;rr(X,Y+3,s,s,9);ctx.fill();ctx.fillStyle=TH.tile;rr(X,Y,s,s,9);ctx.fill()}}
+ ctx.globalAlpha=1;
+ const gr=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.1,W/2,H/2,Math.max(W,H)*.62);gr.addColorStop(0,TH.bg1);gr.addColorStop(1,themeName==='light'?'rgba(228,220,205,0)':'rgba(14,16,21,0)');
+ ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
+function drawTitle(now){
+ backdrop(now);
+ const narrow=innerWidth<620,VW=narrow?400:760,VH=narrow?640:500,F=fit(VW,VH);
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle=TH.sub;ctx.font=`13px ${SANS}`;ctx.fillText('M I N E S W E E P E R',VW/2,narrow?70:78);
+ ctx.fillStyle=TH.ink;ctx.font=`${narrow?38:52}px ${MIN}`;ctx.fillText('花のマインスイーパー',VW/2,narrow?112:128);
+ drawFlower(VW/2,narrow?28:30,44,1,3,now);
+ ctx.fillStyle=TH.sub;ctx.font=`${narrow?15:17}px ${MIN}`;ctx.fillText('地雷をぜんぶよけると、花が咲く。',VW/2,narrow?156:180);
+ const cw=narrow?320:210,ch=narrow?92:150,gap=narrow?14:22;
+ DIFFS.forEach((d,k)=>{
+  const x=narrow?(VW-cw)/2:VW/2-(cw*3+gap*2)/2+k*(cw+gap),y=narrow?200+k*(ch+gap):232,on=k===sel,lift=on?-4:0;
+  ctx.fillStyle=TH.tileSh;ctx.globalAlpha=on?.9:.5;rr(x,y+5,cw,ch,16);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle=TH.tile;rr(x,y+lift,cw,ch,16);ctx.fill();
+  if(on){ctx.strokeStyle=TH.acc;ctx.lineWidth=2.5;rr(x,y+lift,cw,ch,16);ctx.stroke()}
+  const b=best[d.id];
+  if(narrow){ctx.textAlign='left';ctx.fillStyle=on?TH.acc:TH.ink;ctx.font=`28px ${MIN}`;ctx.fillText(d.name,x+24,y+lift+ch/2);
+   ctx.fillStyle=TH.sub;ctx.font=`14px ${SANS}`;ctx.fillText(`${d.w} × ${d.h}　地雷 ${d.m}`,x+120,y+lift+ch/2-12);ctx.fillText(b!=null?'最速 '+fmt(b,true):'最速 —',x+120,y+lift+ch/2+14);ctx.textAlign='center'}
+  else{ctx.fillStyle=on?TH.acc:TH.ink;ctx.font=`30px ${MIN}`;ctx.fillText(d.name,x+cw/2,y+lift+44);
+   ctx.fillStyle=TH.sub;ctx.font=`14px ${SANS}`;ctx.fillText(`${d.w} × ${d.h}　地雷 ${d.m}`,x+cw/2,y+lift+86);ctx.fillText(b!=null?'最速 '+fmt(b,true):'最速 —',x+cw/2,y+lift+114)}
+  btns.push({x:F.ox+x*F.sc,y:F.oy+y*F.sc,w:cw*F.sc,h:ch*F.sc,fn:()=>{if(sel===k||touchUI){sel=k;scene='howto'}else sel=k}})});
+ ctx.fillStyle=TH.ink;ctx.globalAlpha=.55+Math.sin(now/350)*.35;ctx.font=`16px ${SANS}`;
+ ctx.fillText(touchUI?'えらんで、ふれる':'← → でえらぶ　　Z ではじめる',VW/2,narrow?VH-70:430);ctx.globalAlpha=1;
+ ctx.restore();
+ pillRow([{k:'T',t:themeName==='light'?'夜の色':'昼の色',fn:setTheme},{k:'M',t:muted?'音を出す':'音を消す',fn:setMute}],innerWidth/2,innerHeight-46,30,innerWidth-16)}
+function mini(x,y,cs,cells){ // 説明用の小さい盤。cells: 文字の並び（# 閉 / . 開 / 数字 / F 旗 / * 地雷がうっすら / o これから開く）
+ const sv=g;cells.forEach((row,ry)=>[...row].forEach((c,rx)=>{
+  const X=x+rx*cs+1.5,Y=y+ry*cs+1.5,s=cs-3,cx=x+rx*cs+cs/2,cy=y+ry*cs+cs/2;
+  if(c==='.'||(c>='1'&&c<='8')){ctx.fillStyle=TH.open;rr(X,Y,s,s,6);ctx.fill();if(c!=='.'){ctx.fillStyle=TH.nums[+c];ctx.font=`700 ${Math.round(cs*.54)}px ${SANS}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c,cx,cy+1)}}
+  else{tileHidden(X,Y,s,6,1,1,false);
+   if(c==='F')drawFlag(cx,cy,cs,1);
+   if(c==='*'){ctx.globalAlpha=.3;drawMine(cx,cy,cs,1,TH.ink);ctx.globalAlpha=1}
+   if(c==='o'){ctx.strokeStyle=TH.safe;ctx.lineWidth=2.5;rr(X+1,Y+1,s-2,s-2,6);ctx.stroke()}
+   if(c==='W')drawFlower(cx,cy,cs,1,5,performance.now())}}));g=sv}
+function keycap(t,x,y){ctx.font=`600 13px ${SANS}`;const w=Math.max(26,ctx.measureText(t).width+14);
+ ctx.fillStyle=TH.tileSh;rr(x,y+2,w,26,6);ctx.fill();ctx.fillStyle=TH.tile;rr(x,y,w,26,6);ctx.fill();
+ ctx.fillStyle=TH.ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x+w/2,y+14);return w}
+let howH=740;
+function drawHowto(now){
+ backdrop(now);
+ const narrow=innerWidth<620,VW=narrow?400:680,VH=howH,F=fit(VW,VH,1.15),px=narrow?14:28;
+ ctx.fillStyle=TH.card;rr(px,14,VW-px*2,VH-28,22);ctx.fill();
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=TH.ink;ctx.font=`28px ${MIN}`;ctx.fillText('あそびかた',VW/2,54);
+ ctx.fillStyle=TH.sub;ctx.font=`14px ${SANS}`;ctx.fillText(DIFFS[sel].name+'　'+DIFFS[sel].w+' × '+DIFFS[sel].h+'　地雷 '+DIFFS[sel].m,VW/2,84);
+ const rows=[
+  [['#*#','#2#','*##'],'数字は、そのマスのまわり8マスにある地雷の数。\n地雷のないマスを、ぜんぶ開けるのが目的。'],
+  [['...','11.','F1.'],'地雷だと分かったマスには、旗を立てておく。'],
+  [['ooo','F1o','.1o'],'数字のまわりの旗が、数字と同じ数になったら、数字の上でもう一度ひらく。残りがまとめて開く。'],
+  [['.1W','.11','...'],'地雷のないマスを開けきると、地雷が花に変わる。\n最初の一手は、どこを開けても安全。']];
+ const cs=narrow?26:30,tx=px+24+cs*3+20,tw=VW-tx-px-18;let y=112;
+ rows.forEach(([cells,text])=>{mini(px+24,y,cs,cells);ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=TH.ink;ctx.font=`15px ${SANS}`;
+  const bottom=wrap(text,tx,y+8,tw,23);y=Math.max(y+cs*3,bottom)+(narrow?14:18)});
+ // キー
+ const keys=[[['←','↑','↓','→'],'うごく（W A S D でも）'],[['Z','Space'],'ひらく'],[['X','F'],'旗を立てる・はずす'],[['H'],'ヒント（+10秒）']];
+ let kx=px+24,ky=y+2;ctx.font=`14px ${SANS}`;
+ keys.forEach(([caps,label])=>{
+  ctx.font=`600 13px ${SANS}`;let w=caps.reduce((a,c)=>a+Math.max(26,ctx.measureText(c).width+14)+4,0);ctx.font=`14px ${SANS}`;w+=ctx.measureText(label).width+26;
+  if(kx+w>VW-px-10){kx=px+24;ky+=36}
+  caps.forEach(c=>{kx+=keycap(c,kx,ky)+4});ctx.font=`14px ${SANS}`;ctx.textAlign='left';ctx.fillStyle=TH.ink;ctx.fillText(label,kx+4,ky+14);kx+=ctx.measureText(label).width+26});
+ ky+=44;ctx.fillStyle=TH.sub;ctx.font=`13px ${SANS}`;ctx.textAlign='left';ctx.textBaseline='top';
+ ky=wrap(touchUI?'ふれると開く。長く押すと旗。下のボタンで「ひらく／旗を立てる」を切り替えられる。':'マウスでも遊べる：クリックで開く、右クリック（トラックパッドは2本指クリック）で旗。',px+24,ky,VW-px*2-48,20);
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=TH.acc;ctx.globalAlpha=.6+Math.sin(now/300)*.4;ctx.font=`600 17px ${SANS}`;
+ ctx.fillText(touchUI?'画面にふれて、はじめる':'Z ではじめる',VW/2,ky+24);ctx.globalAlpha=1;howH=Math.ceil(ky+24+48);
+ ctx.restore()}
+function draw(now){
+ const dpr=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
+ const gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,TH.bg1);gr.addColorStop(1,TH.bg2);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+ btns.length=0;
+ if(scene==='title')drawTitle(now);else if(scene==='howto')drawHowto(now);else drawGame(now);
+ backEl.hidden=!(onSite&&scene==='title')}
+function frame(){
+ const now=clock();
+ if(AUTO&&scene==='game'){if(now-lastAuto>(g.n>300?45:110)){lastAuto=now;autoStep(now)}if(ended()&&now-g.tEnd>5000)startGame()}
+ draw(now);requestAnimationFrame(frame)}
+
+// ---------- 自己テスト ----------
+function selfTest(){
+ const out=[],T=(n,ok,info)=>out.push({n,ok:!!ok,info:info==null?'':String(info)});
+ const mk=(k,seed,start)=>{const x=newGame(DIFFS[k],seed,false);const l=openCell(x,start,1000);return{x,l}};
+ // 1 地雷の数
+ {let ok=true,info=[];for(let k=0;k<3;k++){const{x}=mk(k,7+k,0);const c=x.mine.reduce((a,b)=>a+b,0);ok=ok&&c===DIFFS[k].m;info.push(c)}T('地雷の数が難しさどおり',ok,info.join(' / '))}
+ // 2 最初の一手
+ {let ok=true;for(let s=0;s<40;s++){const k=s%3,d=DIFFS[k],st=(s*37)%(d.w*d.h);const{x}=mk(k,s,st);if(x.mine[st]||nbl(x.w,x.h)[st].some(j=>x.mine[j])||x.state!=='play')ok=false}T('最初の一手とそのまわりに地雷がない（40盤）',ok)}
+ // 3 数字
+ {const{x}=mk(1,3,40);let ok=true;for(let i=0;i<x.n;i++){let c=0;for(const j of nbl(x.w,x.h)[i])c+=x.mine[j];if(c!==x.num[i])ok=false}T('数字がまわりの地雷の数と合う',ok)}
+ // 4 ひとまとめに開く
+ {const{x,l}=mk(0,5,40);let ok=l.length>1;for(const i of l)if(x.mine[i])ok=false;for(const i of l)if(x.num[i]===0)for(const j of nbl(x.w,x.h)[i])if(x.st[j]!==1)ok=false;T('0 のマスからまわりがまとめて開く',ok,l.length+'マス')}
+ // 5 同じ種なら同じ盤
+ {const a=mk(2,99,200).x,b=mk(2,99,200).x,c=mk(2,100,200).x;T('同じ種なら同じ盤、種がちがえばちがう盤',a.mine.join('')===b.mine.join('')&&a.mine.join('')!==c.mine.join(''))}
+ // 6 旗
+ {const{x}=mk(0,5,40);const h=[...x.st].findIndex(v=>v===0);const a=flagCell(x,h),f1=x.flags,o=openCell(x,h,2000).length,b=flagCell(x,h);T('旗を立てる・はずす。旗のマスは開かない',a===1&&f1===1&&o===0&&b===-1&&x.flags===0)}
+ // 7 地雷を開けると負け
+ {const{x}=mk(0,5,40);const mi=x.mine.findIndex(v=>v===1);openCell(x,mi,3000);const after=openCell(x,0,3100).length;T('地雷を開けると負け。そのあとは開けない',x.state==='lost'&&x.hit===mi&&after===0)}
+ // 8 全部開けると勝ち
+ {const{x}=mk(0,5,40);for(let i=0;i<x.n;i++)if(!x.mine[i])openCell(x,i,4000);T('地雷以外を開けきると勝ち。地雷に旗がそろう',x.state==='won'&&x.flags===x.m&&x.opened===x.n-x.m)}
+ // 9 数字の上で開く
+ {let done=false,okOpen=false,okMiss=false,okLose=false;
+  for(let s=0;s<60&&!done;s++){const{x}=mk(0,s,40);
+   for(let i=0;i<x.n&&!done;i++){if(x.st[i]!==1||x.num[i]!==1)continue;const N=nbl(x.w,x.h)[i],hid=N.filter(j=>x.st[j]===0);if(hid.length<3)continue;
+    const mi=hid.find(j=>x.mine[j]),sf=hid.find(j=>!x.mine[j]);
+    okMiss=chordCell(x,i,5000).miss===true;
+    flagCell(x,mi);const r=chordCell(x,i,5000);okOpen=!r.miss&&hid.every(j=>j===mi||x.st[j]===1)&&x.state!=='lost';
+    const y=mk(0,s,40).x;flagCell(y,sf);chordCell(y,i,5000);okLose=y.state==='lost';done=true}}
+  T('数字の上で開く：旗が足りないと開かない／合えば残りが開く／旗がまちがっていれば負け',done&&okOpen&&okMiss&&okLose)}
+ // 10 推理だけで解ける盤
+ {const info=[];let ok=true;
+  for(let k=0;k<3;k++){let sure=0,tries=0,mx=0,ms=0;const N=k===2?12:20;
+   for(let s=0;s<N;s++){const d=DIFFS[k],t0=performance.now();const{x}=mk(k,1000+s*13,(s*53+d.w*3)%(d.w*d.h));const dt=performance.now()-t0;ms=Math.max(ms,dt);
+    if(x.sure){sure++;if(!canSolve(x.w,x.h,x.m,x.mine,x.num,(s*53+d.w*3)%(d.w*d.h)))ok=false}tries+=x.tries;mx=Math.max(mx,x.tries)}
+   if(sure<N)ok=false;info.push(`${DIFFS[k].name} ${sure}/${N}盤、作り直し平均${(tries/N).toFixed(1)}回・最大${mx}回、最長${ms.toFixed(0)}ms`)}
+  T('どの難しさでも、推理だけで解ける盤が出る',ok,info.join('　'))}
+ // 11 ヒント
+ {let ok=true,cnt=0;for(let s=0;s<10;s++){const{x}=mk(1,50+s,100);const h=hintFor(x);for(const i of h.safe){cnt++;if(x.mine[i])ok=false}for(const i of h.mines)if(!x.mine[i])ok=false;if(h.luck)ok=false}T('ヒントの「安全」は本当に安全、「地雷」は本当に地雷',ok&&cnt>0,cnt+'マス')}
+ // 12 自動で最後まで
+ {const info=[];let ok=true;const sv=g,ss=scene;
+  for(let k=0;k<3;k++){g=newGame(DIFFS[k],4242+k,false);let now=1000,steps=0;while(g.state!=='won'&&g.state!=='lost'&&steps<3000){autoStep(now);now+=100;steps++}
+   ok=ok&&g.state==='won'&&g.sure;info.push(DIFFS[k].name+' '+steps+'手 '+g.state)}
+  g=sv;scene=ss;T('自動で3つの難しさを最後まで解く（画面の操作と同じ道を通る）',ok,info.join(' / '))}
+ // 13 キー操作
+ {const sv=g,ss=scene,sl=sel;scene='title';sel=0;onKey('ArrowRight',false,0);const s1=sel;onKey('z',false,0);const sc1=scene;onKey('z',false,0);const sc2=scene;
+  const c0=g.cx;onKey('ArrowRight',false,10);onKey('s',false,10);const moved=g.cx===c0+1;onKey('x',false,20);const fl=g.flags===1;onKey('f',false,30);onKey(' ',false,40);
+  const opened=g.state==='play'&&g.opened>0;onKey('h',false,50);const hinted=g.hints===1&&g.penalty===10;onKey('Escape',false,60);
+  T('キー：えらぶ → 説明 → 始める、うごく、旗、開く、ヒント、題へ',s1===1&&sc1==='howto'&&sc2==='game'&&moved&&fl&&opened&&hinted&&scene==='title',[s1,sc1,sc2,moved,fl,opened,hinted,scene].join(' '));
+  g=sv;scene=ss;sel=sl}
+ // 14 時間
+ {const{x}=mk(0,5,40);const a=gameTime(x,1000+12500);x.penalty=10;const b=gameTime(x,1000+12500);T('時間は最初の一手から数える。ヒントで +10秒',Math.abs(a-12.5)<1e-9&&Math.abs(b-22.5)<1e-9&&fmt(83.4,true)==='1:23.4'&&fmt(59)==='0:59')}
+ // 15 描画
+ {let err='';const sv=g,ss=scene,tn=themeName;
+  try{for(const th of['light','dark']){themeName=th;TH=THEMES[th];
+    scene='title';draw(100);scene='howto';draw(200);
+    for(let k=0;k<3;k++){scene='game';g=newGame(DIFFS[k],77+k,false);draw(300);uiOpen(((g.h/2)|0)*g.w+((g.w/2)|0),400);draw(450);draw(900);uiHint(1000);draw(1100);
+     const f=[...g.st].findIndex(v=>v===0);uiFlag(f,1200);draw(1300);
+     const a=newGame(DIFFS[k],77+k,false);g=a;let now=1000;for(let n=0;n<3000&&g.state!=='won';n++){autoStep(now);now+=50}draw(now+100);draw(now+3000);
+     g=newGame(DIFFS[k],77+k,false);uiOpen(0,500);uiOpen(g.mine.findIndex(v=>v===1),600);draw(700);draw(2500)}}}
+  catch(e){err=e.stack||String(e)}
+  themeName=tn;TH=THEMES[tn];g=sv;scene=ss;T('題・説明・盤・ヒント・勝ち・負けを、2つの色で描いて例外が出ない',!err,err)}
+ const pass=out.filter(o=>o.ok).length;
+ const div=document.createElement('div');div.id='test';div.textContent=`花のマインスイーパー 自己テスト ${pass}/${out.length}\n\n`+out.map(o=>`${o.ok?'○':'×'} ${o.n}${o.info?'　（'+o.info+'）':''}`).join('\n');document.body.appendChild(div);
+ out.forEach(o=>console.log((o.ok?'PASS ':'FAIL ')+o.n+' '+o.info));window.__test={pass,total:out.length,out}}
+
+document.documentElement.style.background=document.body.style.background=TH.bg2;
+if(TEST)selfTest();
+else{
+ if(Q.has('howto'))scene='howto';
+ if(AUTO||Q.has('play'))startGame();
+ window.__game=()=>g;
+ requestAnimationFrame(frame)}
+</script>
+</body>
+</html>
