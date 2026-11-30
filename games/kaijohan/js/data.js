@@ -45,10 +45,15 @@
     burst: { name: '破裂球', price: 300 }, flash: { name: '閃光球', price: 200 }, smoke: { name: '煙球', price: 300 }
   };
   K.levels = {
-    easy: { reaction: .62, error: .065, turn: 3.2, burst: 3, pause: .60, tracking: .23, head: .02, memory: 5, aggression: .6 },
-    normal: { reaction: .40, error: .042, turn: 4.2, burst: 4, pause: .42, tracking: .16, head: .08, memory: 7, aggression: .8 },
-    hard: { reaction: .34, error: .035, turn: 4.6, burst: 4, pause: .38, tracking: .14, head: .09, memory: 9, aggression: 1 }
+    easy: { reaction: .62, error: .065, turn: 3.2, burst: 3, pause: .60, tracking: .23, head: .02, memory: 5, aggression: .6, tactics: 0 },
+    normal: { reaction: .40, error: .042, turn: 4.2, burst: 4, pause: .42, tracking: .16, head: .08, memory: 7, aggression: .8, tactics: 1 },
+    hard: { reaction: .34, error: .035, turn: 4.6, burst: 4, pause: .38, tracking: .14, head: .09, memory: 9, aggression: 1, tactics: 2 }
   };
+  K.maps = [
+    {id:'harbor',name:'灯環ふ頭',tagline:'荷役室と揚重庭、三本の道。どこを守る？',theme:'harbor'},
+    {id:'station',name:'霧見駅',tagline:'長いホーム、狭い車内。霧の向こうを確かめよう。',theme:'station'},
+    {id:'garden',name:'白砂温室',tagline:'温室の角から、花壇の高みへ。光の中で道を読む。',theme:'garden'}
+  ];
   K.sideName = s => s === 'attack' ? '設置班' : '解除班';
   if (typeof module !== 'undefined') module.exports = K;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

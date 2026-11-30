@@ -1,7 +1,7 @@
 (function (K) {
   'use strict';
   const $ = K.$, params = new URLSearchParams(location.search);
-  const defaults = { sensitivity: 1, volume: .45, fov: 78, crosshair: 'cross', color: '#c4ffdf', side: 'defend', difficulty: 'normal' };
+  const defaults = { sensitivity: 1, volume: .45, fov: 78, crosshair: 'cross', color: '#c4ffdf', side: 'defend', difficulty: 'normal', map: 'harbor' };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('kaijohan.settings.v2') || '{}') || {}; } catch (_) {}
   const settings = Object.assign({}, defaults, saved);
   for (const [key, min, max] of [['sensitivity', .3, 2.5], ['volume', 0, 1], ['fov', 65, 100]]) settings[key] = Number.isFinite(Number(settings[key])) ? K.clamp(Number(settings[key]), min, max) : defaults[key];
@@ -9,6 +9,10 @@
   if (!['#c4ffdf', '#ffffff', '#ffd080', '#86d9ff', '#ff9fd9'].includes(settings.color)) settings.color = defaults.color;
   if (!['defend', 'attack'].includes(settings.side)) settings.side = defaults.side;
   if (!['easy', 'normal', 'hard'].includes(settings.difficulty)) settings.difficulty = defaults.difficulty;
+  if(!['random',...K.maps.map(m=>m.id)].includes(settings.map))settings.map='harbor';
+  if(K.maps.some(m=>m.id===params.get('map')))settings.map=params.get('map');
+  const mapRandom=K.rng(params.has('seed')?Number(params.get('seed')):Date.now());
+  if(settings.map!=='random')K.setMap(settings.map);
   const save = () => { try { localStorage.setItem('kaijohan.settings.v2', JSON.stringify(settings)); } catch (_) {} };
   const app = K.app = { mode: 'title', settings, match: null, watch: false, debug: params.get('debug') === '1', watched: 0, slot: 2, previousSlot: 3, keys: {}, mouseDown: false, jump: false, sensitivity: settings.sensitivity, fps: 60, accumulator: 0 };
   app.noLock = app.debug && params.get('nolock') === '1'; app.injected = {}; app.firePressed = false; app.throwRelease = false; app.mousePosition = null;
@@ -17,6 +21,14 @@
   if (!window.THREE) { $('loading').hidden = true; $('load-status').textContent = '描画ライブラリを読み込めませんでした。インターネット接続を確かめて、ページを開き直してください。'; return; }
   try { app.view = new K.View($('world')); } catch (error) { $('load-status').textContent = '３Ｄ画面を開けませんでした。ブラウザのハードウェア アクセラレーションを確認してください。'; showError(error); return; }
   app.audio = new K.Sound(); app.ui = new K.UI(app); $('loading').hidden = true; $('start').disabled = $('watch').disabled = false;
+  function selectMap(forMatch) {
+    const choice=$('arena').value;settings.map=choice;
+    const id=choice==='random'?(forMatch?K.maps[Math.floor(mapRandom()*K.maps.length)].id:K.map.id):choice;
+    K.setMap(id);if(app.view.setMap)app.view.setMap();
+    const meta=K.maps.find(m=>m.id===id);$('map-name').textContent=meta.name+(choice==='random'?'（おまかせ）':'');$('map-tagline').textContent=meta.tagline;
+    $('world').setAttribute('aria-label',meta.name+'の訓練場');save();
+  }
+  $('arena').value=settings.map;$('arena').onchange=()=>selectMap(false);selectMap(false);
   function clearInput() {
     app.keys={}; app.mouseDown=false; app.jump=false; app.firePressed=false; app.throwRelease=false; app.injected={}; app.mousePosition=null;
     if(app.match){const p=app.match.players[0];p.triggerHeld=false;p.grenadePrimed=false;p.interacting=false;p.interact=0;}
@@ -32,9 +44,9 @@
   }
   function pause(message) { if (!app.match || ['title', 'howto', 'result'].includes(app.mode)) return; mode('pause'); $('pause-sensitivity').value = app.sensitivity; $('pause-note').textContent = message || '時間は止まっています。準備ができたら再開しよう。'; release(); }
   function start(watch) {
-    app.audio.reset(); app.ui.reset(); app.view.reset();
+    selectMap(true);app.audio.reset(); app.ui.reset(); app.view.reset();
     app.watch = watch; app.watched = 0; app.slot = 2; app.previousSlot = 3; app.audio.beepAt = 0; app.audio.ambientAt = 0; app.view.fx.clear(); app.view.lastWatched = null; settings.side = $('side').value; settings.difficulty = $('difficulty').value; save();
-    app.match = new K.Match({ side: $('side').value, difficulty: $('difficulty').value, watch, seed: params.has('seed') ? Number(params.get('seed')) : Date.now() });
+    app.match = new K.Match({ side: $('side').value, difficulty: $('difficulty').value, watch, map:K.map.id, seed: params.has('seed') ? Number(params.get('seed')) : Date.now() });
     if (app.debug) K.state = app.match;
     app.ui.nextDraw = 0; mode('play');
     if (!watch) { app.audio.unlock(); requestLock(); }
@@ -173,14 +185,14 @@
     setInput(value) { if(!value || typeof value!=='object')return false; const allowed=['forward','right','yaw','pitch','fire','firePressed','throwRelease','crouch','walk','use','jump','reload','dropDevice'];
       for(const key of allowed)if(Object.prototype.hasOwnProperty.call(value,key)&&(typeof value[key]==='boolean'||Number.isFinite(value[key])))app.injected[key]=value[key];
       if(Number.isInteger(value.slot)&&value.slot>=1&&value.slot<=5&&app.match)select(value.slot);return true; },
-    teleport(x,z) { const p=app.match&&app.match.players[0];if(!p||![x,z].every(Number.isFinite)||Math.abs(x)>=24||Math.abs(z)>=32)return false;
+    teleport(x,z) { const p=app.match&&app.match.players[0];if(!p||![x,z].every(Number.isFinite)||x<=K.map.bounds.minX||x>=K.map.bounds.maxX||z<=K.map.bounds.minZ||z>=K.map.bounds.maxZ)return false;
       const y=K.map.floor(x,z,1.6);if(!K.map.free(x,z,y,K.rules.radius,p.crouch?1.22:1.8))return false;
       Object.assign(p,{x,z,y,vx:0,vz:0,vy:0,moving:false,speed:0,grounded:true,interact:0});return true; },
     give(id) { const p=app.match&&app.match.players[0],w=K.weapons[id];if(!p||!w)return false;
       for(const key of Object.keys(p.gear))if(K.weapons[key].slot===w.slot)delete p.gear[key];p.gear[id]=K.combat.fresh(id);K.combat.equip(p,id);app.slot=w.slot;return true; },
     money(n) { const p=app.match&&app.match.players[0];if(!p||!Number.isFinite(n))return false;p.money=Math.round(K.clamp(n,0,K.rules.cap));return p.money; },
     skipBuy() { const m=app.match;if(!m||m.phase!=='buy')return false;m.phaseTime=0;return true; },
-    snapshot() { const m=app.match,p=m&&m.players[0];return JSON.parse(JSON.stringify({mode:app.mode,noLock:app.noLock,watched:app.watched,slot:app.slot,
+    snapshot() { const m=app.match,p=m&&m.players[0];return JSON.parse(JSON.stringify({map:K.map.id,mode:app.mode,noLock:app.noLock,watched:app.watched,slot:app.slot,
       match:m&&{time:m.time,round:m.round,phase:m.phase,phaseTime:m.phaseTime,scores:m.scores,device:m.device,history:m.history,alive:m.players.filter(p=>p.alive).map(p=>p.id)},
       player:p&&{id:p.id,side:p.side,alive:p.alive,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,hp:p.hp,armor:p.armor,kit:p.kit,money:p.money,weapon:p.weapon,gear:p.gear,grenades:p.grenades,scope:p.scope,interact:p.interact,reloadEnd:p.reloadEnd,kills:p.kills,deaths:p.deaths},
       rendering:{calls:app.view.frameCalls,pixelRatio:app.view.pixelRatio,weaponFov:app.view.held.camera.fov},audio:{sources:app.audio.sources.size},events:m&&m.events.length})); }
