@@ -5,10 +5,12 @@
   class Match {
     constructor(options) {
       this.options = Object.assign({ seed: Date.now(), side: 'defend', difficulty: 'normal', watch: false }, options);
+      if(this.options.map)K.setMap(this.options.map);
+      this.knowledge=[0,1].map(()=>({deaths:[],holds:[],sites:[0,0]}));this.signals=[[],[]];
       this.random = K.rng(this.options.seed); this.time = 0; this.round = 0; this.scores = [0, 0]; this.losses = [0, 0]; this.events = []; this.history = []; this.noises = []; this.radioLog = []; this.killLog = []; this.spotted = [{}, {}]; this.players = [];
       for (let id = 0; id < 10; id++) {
         const team = id < 5 ? 0 : 1;
-        this.players.push({ id, name: id === 0 && !this.options.watch ? 'あなた' : ['コハク', 'ナギ', 'スイ', 'ハル', 'セツ', 'トワ', 'アオ', 'リン', 'カナメ', 'ユイ'][id], team, bot: id !== 0 || this.options.watch, skill: K.levels[team === 0 ? 'normal' : this.options.difficulty] || K.levels.normal, money: 800, kills: 0, deaths: 0, plants: 0, defuses: 0, assists: 0, damageDealt: 0, headshots: 0, mvps: 0, shots: 0, alive: false, gear: {} });
+        this.players.push({ id, name: id === 0 && !this.options.watch ? 'あなた' : ['コハク', 'ナギ', 'スイ', 'ハル', 'セツ', 'トワ', 'アオ', 'リン', 'カナメ', 'ユイ'][id], team, bot: id !== 0 || this.options.watch, skill: K.levels[this.options.difficulty] || K.levels.normal, money: 800, kills: 0, deaths: 0, plants: 0, defuses: 0, assists: 0, damageDealt: 0, headshots: 0, mvps: 0, shots: 0, alive: false, gear: {} });
       }
       this.mvp = null; this.economy = ['eco','eco']; this.startRound();
     }
@@ -17,10 +19,17 @@
     radio(p, message) { const entry = { team: p.team, name: p.name, message, time: this.time }; this.radioLog.push(entry); if (this.radioLog.length > 8) this.radioLog.shift(); this.emit('radio', entry); }
     teamSide(team) { const initial = team === 0 ? this.options.side : this.options.side === 'attack' ? 'defend' : 'attack'; return this.round > 6 ? (initial === 'attack' ? 'defend' : 'attack') : initial; }
     startRound() {
+      this.signals=[[],[]];this.teamThinkAt=[0,0];
+      for(const memory of this.knowledge){for(const key of ['deaths','holds'])memory[key]=memory[key].map(v=>({...v,weight:v.weight*.82})).filter(v=>v.weight>.2).slice(-24);}
       this.round++; this.phase = 'buy'; this.phaseTime = K.rules.buy; this.elapsed = 0; this.result = null; this.smokes = []; this.grenades = []; this.drops = []; this.noises = []; this.spotted = [{}, {}];
       const choice=this.random(),kind=choice<.18?'rush':choice<.38?'split':choice<.55?'middle':choice<.73?'feint':choice<.89?'standard':'slow';
       const execute=kind==='rush'?10+this.random()*5:kind==='slow'?87+this.random()*14:kind==='feint'?43+this.random()*10:25+this.random()*16;
       this.plan={site:this.random()<.5?0:1,kind,split:kind==='split',middle:kind==='middle',execute,delay:execute};
+      const attackingTeam=this.teamSide(0)==='attack'?0:1, memory=this.knowledge[attackingTeam];
+      if(this.options.difficulty!=='easy'&&memory.holds.length){
+        const risk=K.map.sites.map(s=>memory.holds.reduce((n,h)=>n+h.weight*Math.max(0,1-K.dist(s,h)/20),0));
+        this.plan.site=this.random()<(1+risk[1])/(2+risk[0]+risk[1])?0:1;
+      }
       this.defense={rotation:Math.floor(this.random()*5),depth:Math.floor(this.random()*2)};
       if(this.round===7||this.round===13)this.losses=[0,0];
       this.roundPlantTime=null;
@@ -35,7 +44,10 @@
         if (!keep) K.combat.resetGear(p);
         for (const g of Object.values(p.gear)) { g.ammo = K.weapons[g.id].mag; g.reserve = K.weapons[g.id].mag * 4; }
         const spawn = K.map.spawns[p.side], i = p.id % 5;
-        Object.assign(p, { x: spawn.x + (i - 2) * 2.05, z: spawn.z + (i % 2 ? 1.25 : -1.25), y: 0, vy: 0, vx: 0, vz: 0, speed: 0, grounded: true, hp: 100, alive: true, yaw: p.side === 'attack' ? 0 : Math.PI, pitch: 0, crouch: false, walk: false, moving: false, flash: 0, cooldown: 0, switchEnd: 0, reloadEnd: 0, recoil: 0, recoilYaw: 0, chain: 0, scope: 0, lastShot: -10, hurtAt: -10, interact: 0, interacting: false, memory: null, defuseHeard: null, visible: null, target: null, route: null, goal: null, postPlant: null, routeGoal: null, state: '購入', scanAt: this.time + this.random() * .2, aimAt: 0, aimError: 0, aimVertical: 0, readyAt: 0, burstAt: 0, burstLeft: 4, heardAt: this.time, radioAt: -10, grenadeAt: this.time + 17, clock: this.time, footstepAt: 0, stuckFor: 0, order: null, contributors: {}, roundKills: 0, roundDamage: 0, roundPlants: 0, roundDefuses: 0, saving: false, retreat: null, nextRetreat: 0, plantGoal: null, plantSite: null, passedMiddle: false, regroupCarrier: null, feasibilityAt: 0, aimPoint: null, actionSoundAt: 0, workRadioAt: 0, pickupLatch: false, escapeGoal: null, triggerHeld:false, grenadePrimed:false, dryAt:0 });
+        const opponent=K.map.spawns[p.side==='attack'?'defend':'attack'],yaw=Math.atan2(opponent.x-spawn.x,-(opponent.z-spawn.z));
+        p.brain=(this.options.old==='team0'&&p.team===0||this.options.old===p.side)?'old':'new';
+        Object.assign(p,{visualTrackId:null,visualTrackTime:-Infinity,peekStoppedAt:0,waitBase:null,waitGoal:null,waitDevice:null,waitPhase:null,waitCycles:0,waitUntil:0,waitPeekUntil:0,watchAt:0,watchAim:null,watchCycle:0,lastSound:null,edge:null,edgeAt:0,edgeMode:'peek',edgeUntil:0,preaimAt:0,preaim:null,clearAt:0,clearUntil:0,navCheckAt:0,guardHome:null,guardRefresh:0,guardEdge:null,guardPhase:null,guardUntil:0,recoveryGoal:null,recoveryUntil:0,navProbe:null,tradeCover:null,tradeCoverAt:0,stageEntry:null,stageGoal:null,postEdge:null,postWatch:null,openCover:null,retakeReady:false,retakeRally:null,entryPassed:false,stageReady:false,trade:null,retakeUntil:0,peekCount:0,moveIntent:false});
+        Object.assign(p, { x: spawn.x + Math.cos(yaw)*(i-2)*2.05 + Math.sin(yaw)*(i%2?1.25:-1.25), z: spawn.z + Math.sin(yaw)*(i-2)*2.05 - Math.cos(yaw)*(i%2?1.25:-1.25), y: 0, vy: 0, vx: 0, vz: 0, speed: 0, grounded: true, hp: 100, alive: true, yaw, pitch: 0, crouch: false, walk: false, moving: false, flash: 0, cooldown: 0, switchEnd: 0, reloadEnd: 0, recoil: 0, recoilYaw: 0, chain: 0, scope: 0, lastShot: -10, hurtAt: -10, interact: 0, interacting: false, memory: null, defuseHeard: null, visible: null, target: null, route: null, goal: null, postPlant: null, routeGoal: null, state: '購入', scanAt: this.time + this.random() * .2, aimAt: 0, aimError: 0, aimVertical: 0, readyAt: 0, burstAt: 0, burstLeft: 4, heardAt: this.time, radioAt: -10, grenadeAt: this.time + 17, clock: this.time, footstepAt: 0, stuckFor: 0, order: null, contributors: {}, roundKills: 0, roundDamage: 0, roundPlants: 0, roundDefuses: 0, saving: false, retreat: null, nextRetreat: 0, plantGoal: null, plantSite: null, passedMiddle: false, regroupCarrier: null, feasibilityAt: 0, aimPoint: null, actionSoundAt: 0, workRadioAt: 0, pickupLatch: false, escapeGoal: null, triggerHeld:false, grenadePrimed:false, dryAt:0 });
         if (p.bot) K.combat.botBuy(this, p);
       }
       const attackers = this.players.filter(p => p.side === 'attack');
@@ -113,6 +125,7 @@
           if (p.interact >= K.rules.plant) {
             d.planted = true; d.planter=p.id; d.carrier = null; d.x = p.x; d.y=p.y; d.z = p.z; d.site = site.id; d.time = K.rules.fuse; p.plants++; p.roundPlants++; this.roundPlantTime=this.elapsed; p.interact = 0;
             for (const a of this.players) if (a.side === 'attack') a.money = Math.min(K.rules.cap, a.money + 300);
+            this.knowledge[1-p.team].sites[K.map.sites.indexOf(site)]++;
             this.radio(p, '装置を設置した'); this.emit('plant', { actor: p.id, x: d.x, z: d.z }); this.sound(p, 'plant', 40);
           }
         } else if (p.side === 'defend' && d.planted && K.dist(p, d) < 2.2 && K.map.sight(p, { x: d.x, z: d.z, y: (d.y || 0)-.85 }, []) && this.lookingAtDevice(p) && (d.defuser === null || d.defuser === p.id)) {
@@ -138,8 +151,8 @@
       // 毎フレームの開始隊員を循環して更新順による陣営差を抑える。
       const offset=Math.floor(this.time*60)%10;const actors=this.players.slice(offset).concat(this.players.slice(0,offset));
       for (const p of actors) if (p.alive) {
-        p.verticalDone = false; K.combat.update(this, p, dt); p.actionSoundAt = p.actionSoundAt || 0;
-        if (p.bot) K.bots.tick(this, p, dt); else { this.playerInput(p, input, dt); if (this.time > p.scanAt) { K.bots.perceive(this, p); p.scanAt = this.time + .2; } }
+        p.verticalDone = false;p.driveIntent=false; K.combat.update(this, p, dt); p.actionSoundAt = p.actionSoundAt || 0;
+        if (p.bot) (p.brain==='old'&&K.oldBots?K.oldBots:K.bots).tick(this, p, dt); else { this.playerInput(p, input, dt); if (this.time > p.scanAt) { K.bots.perceive(this, p); p.scanAt = this.time + .2; } }
         if (!p.verticalDone) K.map.move(p, 0, 0, dt);
         if (p.moving && !p.walk && !p.crouch && p.grounded && this.time > p.footstepAt) { this.sound(p, 'step', 13); this.emit('step', { actor: p.id, x: p.x, z: p.z, material:K.map.materialAt(p) }); p.footstepAt = this.time + .38; }
         this.interactions(p, dt);

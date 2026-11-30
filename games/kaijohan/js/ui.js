@@ -78,8 +78,8 @@
     }
     buy(index) { const id = this.shopIds[index]; if (!id) return; const m = this.app.match; const ok = K.combat.buy(m, m.players[0], id); if (ok && K.weapons[id]) { this.app.previousSlot = this.app.slot; this.app.slot = K.weapons[id].slot; } $('buy-message').textContent = ok ? (K.weapons[id] || K.items[id]).name + ' を購入しました。' : '今は購入できません。所持金と残り時間を確認してください。'; this.app.audio.ui(!ok); this.shop(); }
     radar(canvas, m, p, big) {
-      const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, b = K.presentation.bounds();
-      const mapW = b.maxX - b.minX, mapH = b.maxZ - b.minZ, scale = big ? Math.min((w - 70) / mapW, (h - 100) / mapH) : w / 48;
+      const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, b = K.map.bounds;
+      const mapW = b.maxX - b.minX, mapH = b.maxZ - b.minZ, scale = big ? Math.min((w - 70) / mapW, (h - 100) / mapH) : w / Math.min(mapW,mapH);
       const centerX = big ? (b.minX + b.maxX) / 2 : p.x, centerZ = big ? (b.minZ + b.maxZ) / 2 : p.z, angle = big ? 0 : -p.yaw, cos = Math.cos(angle), sin = Math.sin(angle);
       const pos = a => { const x = (a.x - centerX) * scale, y = (a.z - centerZ) * scale; return [w / 2 + x * cos - y * sin, h / 2 + x * sin + y * cos]; };
       const polygon = (x, z, width, depth) => { const pts = [[x - width / 2, z - depth / 2], [x + width / 2, z - depth / 2], [x + width / 2, z + depth / 2], [x - width / 2, z + depth / 2]]; ctx.beginPath(); pts.forEach((a, i) => { const pt = pos({ x: a[0], z: a[1] }); if (!i) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]); }); ctx.closePath(); };

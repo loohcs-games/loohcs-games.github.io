@@ -1,109 +1,30 @@
-/* 灯環ふ頭 — 地形、カプセル移動、視線、経路。描画に依存しない。 */
-(function (root) {
+/* 共通の地形、移動、視線、経路。描画に依存しない。 */
+(function(root){
   'use strict';
-  const K = root.KJ || require('./data.js');
-  const boxes = [], ramps = [];
-  const areas = [
-    { id: 'south', name: '南出発広場', x: 0, z: 27, w: 48, d: 10, color: 0xb9a77c },
-    { id: 'west', name: '西荷さばき', x: -17, z: 13, w: 14, d: 18, color: 0xb99870 },
-    { id: 'west-bend', name: '西の曲がり角', x: -17, z: 1, w: 14, d: 6, color: 0xb99870 },
-    { id: 'a-entry', name: 'A 搬入口', x: -17, z: -5, w: 14, d: 6, color: 0xd6a367 },
-    { id: 'a', name: 'A 荷役室', x: -17, z: -16, w: 14, d: 16, color: 0xd6a367, indoor: true },
-    { id: 'mid-south', name: '中央検査口', x: 0, z: 15, w: 20, d: 14, color: 0x8ea6b2 },
-    { id: 'mid', name: '中央通り', x: 0, z: 0, w: 20, d: 16, color: 0x8ea6b2 },
-    { id: 'mid-north', name: '中央管理室', x: 0, z: -16, w: 20, d: 16, color: 0x8ea6b2, indoor: true },
-    { id: 'east', name: '東配管路', x: 17, z: 13, w: 14, d: 18, color: 0x6faeac },
-    { id: 'east-bend', name: '東資材置き場', x: 17, z: 1, w: 14, d: 6, color: 0x6faeac },
-    { id: 'b-entry', name: 'B 南ゲート', x: 17, z: -5, w: 14, d: 6, color: 0x7dc5bd },
-    { id: 'b', name: 'B 揚重庭', x: 17, z: -16, w: 14, d: 16, color: 0x7dc5bd },
-    { id: 'north', name: '北連絡路', x: 0, z: -28, w: 48, d: 8, color: 0x839aac }
-  ];
-  function areaAt(p) { return areas.find(a => Math.abs(p.x - a.x) <= a.w / 2 && Math.abs(p.z - a.z) <= a.d / 2) || areas[p.z < 0 ? 12 : 0]; }
-  function box(x, z, w, d, h, kind, y, extra) {
-    const a = areaAt({ x, z });
-    const b = Object.assign({ id: boxes.length, x, z, w, d, h, y: y || 0, kind: kind || 'wall', thin: kind === 'wood' || kind === 'panel', area: a.id, color: a.color, solid: true }, extra);
-    boxes.push(b); return b;
+  const K=root.KJ || require('./data.js');
+  if(typeof module!=='undefined')for(const id of ['harbor','station','garden'])require('./maps/'+id+'.js');
+  const instances={};
+  K.setMap=function(id){
+    if(!K.mapLayouts[id])throw new Error('未知のマップ: '+id);
+    if(instances[id])return K.map=instances[id];
+    const data=K.mapLayouts[id](),{boxes,ramps,areas,decorations,entrances,tactical,sites,spawns,bounds}=data;
+    function areaAt(p){return areas.find(a=>Math.abs(p.x-a.x)<=a.w/2&&Math.abs(p.z-a.z)<=a.d/2) || areas.reduce((a,b)=>K.dist(p,a)<K.dist(p,b)?a:b);}
+  // 水平の空間索引。移動・経路の短い検査で全箱を毎回調べない。
+  const cells=new Map(),cellSize=4;
+  for(const b of boxes)for(let x=Math.floor((b.x-b.w/2-1)/cellSize);x<=Math.floor((b.x+b.w/2+1)/cellSize);x++)for(let z=Math.floor((b.z-b.d/2-1)/cellSize);z<=Math.floor((b.z+b.d/2+1)/cellSize);z++){
+    const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(b);
   }
-  // 外周。既存レーダーと互換の48×64m。
-  box(-24.5, 0, 1, 65, 6); box(24.5, 0, 1, 65, 6); box(0, -32.5, 50, 1, 6); box(0, 32.5, 50, 1, 6);
-  // レーン境界。南広場、中央横道、北連絡路で相互に行き来できる。
-  for (const x of [-9, 9]) {
-    box(x, 15, 1.2, 14, 4.5); box(x, -1, 1.2, 10, 4.5);
-    box(x, -18, 1.2, 12, 4.5);
-  }
-  // 西は二つの曲がり角と荷役室。南・中央・北の三つの入口。
-  box(-20, 10, 8, 2, 3.2, 'container');
-  box(-12.5, 1, 5.8, 2, 3.5, 'wall');
-  box(-19, -4, 10, 1.2, 3.2, 'container');
-  box(-21, -8, 6, 1.2, 4.5); box(-11, -8, 4, 1.2, 4.5);
-  box(-21, -24, 6, 1.2, 4.5); box(-11, -24, 4, 1.2, 4.5);
-  box(-16.5, -16.5, 3.4, 2.8, 1.35, 'wood');
-  box(-22, -18, 2.1, 3.4, 2.6, 'container');
-  // 窓：腰壁とまぐさの間を弾と視線が通る。
-  box(-12, -18, .35, 4, .95, 'panel'); box(-12, -18, .35, 4, 1.8, 'wall', 2.2);
-  box(-12, -20, .5, .5, 3.8); box(-12, -16, .5, .5, 3.8);
-  box(-17, -16, 14, 16, .25, 'roof', 4.5, { radar: false });
-  // 東は屋外。南ゲートと中央連絡口、北の広い出入り口。
-  box(13.5, -3, 9, 1.2, 3.2, 'container');
-  box(12, 11, 5, 3, 3.1, 'container'); box(21, 2, 6, 2, 2.8, 'container');
-  box(11.5, -7, 4, 1.4, 3.1, 'container'); box(22, -7, 4, 1.4, 3.1, 'container');
-  box(17, -18, 3, 3.4, 1.45, 'container');
-  box(21.5, -13, 2, 2, 1.25, 'wood'); box(11.8, -20, 2.4, 2.4, 1.1, 'wood');
-  // 中央検査口のずれた壁が出発地点同士の射線を切る。
-  box(-3, 17, 6, 1.2, 2.8); box(4, 9, 6, 1.2, 2.8);
-  box(-3, -2, 4, 3, 2.4, 'container');
-  box(0, -10, 3.6, 2, 3.2, 'container');
-  box(4, -15, 4, 6, 2.8, 'container');
-  box(-3.5, -21, 3, .4, 1.35, 'panel');
-  // しゃがみ遮蔽、薄い板、隙間のあるフェンス。
-  box(-19, 18, 3, .3, 1.4, 'panel'); box(18, 18, 2.6, 2, 1.05, 'wood');
-  box(-20, -3, 2.5, .25, 1.35, 'panel'); box(3.5, 1, 2, .25, 1.35, 'panel');
-  for (let z = -23; z <= -19; z += .6) box(22.8, z, .1, .1, 2, 'fence');
-  // 三段の階段と小さな観測台。
-  for (let i = 0; i < 3; i++) box(-22.5, -10 - i, 2, 1, .28 * (i + 1), 'step');
-  box(-22.5, -14, 2, 3, .84, 'platform');
-  // スロープは実形状の高さ場。既存描画も一致するよう10cmの細かい段で表現。
-  const ramp = { id: 'b-ramp', x: 21.5, z: -22, w: 3, d: 4.8, h: 1.2, axis: 'z', direction: -1, y: 0 };
-  ramps.push(ramp);
-  for (let i = 0; i < 12; i++) box(ramp.x, -19.8 - i * .4, 3, .4, (i + 1) * .1, 'step', 0, { rampId: ramp.id });
-  box(21.5, -25.5, 3, 2.4, 1.2, 'platform');
-  // 装飾もデータとして渡す。通行を塞ぐものには必ず実際の衝突を持たせる。
-  for (const [x, z] of [[-22, 21], [22, 12], [6.8, -22], [-6.8, 27]]) box(x, z, .8, .8, 1.15, 'drum');
-  for (const [x, z] of [[-23, 25], [23, 25], [23, -28], [-23, -28]]) box(x, z, .18, .18, 5.7, 'lamp');
-  const decorations = [
-    { kind: 'crane', x: 29, z: -20, y: 0, area: 'b' },
-    { kind: 'sign', x: -9.7, z: -9, y: 3, text: '荷役室 A', area: 'a' },
-    { kind: 'sign', x: 9.7, z: -9, y: 3, text: '揚重庭 B', area: 'b' }
-  ];
-  const sites = [
-    { id: 'A', name: 'A 荷役室', x: -17, z: -14, r: 3.6, indoor: true, area: 'a', color: 0xd6a367 },
-    { id: 'B', name: 'B 揚重庭', x: 16, z: -14, r: 3.7, indoor: false, area: 'b', color: 0x7dc5bd }
-  ];
-  const spawns = { attack: { x: 0, z: 28 }, defend: { x: 0, z: -28 } };
-  const entrances = [
-    { id: 'a-south', site: 'A', x: -16, z: -8, name: 'A 搬入口', tag: '入口' },
-    { id: 'a-mid', site: 'A', x: -9, z: -9.5, name: 'A 連絡扉', tag: '入口' },
-    { id: 'a-north', site: 'A', x: -16, z: -24, name: 'A 北扉', tag: '入口' },
-    { id: 'b-south', site: 'B', x: 16, z: -7, name: 'B 南ゲート', tag: '入口' },
-    { id: 'b-mid', site: 'B', x: 9, z: -9.5, name: 'B 連絡口', tag: '入口' },
-    { id: 'b-north', site: 'B', x: 16, z: -24, name: 'B 北通路', tag: '入口' }
-  ];
-  const tactical = [
-    [-20,-12,'A','隠れ'],[-14,-14,'A','見張り'],[-20,-21,'A','見張り'],[-14,-22,'A','隠れ'],[-12,-11,'A','見張り'],
-    [14,-16,'B','隠れ'],[19,-20,'B','隠れ'],[20,-11,'B','見張り'],[12,-15,'B','見張り'],[16,-24,'B','見張り'],
-    [-5,-12,'mid','見張り'],[1,-20,'mid','隠れ'],[-5,5,'mid','入口'],[5,-8,'mid','入口'],
-    [-16,5,'A','集合'],[17,6,'B','集合'],[-17,-11,'A','設置'],[16,-15,'B','設置']
-  ].map((p,i) => ({ id: 't' + i, x:p[0], z:p[1], site:p[2], tag:p[3] }));
+  const local=(x,z)=>cells.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize)) || [];
   function overlaps(x, z, r, b) {
     const dx = x - K.clamp(x, b.x - b.w / 2, b.x + b.w / 2), dz = z - K.clamp(z, b.z - b.d / 2, b.z + b.d / 2);
     return dx * dx + dz * dz < r * r - 1e-9;
   }
   function free(x, z, y, r, height) {
-    return !boxes.some(b => b.solid !== false && y < b.y + b.h - .0001 && y + height > b.y + .0001 && overlaps(x, z, r, b));
+    return !local(x,z).some(b => b.solid !== false && y < b.y + b.h - .0001 && y + height > b.y + .0001 && overlaps(x, z, r, b));
   }
   function floor(x, z, maxY, radius) {
     let y = 0; const r = radius == null ? K.rules.radius : radius;
-    for (const b of boxes) if (b.solid !== false && b.y + b.h <= maxY + .001 && overlaps(x, z, Math.max(.01, r + .0001), b)) y = Math.max(y, b.y + b.h);
+    for (const b of local(x,z)) if (b.solid !== false && b.y + b.h <= maxY + .001 && overlaps(x, z, Math.max(.01, r + .0001), b)) y = Math.max(y, b.y + b.h);
     return y;
   }
   function stance(p, crouch) {
@@ -127,7 +48,7 @@
         p.x = x; p.z = z; p.y = y; return true;
       };
       if (tryMove(mx, mz)) continue;
-      for (const b of boxes) {
+      for (const b of local(p.x,p.z)) {
         if (p.y >= b.y + b.h - .001 || p.y + h <= b.y || !overlaps(p.x + mx, p.z + mz, r, b)) continue;
         const qx = K.clamp(p.x, b.x - b.w / 2, b.x + b.w / 2), qz = K.clamp(p.z, b.z - b.d / 2, b.z + b.d / 2);
         const len = Math.hypot(p.x - qx, p.z - qz);
@@ -151,7 +72,7 @@
     }
   }
   function drive(p, dx, dz, speed, dt) {
-    const len = Math.hypot(dx, dz); if (len > 1) { dx /= len; dz /= len; }
+    const len = Math.hypot(dx, dz);p.driveIntent=len>.01; if (len > 1) { dx /= len; dz /= len; }
     const accel = p.grounded ? (len > .01 ? 13 : 18) : 3;
     const t = 1 - Math.exp(-accel * dt);
     p.vx = (p.vx || 0) + (dx * speed - (p.vx || 0)) * t;
@@ -191,7 +112,7 @@
     return true;
   }
   const nodes=[], grid=new Map(), spacing=2;
-  for(let z=-30;z<=30;z+=spacing) for(let x=-22;x<=22;x+=spacing) {
+  for(let z=bounds.minZ+2;z<=bounds.maxZ-2;z+=spacing) for(let x=bounds.minX+2;x<=bounds.maxX-2;x+=spacing) {
     const elevated=boxes.some(b=>(b.kind==='step'||b.kind==='platform')&&overlaps(x,z,.42,b)); const y=elevated?floor(x,z,1.25,.42):0; if(!free(x,z,y,.43,1.8)) continue;
     const near=tactical.concat(entrances).slice().sort((a,b)=>K.dist({x,z},a)-K.dist({x,z},b))[0];
     const n={id:nodes.length,x,y,z,links:[],area:areaAt({x,z}).id,tag:K.dist({x,z},near)<3?near.tag:'通路'}; nodes.push(n);grid.set(x+','+z,n);
@@ -199,10 +120,14 @@
   for(const n of nodes) for(const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2],[2,2],[-2,2],[2,-2],[-2,-2]]) {
     const q=grid.get((n.x+dx)+','+(n.z+dz)); if(q && walkLine(n,q,.43) && Math.abs(q.y-n.y)<.61) n.links.push(q.id);
   }
+  const nearestCache=new Map();
   function nearest(p,connected) {
-    let best=null, score=Infinity;
-    for(const n of nodes) { const d=K.dist(p,n)+Math.abs((p.y || 0)-n.y)*.5; if(d<score && (!connected || walkLine(p,n,.34))) {score=d;best=n;} }
-    return best || nearest(p,false);
+    const key=!connected?p.x+','+p.z+','+(p.y||0):null;
+    if(key&&nearestCache.has(key))return nearestCache.get(key);
+    const ranked=nodes.map(n=>({n,d:(p.x-n.x)**2+(p.z-n.z)**2+Math.abs((p.y||0)-n.y)})).sort((a,b)=>a.d-b.d);
+    if(!connected){if(nearestCache.size>2048)nearestCache.clear();nearestCache.set(key,ranked[0].n);return ranked[0].n;}
+    for(const candidate of ranked)if(walkLine(p,candidate.n,K.rules.radius-.005))return candidate.n;
+    return ranked[0].n;
   }
   const cache=new Map();
   function path(a,b) {
@@ -224,9 +149,114 @@
     for(const n of nodes) {const d=K.dist(p,n);if(d<1.2||d>(maxDistance || 8)||sight(threat,n,[]))continue;const v=d+(n.tag==='隠れ'?-1:0);if(v<score && walkLine(p,n)){score=v;best=n;}}
     return best;
   }
-  function material(box) { return !box?'concrete':['wood','panel'].includes(box.kind)?'wood':['container','fence','drum','lamp'].includes(box.kind)?'metal':'concrete'; }
+  const edges=[];
+  for(const b of boxes){
+    if(b.solid===false||b.h<1.1||b.y>1.3||b.kind==='roof'||b.w>24||b.d>35)continue;
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const corner={x:b.x+sx*(b.w/2+.65),z:b.z+sz*(b.d/2+.65)};
+      const y=floor(corner.x,corner.z,1.3);
+      if(!free(corner.x,corner.z,y,.37,1.8))continue;
+      corner.y=y;
+      for(const inset of [.65,1.5,2.5])for(const hide of [{x:corner.x,z:b.z+sz*Math.max(0,b.d/2-inset)},{x:b.x+sx*Math.max(0,b.w/2-inset),z:corner.z}]){
+        hide.y=floor(hide.x,hide.z,1.3);hide.crouch=b.y+b.h<hide.y+1.65;
+        if(free(hide.x,hide.z,hide.y,.37,1.8)&&walkLine(hide,corner,.37))edges.push({hide,peek:corner});
+      }
+    }
+  }
+  function combatCover(p,threat,maxDistance,avoid,reserved){
+    let best=null,score=Infinity;
+    for(const edge of edges){
+      if((reserved||[]).some(at=>K.dist(at,edge.hide)<1.8))continue;
+      const dist=K.dist(p,edge.hide);if(dist>(maxDistance || 9)||avoid&&K.dist(avoid,edge.peek)<1)continue;
+      if(bodyVisible(threat,edge.hide,true)||!sight(edge.peek,threat,[]))continue;
+      const value=dist+K.dist(edge.hide,edge.peek)*.5;
+      if(value<score&&walkLine(p,edge.hide,.35)){best=edge;score=value;}
+    }
+    if(best&&p.side&&waitMargin(best.hide,p.side)>0){
+      // のぞく角は保ち、その同じ箱の少し奥で頭・肩まで隠れる。
+      const safer=edges.filter(e=>e.peek===best.peek&&waitMargin(e.hide,p.side)===0&&!bodyVisible(threat,e.hide,true)&&!(reserved||[]).some(at=>K.dist(at,e.hide)<1.8)&&walkLine(p,e.hide,.35));
+      safer.sort((a,b)=>K.dist(a.hide,a.peek)-K.dist(b.hide,b.peek));
+      if(safer.length)best=safer[0];
+    }
+    return best;
+  }
+  function postCover(device,entry,reserved){
+    return edges.filter(e=>K.dist(e.hide,device)>2.5&&K.dist(e.peek,device)>3&&K.dist(e.peek,device)<15&&
+      !sight(entry,e.hide,[])&&sight(e.peek,{...device,y:(device.y||0)-.6},[])&&
+      !(reserved||[]).some(p=>K.dist(p,e.hide)<2.5));
+  }
+  // 待機の遮蔽は胸だけでなく頭と肩も隠れること。現在の敵座標は使わない。
+  function bodyVisible(observer,at,crouch) {
+    const eye={x:observer.x,y:(observer.y||0)+1.58,z:observer.z};
+    const d=Math.max(.01,K.dist(observer,at)),sx=(at.z-observer.z)/d*.23,sz=-(at.x-observer.x)/d*.23;
+    return [[0,0,crouch?1.16:1.72],[0,0,crouch?.83:1.1],[sx,sz,crouch?.92:1.3],[-sx,-sz,crouch?.92:1.3]].some(([x,z,h])=>segment(eye,{x:at.x+x,y:(at.y||0)+h,z:at.z+z},[]));
+  }
+  const waitApproaches={};
+  for(const side of ['attack','defend']){
+    const spawn=spawns[side==='attack'?'defend':'attack'];
+    const portals=entrances.filter(e=>{const site=sites.find(s=>s.id===e.site);return (e.x-site.x)*(spawn.x-site.x)+(e.z-site.z)*(spawn.z-site.z)>=0;});
+    const roadIds=new Set();
+    for(const e of portals)for(const n of path(spawn,e))if(!sites.some(s=>s.area===n.area))roadIds.add(n.id);
+    waitApproaches[side]={spawn,portals:entrances.concat(tactical.filter(t=>['入口','集合'].includes(t.tag))),roads:[...roadIds].map(i=>nodes[i])};
+  }
+  const waitVisibility=new Map();
+  function waitExposure(at,side){
+    const key=side+':'+at.x+','+at.z+','+(at.y||0);
+    if(waitVisibility.has(key))return waitVisibility.get(key);
+    const {spawn,portals,roads}=waitApproaches[side];
+    const forward=t=>(t.x-at.x)*(spawn.x-at.x)+(t.z-at.z)*(spawn.z-at.z)>=0;
+    const threats=[spawn,...portals.filter(t=>K.dist(t,at)>=3&&K.dist(t,at)<=35&&forward(t)),...roads.filter(t=>K.dist(t,at)>=5&&K.dist(t,at)<=26&&forward(t))];
+    const count=threats.some(t=>bodyVisible(t,at,true))?1:0;waitVisibility.set(key,count);return count;
+  }
+  const waitMargins=new Map();
+  function waitMargin(at,side){
+    const key=side+':'+at.x+','+at.z+','+(at.y||0);
+    if(!waitMargins.has(key)){
+      let value=waitExposure(at,side);
+      for(let i=0;i<16&&value===0;i++)value=Math.max(value,waitExposure({...at,x:at.x+Math.cos(i*Math.PI/8)*.23,z:at.z+Math.sin(i*Math.PI/8)*.23},side));
+      waitMargins.set(key,value);
+    }
+    return waitMargins.get(key);
+  }
+  const waitPoints=[...new Map(edges.map(e=>({...e.hide,crouch:true,peek:e.peek})).concat(nodes.map(n=>({...n,crouch:true}))).map(n=>[n.x+','+n.z+','+n.y,n])).values()];
+  const waitPeekPoints=[...new Map(edges.map(e=>[e.peek.x+','+e.peek.z+','+e.peek.y,e.peek])).values()];
+  for(const at of waitPoints)at.peeks=waitPeekPoints.filter(q=>K.dist(q,at)>1&&K.dist(q,at)<5&&walkLine(at,q,.35)).sort((a,b)=>K.dist(a,at)-K.dist(b,at));
+  // 初回liveフレームに隠れ場所探索を集中させない。地形構築時に済ませる。
+  for(const side of ['attack','defend'])for(const at of waitPoints)waitMargin(at,side);
+  const waitCache=new Map();
+  function safeHold(goal,side,avoid,reserved,aim,objective) {
+    const key=[side,goal.x,goal.y||0,goal.z,aim?.x,aim?.y||0,aim?.z,objective?.x,objective?.y||0,objective?.z].join(':');
+    let options=waitCache.get(key);
+    if(!options){
+      options=waitPoints.filter(n=>K.dist(n,goal)<9).map(n=>{
+        let peek=n.peek;
+        if(aim&&(!peek||!sight(peek,aim,[])||objective&&!sight(peek,{...objective,y:(objective.y||0)-.6},[]))){
+          peek=n.peeks.find(at=>sight(at,aim,[])&&(!objective||sight(at,{...objective,y:(objective.y||0)-.6},[])));
+          // 装置と入口が壁を挟むときは、装置への射線を優先する。
+          if(!peek&&objective)peek=n.peeks.find(at=>sight(at,{...objective,y:(objective.y||0)-.6},[]));
+        }
+        return {n:{...n,peek},exposure:waitMargin(n,side)};
+      });
+      if(objective)options=options.filter(v=>K.dist(v.n,objective)>2.5&&v.n.peek&&sight(v.n.peek,{...objective,y:(objective.y||0)-.6},[]));
+      options.sort((a,b)=>a.exposure-b.exposure||(K.dist(a.n,goal)-(a.n.peek?8:0))-(K.dist(b.n,goal)-(b.n.peek?8:0)));
+      if(waitCache.size>2048)waitCache.clear();
+      waitCache.set(key,options);
+    }
+    const available=options.filter(v=>(!avoid||K.dist(v.n,avoid)>1.4)&&!(reserved||[]).some(a=>K.dist(a,v.n)<1.2));
+    // 移動できる候補だけ。単に壁の反対側の点を選ばない。
+    const reachable=v=>walkLine(goal,v.n,.35)||routeLength(goal,v.n)<12;
+    const best=available.find(v=>v.exposure===0&&reachable(v))||options.find(v=>v.exposure===0&&!(reserved||[]).some(a=>K.dist(a,v.n)<1.2)&&reachable(v))||available.find(reachable);
+    if(best)return {...best.n,crouch:best.exposure===0,sheltered:best.exposure===0};
+    const fallback=free(goal.x,goal.z,goal.y||0,.37,1.8)?{x:goal.x,y:goal.y||0,z:goal.z}:nearest(goal);
+    const sheltered=waitMargin(fallback,side)===0;
+    return {...fallback,crouch:sheltered,sheltered};
+  }
+  function material(box) { return box?({wood:'wood',panel:'wood',bench:'wood',counter:'wood',container:'metal',fence:'metal',drum:'metal',lamp:'metal',train:'metal',vending:'metal',pillar:'concrete',planter:'concrete',glasswall:'concrete'}[box.kind]||'concrete'):'concrete'; }
   function materialAt(p) { const b=boxes.find(b=>Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2&&Math.abs((p.y || 0)-(b.y+b.h))<.05);return material(b); }
-  K.map={material,materialAt,name:'灯環ふ頭',bounds:{minX:-24,maxX:24,minZ:-32,maxZ:32},boxes,ramps,areas,decorations,entrances,tactical,sites,spawns,nodes,free,floor,move,drive,stance,ray,rayBox,sight,segment,path,nearest,walkLine,routeLength,cover,areaAt,
-    siteAt:p=>sites.find(s=>K.dist(p,s)<s.r && (p.y || 0)<1.6), location:p=>areaAt(p).name};
+
+    return K.map=instances[id]=Object.assign(data,{id,theme:id,nodes,bodyVisible,safeHold,waitExposure,waitMargin,combatCover,postCover,material,materialAt,free,floor,move,drive,stance,ray,rayBox,sight,segment,path,nearest,walkLine,routeLength,cover,areaAt,
+      siteAt:p=>sites.find(s=>K.dist(p,s)<s.r && (p.y || 0)<1.6),location:p=>areaAt(p).name});
+  };
+  K.setMap('harbor');
   if(typeof module!=='undefined')module.exports=K.map;
-})(typeof globalThis!=='undefined'?globalThis:window);
+})(globalThis);

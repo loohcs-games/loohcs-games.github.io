@@ -67,9 +67,21 @@
     target.contributors = target.contributors || {}; target.contributors[source.id] = {damage: ((target.contributors[source.id] || {}).damage || 0) + dmg, time:m.time};
     target.hp = Math.max(0,target.hp); target.hurtAt = m.time; target.hurtFrom = { x: source.x, z: source.z }; target.interact = 0;
     // 被弾は位置の手がかり。壁の向こうの現在位置を共有しない。
-    target.memory = { x: source.x, z: source.z, time: m.time, heard: true, kind:'hit' };
+    const visible=K.map.sight(target,source,m.smokes)&&Math.abs(K.angle(Math.atan2(source.x-target.x,-(source.z-target.z))-target.yaw))<1.1;
+    const last=target.memory&&m.time-target.memory.time<3?target.memory:null;
+    // 見ていない射手は被弾方向だけ。壁越しの射手座標を記憶・共有しない。
+    const distance=Math.max(.01,K.dist(target,source));
+    target.memory = visible?{x:source.x,y:source.y,z:source.z,id:source.id,time:m.time,heard:false,kind:'hit'}:
+      last?{...last,time:m.time,kind:'hit'}:{x:target.x+(source.x-target.x)/distance*8,z:target.z+(source.z-target.z)/distance*8,time:m.time,heard:true,kind:'bearing'};
+    if(m.signals){m.signals[target.team].push({...target.memory,reporter:target.id,at:{x:target.x,z:target.z},kind:'trade'});m.signals[target.team]=m.signals[target.team].filter(s=>m.time-s.time<6).slice(-16);}
+
     m.emit('hit', { actor: source.id, target: target.id, part, x: target.x, y: target.y + 1, z: target.z, damage: dmg });
     if (target.hp <= 0) {
+      if(m.knowledge){
+        const memory=m.knowledge[target.team];
+        const remember=(list,at)=>{const cell=list.find(v=>K.dist(v,at)<4);if(cell){cell.weight=Math.min(6,cell.weight+1);cell.round=m.round;}else list.push({x:at.x,z:at.z,weight:1,round:m.round});};
+        remember(memory.deaths,target);if(target.memory&&target.memory.kind!=='bearing')remember(memory.holds,target.memory);
+      }
       target.hp = 0; target.alive = false; target.scope=0;target.grenadePrimed=false; target.deaths++; source.kills++; source.roundKills = (source.roundKills || 0) + 1; if(part==='head') source.headshots=(source.headshots || 0)+1;
       for (const id of Object.keys(target.contributors)) if(Number(id)!==source.id && target.contributors[id].damage>=35 && m.time-target.contributors[id].time<10) m.players[id].assists=(m.players[id].assists || 0)+1; source.money = Math.min(K.rules.cap, source.money + w.reward); target.deathTime = m.time;
       if (m.device.carrier === target.id) { m.device.carrier = null; m.device.retriever=null; m.device.x = target.x; m.device.z = target.z; m.device.y = target.y; m.radio(target, '装置を落とした'); }
