@@ -21,15 +21,15 @@
     for(const z of [-14,16]){
       for(const x of [-3,3]){box(x,z-4,.6,6,3,'train');box(x,z+4,.6,6,3,'train');}
       box(0,z,6.6,14,.25,'roof',3.1,{radar:false});
-      box(-1.8,z-3,.8,2,.85,'bench');box(1.8,z+3,.8,2,.85,'bench');
+      box(-1.8,z-3,.8,2,.85,'bench',0,{tier:'low'});box(1.8,z+3,.8,2,.85,'bench',0,{tier:'low'});
     }
     // 改札と駅舎。両出発地点の直接の射線を遮る。
     box(-15,20,11,1,3.6);box(13,19,12,1,3.2,'wall');box(0,24,10,1,3,'counter');
-    box(-21,14,2,3,2.7,'vending');box(-11,12,3,1,1.1,'counter');
+    box(-21,14,2,3,2.7,'vending');box(-11,12,3,1,1.1,'counter',0,{tier:'high'});
     box(-23,15,1,10,4);box(-16,15,14,10,.2,'roof',4,{radar:false});
     // 長射線に、小さな退避場所。ホームそのものは長く開ける。
     for(const x of [-21,21])for(const z of [-19,-1,13])box(x,z,.8,.8,3.4,'pillar');
-    box(-19,4,3,1,1,'bench');box(20,8,3,1,1,'bench');box(10,-1,2,2,2.5,'vending');
+    box(-19,4,3,1,1,'bench',0,{tier:'high'});box(20,8,3,1,1,'bench',0,{tier:'high'});box(10,-1,2,2,2.5,'vending');
     box(-10,-3,2,3,2.5,'vending');
     // 1.2m高の線路横断歩道。両端の勾配は20cm/1m。車内道は側面の扉から合流。
     box(0,4,20,4,1.2,'platform');
@@ -40,9 +40,9 @@
     // Aは待合室の三つの扉。Bは貨物側の三方向開口。
     for(const z of [-7,-21]){box(-22,z,4,1,3.5);box(-11,z,6,1,3.5);}
     box(-16,-14,16,14,.25,'roof',4,{radar:false});
-    box(-18,-15,3,1.5,1.3,'counter');box(-22,-17,2,3,2.5,'vending');
-    box(-9,-15,1,4,3.5);box(-12,-18,2,1,1,'bench');
-    box(12,-15,3,3,2.4,'container');box(21,-16,3,2,1.1,'wood');box(20,-8,2,2,2.5,'container');
+    box(-18,-15,3,1.5,1.3,'counter',0,{tier:'high'});box(-22,-17,2,3,2.5,'vending');
+    box(-9,-15,1,4,3.5);box(-12,-18,2,1,1,'bench',0,{tier:'high'});
+    box(12,-15,3,3,2.4,'container');box(21,-16,3,2,1.1,'wood',0,{tier:'high'});box(20,-8,2,2,2.5,'container');
     box(8,-18,1,6,3);box(22,-22,4,1,3);box(11,-22,6,1,3);
     box(0,-25,8,1,3,'wall');
     const sites=[{id:'A',name:'A 待合室',x:-16,z:-11,r:3.7,indoor:true,area:'a',color:0xd4b477},{id:'B',name:'B 貨物ホーム',x:16,z:-11,r:3.7,indoor:false,area:'b',color:0x7bb6bf}];

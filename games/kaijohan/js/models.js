@@ -33,6 +33,20 @@
         if(mesh===this.body){const opacityShader=mesh.material.onBeforeCompile;mesh.material.onBeforeCompile=shader=>{opacityShader(shader);shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.12;');};}
         mesh.material.customProgramCacheKey=()=> mesh===this.body?'team-armor-linear-v3':'near-ally-v2';
       }
+      // One shared translucent silhouette: team armor remains visible through protection.
+      this.protection = new T.InstancedMesh(new T.SphereGeometry(1, 16, 12), new T.ShaderMaterial({
+        transparent:true,depthWrite:false,uniforms:{time:{value:0}},
+        vertexShader:`varying vec3 shieldNormal;varying vec3 shieldEye;
+void main(){vec4 p=vec4(position,1.);vec3 n=normal;
+#ifdef USE_INSTANCING
+  p=instanceMatrix*p;mat3 im=mat3(instanceMatrix);
+  n/=vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]));n=im*n;
+#endif
+  vec4 v=modelViewMatrix*p;shieldNormal=normalize(normalMatrix*n);shieldEye=normalize(-v.xyz);gl_Position=projectionMatrix*v;
+}`,
+        fragmentShader:'uniform float time;varying vec3 shieldNormal;varying vec3 shieldEye;void main(){float edge=pow(1.-abs(dot(normalize(shieldNormal),normalize(shieldEye))),2.);float pulse=.82+.18*sin(time*8.);gl_FragColor=vec4(.88,.98,1.,(.025+.29*edge)*pulse);}'
+      }),10);
+      this.protection.count=0;this.protection.frustumCulled=false;this.protection.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(this.protection);
       this.dummy = new T.Object3D(); this.color = new T.Color();
       for (let id = 0; id < 10; id++) this.create(id);
     }
@@ -58,8 +72,8 @@
       for (const side of [-1, 1]) {
         const leg = node(hips, side * .145, -.08, 0), knee = node(leg, 0, -.33, 0);
         this.part(leg, 0, -.16, 0, .17, .32, .19, 'body'); this.part(knee, 0, 0, 0, .17, .14, .18, 'joint', 'dark').rotation.z = Math.PI / 2;
-        this.part(knee, 0, -.19, 0, .145, .31, .16, 'body'); this.part(knee, 0, -.13, -.09, .095, .18, .035, 'body');
-        this.part(knee, 0, -.29, 0, .11, .1, .11, 'joint'); this.part(knee, 0, -.33, -.055, .19, .11, .31, 'body', 'dark'); this.part(knee, 0, -.32, -.15, .16, .045, .1, 'body', 'metal'); this.part(knee, 0, -.16, -.115, .035, .11, .015, 'glow'); legs.push({ leg, knee });
+        this.part(knee, 0, -.175, 0, .145, .28, .10, 'body'); this.part(knee, 0, -.13, -.09, .095, .18, .035, 'body');
+        this.part(knee, 0, -.29, 0, .11, .1, .11, 'joint'); const foot=node(knee,0,-.33,0); this.part(foot, 0, 0, -.055, .19, .11, .31, 'body', 'dark'); this.part(foot, 0, .01, -.15, .16, .045, .1, 'body', 'metal'); this.part(knee, 0, -.16, -.115, .035, .11, .015, 'glow'); legs.push({ leg, knee, foot });
         const arm = node(torso, side * .3, .4, 0), elbow = node(torso, side * .3, .12, 0);
         const shoulder = this.part(arm, 0, -.04, 0, .23, .22, .25, 'body'); shoulders.push(shoulder); this.part(arm, 0, .045, 0, .15, .15, .15, 'joint').rotation.z = Math.PI / 2; this.part(arm, side * .105, -.04, 0, .018, .06, .18, 'glow');
         this.part(arm, 0, -.19, 0, .13, .22, .15, 'body'); this.part(elbow, 0, 0, 0, .145, .13, .15, 'joint').rotation.z = Math.PI / 2;
@@ -82,7 +96,7 @@
       this.part(weapon, 0, .08, -.1, .04, .012, .18, 'body');
       this.part(weapon,0,-.12,.03,.075,.18,.09,'body','dark').rotation.x=-.3;
       const pack = node(torso, 0, .15, .24); this.part(pack, 0, 0, 0, .36, .4, .19, 'body', 'dark'); this.part(pack, 0, .04, .105, .26, .05, .025, 'glow', 'device');
-      const u = { root, hips, torso, head, crown, shoulders, emblem, legs, arms, weapon, receiver, barrel, magazine, stock, scope, muzzle, handguard, pack, stride: 0, throwAt: -100, lastX: null, lastZ: null, lastAlive: false }; this.units[id] = u;
+      const u = { root, hips, torso, head, crown, shoulders, emblem, legs, arms, weapon, receiver, barrel, magazine, stock, scope, muzzle, handguard, pack, stride: 0, throwAt: -100, jumpAt:-100, landAt:-100, landSpeed:0, respawnAt:-100, lastGrounded:null, lastVy:0, jumpKind:'normal', lastX: null, lastZ: null, lastAlive: false }; this.units[id] = u;
     }
     // Two-bone reach in torso space. The elbows bend downward; both palms stay at the gun.
     reach(arm, target) {
@@ -94,32 +108,62 @@
       arm.arm.position.copy(shoulder); arm.arm.quaternion.setFromUnitVectors(new T.Vector3(0,-1,0),new T.Vector3().subVectors(elbow,shoulder).normalize());
       arm.elbow.position.copy(elbow);arm.elbow.quaternion.setFromUnitVectors(new T.Vector3(0,-1,0),new T.Vector3().subVectors(wrist,elbow).normalize());
     }
-    event(e, m) { if(e.type==='round')this.units.forEach(u=>{u.lastX=u.lastZ=null;u.lastAlive=false;u.throwAt=-100;u.stride=0;}); if (e.type === 'throw' && this.units[e.actor]) this.units[e.actor].throwAt = m.time; }
+    event(e, m) {
+      if(e.type==='round')this.units.forEach(u=>{u.lastX=u.lastZ=null;u.lastAlive=false;u.lastGrounded=null;u.throwAt=u.jumpAt=u.landAt=u.respawnAt=-100;u.stride=0;});
+      const u=this.units[e.actor];if(!u)return;
+      if(e.type==='throw')u.throwAt=m.time;
+      if(e.type==='jump'){u.jumpAt=m.time;u.jumpKind=e.kind==='crouch'?'crouch':'normal';u.lastGrounded=false;}
+      if(e.type==='land'){u.landAt=m.time;u.landSpeed=Math.max(0,Number(e.speed)||0);u.lastGrounded=true;}
+      if(e.type==='respawn'){u.respawnAt=m.time;u.lastX=u.lastZ=null;u.lastGrounded=null;u.lastVy=0;u.jumpAt=u.landAt=-100;}
+    }
     update(m, watched, dt) {
-      const listener=m&&m.players.find(p=>p.id===watched);this.shadow.count=m?10:0;
+      const listener=m&&m.players.find(p=>p.id===watched);this.shadow.count=m?Math.min(10,m.players.length):0;this.protection.count=0;this.protection.material.uniforms.time.value=m?m.time:0;
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i], a = m && m.players[i];
         if (!a) { u.root.scale.setScalar(0); u.root.updateMatrixWorld(true); continue; }
         const distance=listener?K.dist(a,listener):99;u.opacity=listener&&a.team===listener.team?K.clamp((distance-.5)/1.4,.08,1):1;
-        const visible = a.id !== watched, fall = a.alive ? 0 : K.clamp((m.time - (Number.isFinite(a.deathTime) ? a.deathTime : m.time)) / .65, 0, 1);
+        const airborne=a.grounded===false;
+        if(a.alive&&u.lastAlive){
+          if(airborne&&u.lastGrounded===true){u.jumpAt=m.time;u.jumpKind=a.jumpKind&&Number.isFinite(a.jumpAt)&&m.time-a.jumpAt<.2?a.jumpKind:a.crouch?'crouch':'normal';}
+          if(!airborne&&u.lastGrounded===false){u.landAt=m.time;u.landSpeed=Math.abs(Math.min(0,u.lastVy));}
+        }
+        if(airborne&&!u.lastAlive)u.jumpKind=a.crouch||a.jumpKind==='crouch'&&Number.isFinite(a.jumpAt)&&m.time-a.jumpAt<1.6?'crouch':'normal';
+        const compact=!!a.crouch;
+        const landAge=m.time-u.landAt, landing=a.alive&&landAge>=0&&landAge<.2?Math.sin(landAge/.2*Math.PI)*K.clamp(u.landSpeed/9,0,1):0;
+        const deathAge=Math.max(0,m.time-(Number.isFinite(a.deathTime)?a.deathTime:m.time));
+        const deathFade=!a.alive&&m.mode==='dm'?K.clamp((1-deathAge)/.45,0,1):1;
+        u.opacity*=deathFade;u.assemble=a.alive?K.clamp((m.time-u.respawnAt)/.4,0,1):1;
+        u.lastGrounded=!airborne;u.lastVy=Number(a.vy)||0;
+        const visible = a.id !== watched&&deathFade>0, fall = a.alive ? 0 : K.clamp((m.time - (Number.isFinite(a.deathTime) ? a.deathTime : m.time)) / .65, 0, 1);
         u.root.position.set(a.x, (a.y || 0) + fall * .18, a.z); u.root.rotation.set(fall * Math.PI / 2, -a.yaw, fall * .18); u.root.scale.setScalar(visible ? 1 : 0);
-        u.hips.position.y = (a.crouch ? .50 : .86) * (1 - fall) + .18 * fall;
+        u.hips.position.y = .795 * (1 - fall) + .18 * fall;
         const travelled = u.lastX == null || !u.lastAlive ? 0 : Math.min(.5, Math.hypot(a.x-u.lastX,a.z-u.lastZ));
         u.lastX = a.x; u.lastZ = a.z; u.lastAlive = a.alive;
         // Phase follows real displacement, including strafing and slow movement.
         u.stride += a.alive && a.grounded ? travelled * (a.crouch ? 5 : 3) : 0;
         const gait = K.clamp(travelled / Math.max(dt,.001) / 4.5, 0, 1);
         const stride = a.alive && a.grounded ? Math.sin(u.stride) * (.23 + gait * .3) * Math.min(1,gait*4) : 0;
-        if(a.alive) u.hips.position.y += Math.abs(Math.sin(u.stride)) * .025 * gait;
+
         u.crown.scale.set(a.side==='attack'?.14:.29,a.side==='attack'?.105:.045,.23);
         u.shoulders.forEach((s,j)=>{s.rotation.z=a.side==='attack'?(j?-.23:.23):0;s.scale.set(a.side==='attack'?.24:.21,.22,a.side==='attack'?.28:.24);});
         u.emblem.rotation.z = a.side==='attack' ? Math.PI : 0;
-        u.torso.rotation.x = (a.crouch ? .18 : 0) - (a.pitch || 0) * .35;
+        u.torso.rotation.x = (compact ? .12 : 0) - (a.pitch || 0) * .35;
         const idle = a.alive ? Math.sin(m.time*1.8+i*.7) : 0;
         u.torso.position.y=idle*.006;u.torso.rotation.z = a.moving ? Math.sin(u.stride) * .035 : idle*.012;
-        u.head.position.y = a.crouch ? .52 : .64;
+        u.head.position.y = compact ? .435 : .64;
         u.head.rotation.x = (a.pitch || 0) * .65+idle*.012;u.head.rotation.y=a.alive&&!a.moving?Math.sin(m.time*.7+i)*.07:0;
-        u.legs.forEach((l, j) => { l.leg.rotation.x = stride * (j ? -1 : 1) - (a.crouch ? .5 : 0); l.knee.rotation.x = a.crouch ? 1.05 : Math.max(0, stride * (j ? 1 : -1)) * .7; });
+        // Counter-rotate the ankle and solve hip height from the lowest sole.
+        // p.y is the support surface, including crates; animation never adds a floor offset.
+        let soleDepth=0;
+        const fold=(compact?(airborne?1.1:.92):0)+landing*.30;
+        u.legs.forEach((l,j)=>{
+          l.leg.rotation.x=stride*(j?-1:1)-fold;
+          l.knee.rotation.x=fold*2+Math.max(0,stride*(j?1:-1))*.7;
+          l.foot.rotation.x=-l.leg.rotation.x-l.knee.rotation.x;
+          soleDepth=Math.max(soleDepth,.08+.33*Math.cos(l.leg.rotation.x)+.33*Math.cos(l.leg.rotation.x+l.knee.rotation.x)+.055);
+        });
+        if(a.alive)u.hips.position.y=soleDepth;
+
         const shot = Math.max(0, 1 - (m.time - a.lastShot) / .13), reloading = a.reloadEnd > m.time, progress = reloading ? 1 - (a.reloadEnd - m.time) / ((K.weapons[a.weapon] || {}).reload || 2) : 0;
         const work = a.interact > 0, throwAge = m.time-u.throwAt, throwing = throwAge>=0&&throwAge<.5;
         const w = K.weapons[a.weapon] || {}, c = P.category(w);
@@ -148,13 +192,18 @@
           if(j===1&&(throwing||a.grenadePrimed))hand.set(.24,.6-(throwing?throwAge*1.1:0),throwing?-.1-throwAge:.1);
           this.reach(arm,hand);
         });
-        u.pack.scale.setScalar(m.device.carrier === a.id ? 1 : 0); u.root.updateMatrixWorld(true);
-        this.dummy.position.set(a.x, (a.y || 0) + .02, a.z); this.dummy.rotation.set(-Math.PI / 2, 0, 0); this.dummy.scale.setScalar(visible ? 1 : 0); this.dummy.updateMatrix(); this.shadow.setMatrixAt(i, this.dummy.matrix);
+        u.pack.scale.setScalar(m.device&&m.device.carrier === a.id ? 1 : 0); u.root.updateMatrixWorld(true);
+        this.dummy.position.set(a.x, (a.y || 0) + .02, a.z); this.dummy.rotation.set(-Math.PI / 2, 0, 0); this.dummy.scale.setScalar(visible ? deathFade : 0); this.dummy.updateMatrix(); this.shadow.setMatrixAt(i, this.dummy.matrix);
+        if(visible&&a.alive&&a.protectedUntil>m.time){
+          const height=compact?1.25:1.79;this.dummy.position.set(a.x,(a.y||0)+height*.5,a.z);this.dummy.rotation.set(0,0,0);this.dummy.scale.set(.47,height*.52,.47);this.dummy.updateMatrix();this.protection.setMatrixAt(this.protection.count++,this.dummy.matrix);
+        }
       }
       for (const [items, mesh, glow] of [[this.parts, this.body, false], [this.lights, this.glow, true], [this.joints, this.joint, false]]) {
         mesh.count = items.length;
         items.forEach((e, index) => {
-          mesh.setMatrixAt(index, e.obj.matrixWorld); mesh.geometry.attributes.nearOpacity.array[index]=this.units[e.owner].opacity==null?1:this.units[e.owner].opacity;
+          mesh.setMatrixAt(index, e.obj.matrixWorld);
+          const unit=this.units[e.owner],actor=m&&m.players[e.owner],height=actor?e.obj.matrixWorld.elements[13]-(actor.y||0):0;
+          mesh.geometry.attributes.nearOpacity.array[index]=(unit.opacity==null?1:unit.opacity)*(unit.assemble<1?K.clamp((unit.assemble*2-height)/.18,0,1):1);
           if (mesh === this.joint) return;
           const p = m && m.players[e.owner];
           const side = p && p.side === 'attack'; this.color.copy(paint[e.color] || paint[glow ? side ? 'attackGlow' : 'defendGlow' : side ? 'attack' : 'defend']);
@@ -162,7 +211,7 @@
         });
         mesh.geometry.attributes.nearOpacity.needsUpdate=true; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
-      this.shadow.instanceMatrix.needsUpdate = true;
+      this.shadow.instanceMatrix.needsUpdate = true;this.protection.instanceMatrix.needsUpdate=true;
     }
   }
   class HeldModel {

@@ -9,6 +9,7 @@
     p.gear[id] = fresh(id); p.weapon = id; p.previous = 'baton'; p.armor = 0; p.helmet = false; p.kit = false; p.grenades = { burst: 0, flash: 0, smoke: 0 }; p.selectedGrenade = 'flash';
   }
   function buy(m, p, id) {
+    if(m.mode==='dm')return m.selectLoadout(p,id);
     const item = K.weapons[id] || K.items[id];
     if (!item || !item.price || m.phase !== 'buy' || !p.alive || K.dist(p, K.map.spawns[p.side]) > 9 || p.money < item.price || (item.side && item.side !== p.side)) return false;
     if (K.weapons[id]) {
@@ -56,7 +57,7 @@
     if (p.reloadEnd && m.time >= p.reloadEnd) { const a = p.gear[p.weapon]; if (a) { const n = Math.min(K.weapons[p.weapon].mag - a.ammo, a.reserve); a.ammo += n; a.reserve -= n; } p.reloadEnd = 0; m.emit('reloadComplete', { actor:p.id }); }
   }
   function damage(m, target, amount, source, part, weapon) {
-    if (!target.alive || target.team === source.team) return;
+    if (!target.alive || !source || target.team === source.team || m.mode==='dm'&&(m.phase!=='live'||m.time<target.protectedUntil)) return;
     const w = K.weapons[weapon] || { pen: .55, reward: 300 };
     let dmg = amount * (part === 'head' ? 3.7 : part === 'legs' ? .72 : 1);
     if (target.armor > 0 && part !== 'legs' && (part !== 'head' || target.helmet)) {
@@ -65,6 +66,7 @@
     }
     dmg = Math.min(target.hp, dmg); target.hp -= dmg; source.damageDealt = (source.damageDealt || 0) + dmg; source.roundDamage = (source.roundDamage || 0) + dmg;
     target.contributors = target.contributors || {}; target.contributors[source.id] = {damage: ((target.contributors[source.id] || {}).damage || 0) + dmg, time:m.time};
+    if(m.mode==='dm'){target.damageHistory=(target.damageHistory||[]).filter(h=>m.time-h.time<=K.rules.dm.assistWindow);target.damageHistory.push({id:source.id,time:m.time,damage:dmg});}
     target.hp = Math.max(0,target.hp); target.hurtAt = m.time; target.hurtFrom = { x: source.x, z: source.z }; target.interact = 0;
     // 被弾は位置の手がかり。壁の向こうの現在位置を共有しない。
     const visible=K.map.sight(target,source,m.smokes)&&Math.abs(K.angle(Math.atan2(source.x-target.x,-(source.z-target.z))-target.yaw))<1.1;
@@ -77,6 +79,7 @@
 
     m.emit('hit', { actor: source.id, target: target.id, part, x: target.x, y: target.y + 1, z: target.z, damage: dmg });
     if (target.hp <= 0) {
+      if(m.mode==='dm'){m.killed(target,source,weapon,part);return;}
       if(m.knowledge){
         const memory=m.knowledge[target.team];
         const remember=(list,at)=>{const cell=list.find(v=>K.dist(v,at)<4);if(cell){cell.weight=Math.min(6,cell.weight+1);cell.round=m.round;}else list.push({x:at.x,z:at.z,weight:1,round:m.round});};
@@ -94,6 +97,7 @@
     const w = K.weapons[p.weapon], a = p.gear[p.weapon];
     if (!p.alive || m.phase !== 'live' || !w || !a || p.cooldown > 0 || p.reloadEnd || m.time < p.switchEnd || p.interact > 0) return false;
     if (!a.ammo) { if(a.reserve) reload(m,p); else if(m.time>(p.dryAt || 0)){m.emit('dryfire',{actor:p.id});p.dryAt=m.time+.4;} return false; }
+    if(m.mode==='dm')p.protectedUntil=0;
     if (p.weapon !== 'baton') a.ammo--;
     p.cooldown += w.interval; p.lastShot = m.time; p.chain++; p.shots=(p.shots || 0)+1;
     const moving = (p.moving ? K.clamp((p.speed || 4) / 5.3,0,1) : 0) * w.moveSpread, airborne = p.grounded ? 0 : .095;
@@ -129,6 +133,7 @@
   }
   function throwGrenade(m, p, type) {
     if (m.phase !== 'live' || !p.alive || !p.grenades[type] || p.cooldown > 0 || p.interact > 0 || p.reloadEnd) return false;
+    if(m.mode==='dm')p.protectedUntil=0;
     p.grenades[type]--; p.cooldown = .8;
     m.grenades.push({ type, owner: p.id, x: p.x, y: p.y + (p.crouch ? .96 : 1.4), z: p.z, vx: Math.sin(p.yaw) * 11, vz: -Math.cos(p.yaw) * 11, vy: 4 + Math.sin(p.pitch) * 6, life: type === 'smoke' ? 1.6 : 1.35 });
     m.emit('throw', { actor: p.id, x: p.x, z: p.z }); return true;
@@ -174,7 +179,7 @@
     m.smokes=m.smokes.filter(s=>s.life>0);
   }
   function drop(m, p) {
-    if (!p.alive || !['live','buy'].includes(m.phase) || K.weapons[p.weapon].slot === 3) return;
+    if (m.mode==='dm' || !p.alive || !['live','buy'].includes(m.phase) || K.weapons[p.weapon].slot === 3) return;
     m.drops.push({ x: p.x, y:p.y, z: p.z, gear: { ...p.gear[p.weapon] }, time: m.time }); delete p.gear[p.weapon]; equip(p, Object.keys(p.gear).find(k => k !== 'baton') || 'baton');
   }
   K.combat = { fresh, equip, resetGear, buy, botBuy, reload, update, shoot, damage, throwGrenade, projectiles, drop };
