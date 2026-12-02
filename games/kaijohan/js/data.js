@@ -6,7 +6,9 @@
   K.dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   K.angle = a => Math.atan2(Math.sin(a), Math.cos(a));
   K.rng = seed => { let s = seed >>> 0; return () => { s += 0x6D2B79F5; let t = Math.imul(s ^ s >>> 15, 1 | s); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
-  K.rules = { buy: 12, round: 105, fuse: 40, plant: 3, defuse: 7, kit: 4, cap: 16000, radius: .32, height: 1.8, speed: 5.3, step: .305, gravity: 18, jump: 6 };
+  K.rules = { buy: 12, round: 105, fuse: 40, plant: 3, defuse: 7, kit: 4, cap: 16000, radius: .32, height: 1.8, speed: 5.3, step: .305, gravity: 18, jump: 6, crouchJump: 7.2, crouchJumpRecovery: .25 };
+  K.rules.dm = { target:50, time:600, countdown:3, respawn:1, protection:2, heal:30, assistDamage:40, assistWindow:5, notice:2, streaks:[3,5,7], remaining:[10,5,1], minute:60, spawnMinRoute:12, spawnIdealMin:15, spawnIdealMax:28, spawnReuse:3, deathAvoidTime:4, deathAvoidRadius:6, spawnNoCamp:8, relocateAfter:10 };
+  K.modes = [{id:"bomb",name:"爆破"},{id:"dm",name:"デスマッチ"}];
   // damage, interval, magazine, reload, range decay, armor penetration, speed, reward
   const weapon = (name, slot, price, damage, interval, mag, reload, falloff, pen, speed, reward, extra) => Object.assign({ name, slot, price, damage, interval, mag, reload, falloff, pen, speed, reward, spread: .004, kick: .012, range: 90, pellets: 1 }, extra);
   K.weapons = {
@@ -50,9 +52,10 @@
     hard: { reaction: .34, error: .035, turn: 4.6, burst: 4, pause: .38, tracking: .14, head: .09, memory: 9, aggression: 1, tactics: 2 }
   };
   K.maps = [
-    {id:'harbor',name:'灯環ふ頭',tagline:'荷役室と揚重庭、三本の道。どこを守る？',theme:'harbor'},
-    {id:'station',name:'霧見駅',tagline:'長いホーム、狭い車内。霧の向こうを確かめよう。',theme:'station'},
-    {id:'garden',name:'白砂温室',tagline:'温室の角から、花壇の高みへ。光の中で道を読む。',theme:'garden'}
+    {id:'harbor',name:'灯環ふ頭',tagline:'荷役室と揚重庭、三本の道。どこを守る？',theme:'harbor',mode:'bomb'},
+    {id:'station',name:'霧見駅',tagline:'長いホーム、狭い車内。霧の向こうを確かめよう。',theme:'station',mode:'bomb'},
+    {id:'garden',name:'白砂温室',tagline:'温室の角から、花壇の高みへ。光の中で道を読む。',theme:'garden',mode:'bomb'},
+    {id:'blocks',name:'積木演習棟',tagline:'箱を登り、やぐらを回る。青と橙の50点先取。',theme:'blocks',mode:'dm'}
   ];
   K.sideName = s => s === 'attack' ? '設置班' : '解除班';
   if (typeof module !== 'undefined') module.exports = K;

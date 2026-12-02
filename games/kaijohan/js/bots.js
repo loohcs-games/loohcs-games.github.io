@@ -58,7 +58,39 @@
     }
   }
   function stop(p) { p.moving=false;p.speed=0;p.vx=0;p.vz=0;p.goal=null;p.moveIntent=false;p.navProbe=null; }
+  // 始めた跳躍は着地まで一つの動作として実行する。途中の敵発見で踏切を取り消さない。
+  function jump(m,p,dt){
+    const state=p.navJump;if(!state||m.mode!=='dm')return false;
+    const edge=state.edge;
+    p.state=edge.gap?'上の道を跳び渡る':edge.kind==='crouch'?'しゃがみ跳びで箱へ':'箱へ跳ぶ';
+    p.walk=false;p.scope=0;p.stuckFor=0;p.navProbe=null;
+    const finish=ok=>{
+      if(!ok){p.jumpAvoid=p.jumpAvoid||{};p.jumpAvoid[edge.id]=m.time+10;}
+      {
+        p.jumpAttempts=(p.jumpAttempts||0)+1;
+        if(ok)p.jumpLandings=(p.jumpLandings||0)+1;else p.jumpFailures=(p.jumpFailures||0)+1;
+        m.emit('jumpResult',{actor:p.id,edge:edge.id,ok,kind:edge.kind,fromY:edge.from.y,toY:edge.to.y,gap:edge.gap,launched:state.launched});
+      }
+      p.navJump=null;p.route=null;p.routeTime=0;p.navCheckAt=0;
+    };
+    if(!state.started){
+      const distance=K.dist(p,edge.from),yaw=Math.atan2(edge.to.x-edge.from.x,-(edge.to.z-edge.from.z));
+      look(p,edge.to,dt,p.skill.turn);K.map.stance(p,edge.kind==='crouch');
+      p.moveIntent=distance>.05;
+      K.map.drive(p,distance>.025?(edge.from.x-p.x)/distance:0,distance>.025?(edge.from.z-p.z)/distance:0,Math.min(2.8,distance*6),dt);
+      if(distance<.05&&Math.hypot(p.vx,p.vz)<.12&&Math.abs(K.angle(yaw-p.yaw))<.18&&p.grounded&&m.time-(p.landedAt??-Infinity)>=K.rules.crouchJumpRecovery){
+        state.started=m.time;state.time=0;state.launched=false;
+      }else if(m.time-state.created>1.5)finish(false);
+      return true;
+    }
+    p.moveIntent=true;look(p,edge.to,dt,p.skill.turn);
+    const wasLaunched=state.launched,ok=K.map.jumpStep(p,edge,state,dt);
+    if(!wasLaunched&&state.launched){m.emit('jump',{actor:p.id,kind:edge.kind,x:p.x,y:p.y,z:p.z});}
+    if(ok)finish(true);else if(m.time-state.started>=1.5)finish(false);
+    return true;
+  }
   function navigate(m,p,goal,dt,speed,aim) {
+    if(m.mode==='dm'&&jump(m,p,dt))return;
     // 不正な目標を近傍の歩行可能点に直す。装置には別途LOS付き接近点を使う。
     let safe=goal;
     if(p.recoveryGoal){if(K.dist(p,p.recoveryGoal)<.25||m.time>p.recoveryUntil){p.recoveryGoal=null;p.route=null;}else {safe=p.recoveryGoal;p.state='狭い所を抜ける';}}
@@ -67,11 +99,15 @@
     p.moveIntent=true;
     p.goal={x:safe.x,z:safe.z};
     if(!p.route||!p.routeGoal||K.dist(safe,p.routeGoal)>1.6||m.time>p.routeTime) {
-      p.route=K.map.path(p,safe).slice();p.routeGoal={x:safe.x,z:safe.z};p.routeTime=m.time+3;
+      p.route=K.map.path(p,safe,m.mode==='dm'?{easy:!advanced(p),avoid:Object.keys(p.jumpAvoid||{}).filter(id=>p.jumpAvoid[id]>m.time)}:undefined).slice();p.routeGoal={x:safe.x,z:safe.z};p.routeTime=m.time+3;
     }
-    while(p.route.length&&K.dist(p,p.route[0])<.45&&Math.abs(p.y-p.route[0].y)<.31)p.route.shift();
+    while(p.route.length&&K.dist(p,p.route[0])<.45&&Math.abs(p.y-p.route[0].y)<.31){
+      const edge=m.mode==='dm'&&p.route[1]&&K.map.jumpEdges.get(p.route[0].id+':'+p.route[1].id);
+      if(edge){p.navJump={edge,created:m.time,started:0,time:0,launched:false};m.emit('jumpStart',{actor:p.id,edge:edge.id,kind:edge.kind,fromY:edge.from.y,toY:edge.to.y,gap:edge.gap,phase:'prepare'});jump(m,p,dt);return;}
+      p.route.shift();
+    }
     // 最大三点までショートカット。箱の隅を切らず、実カプセル幅で検査。
-    if(m.time>p.navCheckAt){p.navCheckAt=m.time+.18;for(let i=Math.min(3,p.route.length-1);i>0;i--)if(K.map.walkLine(p,p.route[i],.38)){p.route.splice(0,i);break;}}
+    if(m.time>p.navCheckAt){p.navCheckAt=m.time+.18;for(let i=Math.min(3,p.route.length-1);i>0;i--)if(!(m.mode==='dm'&&p.route.slice(0,i).some((n,j)=>K.map.jumpEdges.has(n.id+':'+p.route[j+1].id)))&&K.map.walkLine(p,p.route[i],.38)){p.route.splice(0,i);break;}}
     let target=p.route[0] || safe;
     if(K.dist(p,safe)<2.8&&K.map.walkLine(p,safe,.36))target=safe;
     if(p.recoveryGoal&&K.map.walkLine(p,safe,K.rules.radius))target=safe;
@@ -214,6 +250,7 @@
       }
       if(!p.edge)p.openCover=K.map.cover(p,e,8);
     }
+    if(m.mode==='dm'&&p.y>=1.2&&p.hp>=40){p.edge=null;p.openCover=null;}
     if(p.edge&&(p.reloadEnd||m.time-p.hurtAt<.4&&p.hp<40)){p.edgeMode='hide';p.edgeUntil=Math.max(p.edgeUntil,m.time+.55);}
     if(!clearShot(m,p,e)) {
       p.state='射線をあける';K.map.stance(p,false);
@@ -221,7 +258,9 @@
       if(!open(side))side=-side;if(open(side))K.map.drive(p,Math.cos(yaw)*side,Math.sin(yaw)*side,2.4,dt);else{stop(p);p.state='仲間の射線を待つ';}return;
     }
     if(p.weapon==='baton'&&d>1.7){navigate(m,p,e,dt,5.5,true);return;}
-    if(p.edge&&d>5){
+    if(m.mode==='dm'&&p.dmAdvance){
+      p.state='撃ちながら高低差を取る';navigate(m,p,p.dmAdvance,dt,4.4,true);
+    }else if(p.edge&&d>5){
       if(p.edgeMode==='hide'&&m.time>p.edgeUntil&&!p.reloadEnd){p.edgeMode='peek';p.edgeUntil=m.time+1.4;}
       if(p.edgeMode==='peek'&&K.dist(p,p.edge.peek)<.18){
         if(!p.peekStoppedAt)p.peekStoppedAt=m.time;
@@ -572,6 +611,6 @@
     if(p.memory&&m.time-p.memory.time<2.5&&!p.interacting)look(p,p.memory,dt,5);
   }
   function tick(m,p,dt){const yaw=p.yaw;think(m,p,dt);p.yaw=K.angle(yaw+K.clamp(K.angle(p.yaw-yaw),-p.skill.turn*dt,p.skill.turn*dt));}
-  K.bots={tick,navigate,perceive,fight,utility,plantPoint,postPosition};
+  K.bots={tick,navigate,jump,perceive,fight,utility,plantPoint,postPosition};
   if(typeof module!=='undefined')module.exports=K.bots;
 })(typeof globalThis!=='undefined'?globalThis:window);

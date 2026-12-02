@@ -17,7 +17,7 @@
     // 温室のガラスも視線と弾を遮る。側面に複数の扉。
     for(const x of [-8,8])for(const [z,d] of [[14,10],[0,10],[-12,6]])box(x,z,.6,d,3.6,'glasswall');
     box(0,4,16,30,.22,'roof',4,{radar:false});
-    for(const [x,z] of [[-4,12],[3,7],[-3,1],[4,-5]]){box(x,z,4,2,1.15,'planter');box(x,z,3.7,1.7,.2,'wood',1.15);}
+    for(const [x,z] of [[-4,12],[3,7],[-3,1],[4,-5]]){box(x,z,4,2,1.15,'planter');box(x,z,3.7,1.7,.2,'wood',1.15,{tier:'high'});}
     for(const z of [-9,9])box(0,z,.6,.6,3.9,'pillar');
     // 西の花壇は連続した20cmの段で1.2mまで登れる。上でも裏でも進める。
     box(-17,0,8,12,1.2,'platform');
@@ -25,17 +25,17 @@
       const ramp={id:'terrace-'+sign,x:-17,z:sign*9,w:8,d:6,h:1.2,axis:'z',direction:-sign,y:0};ramps.push(ramp);
       for(let i=0;i<6;i++)box(-17,sign*(11.5-i),8,1,.2*(i+1),'step',0,{rampId:ramp.id});
     }
-    box(-19,0,3,3,1.1,'planter',1.2);box(-14,3,1.5,2,1.1,'planter',1.2);
+    box(-19,0,3,3,1.1,'planter',1.2,{tier:'high'});box(-14,3,1.5,2,1.1,'planter',1.2,{tier:'high'});
     // 噴水の縁は低い実箱。広場は開けるがベンチと管理小屋で射線を切れる。
-    box(17,10,5,5,.65,'planter');box(22,3,2,3,1,'bench');box(11,14,2,2,2.4,'vending');
-    box(12,0,4,2,2.5,'wall');box(21,-2,4,1,1.2,'planter');
+    box(17,10,5,5,.65,'planter');box(22,3,2,3,1,'bench',0,{tier:'high'});box(11,14,2,2,2.4,'vending');
+    box(12,0,4,2,2.5,'wall');box(21,-2,4,1,1.2,'planter',0,{tier:'high'});
     for(const sign of [-1,1]){
       const x=sign*15;
       box(x,-20,18,1,3.5);box(sign*22,-5,4,1,3.5,sign<0?'glasswall':'wall');box(sign*9,-5,2,1,3.5);
       box(x,-12,18,15,.2,'roof',4,{radar:false});
-      box(sign*18,-13,3,2,1.3,sign<0?'planter':'counter');
+      box(sign*18,-13,3,2,1.3,sign<0?'planter':'counter',0,{tier:'high'});
       box(sign*21,-17,2,2,2.6,sign<0?'pillar':'vending');
-      box(sign*10,-17,2,2,1.1,'wood');
+      box(sign*10,-17,2,2,1.1,'wood',0,{tier:'high'});
     }
     // 裏扉のため背面壁を三分割。
     for(let i=boxes.length-1;i>=0;i--)if(boxes[i].z===-20&&boxes[i].w===18)boxes.splice(i,1);

@@ -49,7 +49,11 @@
       const blocked = at && distance > 3 && K.map.sight ? !K.map.sight(listener, { x: at.x, y: at.y || 0, z: at.z }, []) : false;
       const volume = 1 / (1 + distance * .13) * (blocked ? .6 : 1), cutoff = 7500 / (1 + distance * .12) * (blocked ? .45 : 1);
       const area = K.presentation.area(at || listener), room = area.indoor || /倉庫|機材庫|屋内/.test(area.name || '') ? .7 : .14;
-      if (e.type === 'shot' && !e.pellet) {
+      if(e.type==='respawn'&&e.actor===listener.id){this.tone(420,.12,.045,0,false,2400,1.5);this.tone(630,.14,.035,0,false,2600,1.15,.08);}
+      else if(e.type==='announce'){const notes=e.kind==='streak'?[660,880,1100]:[560,740];notes.forEach((n,i)=>this.tone(n,.1,.035,0,false,2600,1,i*.1));}
+      else if(e.type==='jump'&&e.kind==='crouch'&&distance<12){this.tone(145,.1,.04*volume,pan,false,950,1.7,0,room);this.tone(0,.06,.025*volume,pan,true,700);}
+      else if(e.type==='land'&&distance<14){this.tone(70,.09,Math.min(.08,.015+(e.speed||0)*.006)*volume,pan,false,650,.55,0,room);}
+      else if (e.type === 'shot' && !e.pellet) {
         const w = K.weapons[e.weapon] || {}, cat = K.presentation.category(w);
         const profile = { pistol: [190, .12, .23], smg: [145, .1, .19], rifle: [110, .17, .28], shotgun: [72, .3, .36], sniper: [52, .42, .4], melee: [350, .1, .09] }[cat];
         this.tone(profile[0], profile[1], profile[2] * volume, pan, false, cutoff, .25, 0, room);
@@ -88,7 +92,7 @@
       for(const source of this.sources)if(source.reloadTag){const actor=m.players[source.reloadTag.actor];if(!actor||!actor.alive||actor.reloadEnd!==source.reloadTag.end){try{source.stop();}catch(_){}if(source.onended)source.onended();}}
       if (this.windGain && this.ctx) this.windGain.gain.setTargetAtTime(.022 + Math.sin(m.time * .2) * .006, this.ctx.currentTime, .3);
       if (m.time > this.ambientAt) { this.ambientAt = m.time + 18 + Math.random() * 15; this.tone(78, 2.4, .018, -.7, false, 280, 1.02); this.tone(117, 2, .009, -.5, false, 380, .99, .1); }
-      if (!m.device.planted || m.phase !== 'live' || m.time < this.beepAt) return;
+      if (m.mode==='dm'||!m.device||!m.device.planted || m.phase !== 'live' || m.time < this.beepAt) return;
       const d = m.device, distance = K.dist(d, p), volume = .17 / (1 + distance * .09), pan = Math.sin(Math.atan2(d.x - p.x, -(d.z - p.z)) - p.yaw);
       this.tone(d.time < 10 ? 1250 : 880, .07, volume, pan, false, 3500, 1);
       this.beepAt = m.time + (d.time < 5 ? .16 : d.time < 12 ? .32 : .8);

@@ -4,6 +4,7 @@
   if (typeof require !== 'undefined') { if(!K.map)require('./map.js'); if(!K.combat)require('./combat.js'); if(!K.bots)require('./bots.js'); }
   class Match {
     constructor(options) {
+      this.mode = 'bomb';
       this.options = Object.assign({ seed: Date.now(), side: 'defend', difficulty: 'normal', watch: false }, options);
       if(this.options.map)K.setMap(this.options.map);
       this.knowledge=[0,1].map(()=>({deaths:[],holds:[],sites:[0,0]}));this.signals=[[],[]];
@@ -89,7 +90,11 @@
       if(input.reload)K.combat.reload(this,p);
       if(this.phase!=='live')return;
       if(input.dropDevice)this.dropDevice(p);
-      if(input.jump&&p.grounded){p.vy=K.rules.jump;p.grounded=false;}
+      if(input.jump&&p.grounded){
+        p.jumpKind=p.crouch&&this.time-(p.landedAt??-Infinity)>=K.rules.crouchJumpRecovery?'crouch':'normal';
+        p.vy=p.jumpKind==='crouch'?K.rules.crouchJump:K.rules.jump;p.grounded=false;p.jumpAt=this.time;
+        this.emit('jump',{actor:p.id,kind:p.jumpKind,x:p.x,y:p.y,z:p.z});
+      }
       const f=K.clamp(input.forward || 0,-1,1),r=K.clamp(input.right || 0,-1,1),l=Math.max(1,Math.hypot(f,r));
       const speed=K.rules.speed*K.weapons[p.weapon].speed*(p.crouch?.48:p.walk?.55:p.scope?.62:1);
       K.map.drive(p,(Math.sin(p.yaw)*f+Math.cos(p.yaw)*r)/l,(-Math.cos(p.yaw)*f+Math.sin(p.yaw)*r)/l,speed,dt);
@@ -154,6 +159,7 @@
         p.verticalDone = false;p.driveIntent=false; K.combat.update(this, p, dt); p.actionSoundAt = p.actionSoundAt || 0;
         if (p.bot) (p.brain==='old'&&K.oldBots?K.oldBots:K.bots).tick(this, p, dt); else { this.playerInput(p, input, dt); if (this.time > p.scanAt) { K.bots.perceive(this, p); p.scanAt = this.time + .2; } }
         if (!p.verticalDone) K.map.move(p, 0, 0, dt);
+        if(p.landing){this.emit('land',{actor:p.id,...p.landing});p.landing=null;}
         if (p.moving && !p.walk && !p.crouch && p.grounded && this.time > p.footstepAt) { this.sound(p, 'step', 13); this.emit('step', { actor: p.id, x: p.x, z: p.z, material:K.map.materialAt(p) }); p.footstepAt = this.time + .38; }
         this.interactions(p, dt);
         if(this.phase!=='live')return;

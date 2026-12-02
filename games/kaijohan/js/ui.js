@@ -39,6 +39,12 @@
     }
     notify(text, time) { this.notice = text; this.noticeUntil = (this.app.match ? this.app.match.time : 0) + (time || 3); }
     event(e) {
+      if(e.type==='announce') {
+        this.bannerUntil=e.time+2;$('banner').querySelector('h2').textContent=e.text;
+        $('banner').querySelector('p').textContent='';return;
+      }
+      if(e.type==='respawn'&&e.actor===0){this.noticeUntil=0;this.nextDraw=0;}
+
       if (e.type === 'round') {
         this.noticeUntil = 0; this.nextDraw = 0; this.heard = [];this.lastAlive=5;
         this.bannerUntil = e.time + 4;
@@ -58,6 +64,9 @@
     }
     shop() {
       const m = this.app.match, p = m.players[0];
+      if(m.mode==='dm')return this.dmShop(m,p);
+      $('shop-caption').textContent='開始地点の補給所';$('team-wallets').hidden=false;
+      $('shop-tabs').querySelectorAll('button').forEach(b=>b.hidden=false);
       const all = this.category === 0 ? Object.keys(K.weapons).filter(id => K.weapons[id].slot === 2 && K.weapons[id].price) : this.category === 1 ? Object.keys(K.weapons).filter(id => K.weapons[id].slot === 1) : Object.keys(K.items);
       this.shopIds = all.filter(id => !(K.weapons[id] || K.items[id]).side || (K.weapons[id] || K.items[id]).side === p.side);
       $('shop-money').textContent = p.money.toLocaleString() + ' 円';
@@ -76,7 +85,23 @@
       });
       $('team-wallets').innerHTML = '<span>味方の所持金</span>' + m.players.filter(a => a.team === p.team).map(a => '<span>' + escape(a.name) + '<b>' + a.money.toLocaleString() + '</b></span>').join('');
     }
-    buy(index) { const id = this.shopIds[index]; if (!id) return; const m = this.app.match; const ok = K.combat.buy(m, m.players[0], id); if (ok && K.weapons[id]) { this.app.previousSlot = this.app.slot; this.app.slot = K.weapons[id].slot; } $('buy-message').textContent = ok ? (K.weapons[id] || K.items[id]).name + ' を購入しました。' : '今は購入できません。所持金と残り時間を確認してください。'; this.app.audio.ui(!ok); this.shop(); }
+    dmShop(m,p) {
+      if(this.category===2)this.category=1;
+      $('shop-caption').textContent='デスマッチの装備';$('shop-money').textContent='すべて無料';$('team-wallets').hidden=true;
+      $('shop-time').textContent='時間は進みます。選択は次の復活から。保護中はすぐ変更。';
+      $('shop-tabs').querySelectorAll('button').forEach(b=>{b.hidden=Number(b.dataset.category)===2;b.classList.toggle('active',Number(b.dataset.category)===this.category);});
+      this.shopIds=Object.keys(K.weapons).filter(id=>K.weapons[id].slot===(this.category===0?2:1));$('shop-items').replaceChildren();
+      this.shopIds.forEach((id,index)=>{
+        const w=K.weapons[id],b=document.createElement('button'),selected=p.loadout&&(p.loadout.primary===id||p.loadout.pistol===id);
+        b.innerHTML='<kbd>'+(index+1)+'</kbd> '+escape(w.name)+'<span class="shop-icon">'+icon(id)+'</span><small>'+escape(w.role)+'<br>威力 '+w.damage+(w.pellets>1?' × '+w.pellets:'')+' ・ '+w.mag+' 発 ・ こめ直し '+w.reload+' 秒'+(selected?'<br>次の装備に選択済み':'')+'</small>';
+        b.disabled=!!selected||m.phase==='ended';b.onclick=()=>this.buy(index);$('shop-items').appendChild(b);
+      });
+    }
+    buy(index) {
+      const id=this.shopIds[index];if(!id)return;const m=this.app.match,p=m.players[0],ok=K.combat.buy(m,p,id),dm=m.mode==='dm';
+      if(ok&&K.weapons[id]&&(!dm||p.weapon===id)){this.app.previousSlot=this.app.slot;this.app.slot=K.weapons[id].slot;}
+      $('buy-message').textContent=ok?(K.weapons[id]||K.items[id]).name+(dm?(p.alive&&(p.protectedUntil>m.time||m.phase==='countdown')?' に持ち替えました。':' を次の復活で装備します。'):' を購入しました。'):dm?'今は選べません。':'今は購入できません。所持金と残り時間を確認してください。';this.app.audio.ui(!ok);this.shop();
+    }
     radar(canvas, m, p, big) {
       const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height, b = K.map.bounds;
       const mapW = b.maxX - b.minX, mapH = b.maxZ - b.minZ, scale = big ? Math.min((w - 70) / mapW, (h - 100) / mapH) : w / Math.min(mapW,mapH);
@@ -98,20 +123,34 @@
       }
       for (const enemy of Object.values(m.spotted && m.spotted[p.team] || {})) if (m.time - enemy.time < 2) { const [x,y] = pos(enemy); ctx.globalAlpha = Math.max(.2, 1 - (m.time - enemy.time) / 2); ctx.fillStyle = '#ff8174'; ctx.fillRect(x - 4, y - 4, 8, 8); } ctx.globalAlpha = 1;
       for (const a of m.players) if (a.alive && a.team === p.team) {
-        const [x,y] = pos(a); ctx.save(); ctx.translate(x,y); ctx.rotate(a.yaw + angle); ctx.fillStyle = a.id === p.id ? '#ffffff' : a.side === 'attack' ? '#efb66c' : '#80d5ed'; ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(5,5); ctx.lineTo(0,2); ctx.lineTo(-5,5); ctx.closePath(); ctx.fill(); ctx.restore();
+        const [x,y] = pos(a); ctx.save(); ctx.translate(x,y); ctx.rotate(a.yaw + angle); ctx.fillStyle = a.id === p.id ? '#ffffff' : (m.mode==='dm'?a.team===1:a.side==='attack') ? '#efb66c' : '#80d5ed'; ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(5,5); ctx.lineTo(0,2); ctx.lineTo(-5,5); ctx.closePath(); ctx.fill(); ctx.restore();
         if (big) { ctx.textAlign = 'center'; ctx.font = '12px sans-serif'; ctx.fillStyle = '#dae7e9'; ctx.fillText(a.name, x, y + 20); }
       }
-      const d = m.device, carrier = m.players.find(a => a.id === d.carrier), known = d.planted || p.side === 'attack' || !carrier || carrier.team === p.team;
-      if (known) { const [x,y] = pos(carrier || d); ctx.save(); ctx.translate(x,y); ctx.rotate(Math.PI / 4); ctx.strokeStyle = '#ffe7a4'; ctx.fillStyle = d.planted && Math.sin(m.time * 9) > 0 ? '#ffcc72' : '#142b3b'; ctx.lineWidth = 2; ctx.fillRect(-5,-5,10,10); ctx.strokeRect(-5,-5,10,10); ctx.restore(); }
-      if (big) { ctx.fillStyle = '#d6e3e8'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(K.map.name || '訓練場', 24, 30); ctx.font = '13px sans-serif'; ctx.fillStyle = '#9bb9c9'; ctx.fillText('▲ 味方　■ 視認　○ 銃声　◇ 装置　／ M を離して閉じる', 24, h - 22); }
+      const d = m.device || {}, carrier = m.players.find(a => a.id === d.carrier), known = d.planted || p.side === 'attack' || !carrier || carrier.team === p.team;
+      if (m.mode!=='dm' && known) { const [x,y] = pos(carrier || d); ctx.save(); ctx.translate(x,y); ctx.rotate(Math.PI / 4); ctx.strokeStyle = '#ffe7a4'; ctx.fillStyle = d.planted && Math.sin(m.time * 9) > 0 ? '#ffcc72' : '#142b3b'; ctx.lineWidth = 2; ctx.fillRect(-5,-5,10,10); ctx.strokeRect(-5,-5,10,10); ctx.restore(); }
+      if (big) { ctx.fillStyle = '#d6e3e8'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(K.map.name || '訓練場', 24, 30); ctx.font = '13px sans-serif'; ctx.fillStyle = '#9bb9c9'; ctx.fillText('▲ 味方　■ 視認　○ 銃声'+(m.mode==='dm'?'':'　◇ 装置')+'　／ M を離して閉じる', 24, h - 22); }
       else { ctx.strokeStyle = '#b1cbd329'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(w / 2, h / 2, w * .28, 0, Math.PI * 2); ctx.stroke(); ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#bacdd3'; const nx = -Math.sin(p.yaw) * (w / 2 - 19), ny = -Math.cos(p.yaw) * (w / 2 - 19); ctx.fillText('北', w / 2 + nx, h / 2 + ny + 6); }
       ctx.restore();
     }
     scoreboard(m) {
       const own = m.players[0].team;
+      const dm=m.mode==='dm';$('score-head').innerHTML='<tr><th>隊員</th><th>撃破</th><th>被撃破</th><th>'+(dm?'助け':'所持金')+'</th><th>'+(dm?'連続':'装置')+'</th></tr>';
+      $('score-note').textContent=dm?'Tab を離すともどります。連続撃破は倒されると０になります。':'Tab を離すともどります。相手の所持金や解除キットは表示しません。';
+      if(dm){$('score-body').innerHTML=m.players.slice().sort((a,b)=>b.kills-a.kills||b.assists-a.assists||a.deaths-b.deaths).map(p=>'<tr class="'+(p.team===own?'ally':'foe')+(p.alive?'':' dead')+'"><td>'+escape(p.name)+' / '+(p.team===0?'青':'橙')+'</td><td>'+p.kills+'</td><td>'+p.deaths+'</td><td>'+(p.assists||0)+'</td><td>'+(p.streak||0)+'</td></tr>').join('');return;}
+
       $('score-body').innerHTML = m.players.map(p => '<tr class="' + (p.team === own ? 'ally' : 'foe') + (p.alive ? '' : ' dead') + '"><td>' + escape(p.name) + ' / ' + K.sideName(p.side) + '</td><td>' + p.kills + '</td><td>' + p.deaths + '</td><td>' + (p.team === own ? p.money.toLocaleString() : '―') + '</td><td>' + (m.device.carrier === p.id && p.team === own ? '所持' : p.kit ? (p.team === own ? 'キット' : '―') : '―') + '</td></tr>').join('');
     }
     result(m) {
+      const dm=m.mode==='dm';$('result-head').innerHTML='<tr><th>隊員</th><th>撃破</th><th>被撃破</th><th>'+(dm?'助け':'設置')+'</th><th>'+(dm?'最長連続':'解除')+'</th></tr>';$('round-history').hidden=dm;
+      if(dm){
+        const p=m.players[0],ranked=m.players.slice().sort((a,b)=>b.kills-a.kills||(b.assists||0)-(a.assists||0)||a.deaths-b.deaths),star=m.players.find(a=>a.id===m.mvp)||ranked[0],winner=m.winner??m.result?.winner;
+        $('result-title').textContent=this.app.watch?(winner===0?'青':'橙')+'チームの勝ち':winner===p.team?'あなたのチームの勝ち':'次の訓練で、もう一度。';
+        $('final-score').textContent='青 '+m.scores[0]+' : '+m.scores[1]+' 橙';
+        $('result-summary').textContent='試合時間 '+seconds(m.elapsed??Math.max(0,m.time-3))+' ／ '+(m.overtime?'延長・次の１点で決着':Math.max(...m.scores)>=(m.dmTarget||50)?'先取で決着':'時間切れ');
+        $('result-body').innerHTML=ranked.map(a=>'<tr class="'+(a.team===p.team?'ally':'foe')+'"><td>'+escape(a.name)+' / '+(a.team===0?'青':'橙')+'</td><td>'+a.kills+'</td><td>'+a.deaths+'</td><td>'+(a.assists||0)+'</td><td>'+(a.bestStreak||0)+'</td></tr>').join('');
+        $('mvp').textContent='最優秀隊員　'+star.name+'　（撃破 '+star.kills+'・助け '+(star.assists||0)+'・最長連続 '+(star.bestStreak||0)+'）';return;
+      }
+
       const p = m.players[0], winner = m.result.winner, mvp = m.players.find(a => a.id === m.mvp) || m.players.slice().sort((a, b) => (b.kills * 2 + b.defuses * 3 + b.plants * 2) - (a.kills * 2 + a.defuses * 3 + a.plants * 2))[0];
       $('result-title').textContent = winner === p.team ? 'あなたのチームの勝ち' : '次の訓練で、もう一度。';
       $('final-score').textContent = m.scores[0] + ' : ' + m.scores[1];
@@ -121,11 +160,11 @@
       $('mvp').textContent = '最優秀隊員　' + mvp.name + '　（撃破 ' + mvp.kills + '・設置 ' + mvp.plants + '・解除 ' + mvp.defuses + '）';
     }
     update(m, p, now) {
-      const app = this.app, own = m.players[0], alive = side => m.players.filter(a => a.alive && a.side === side).length;
+      const app = this.app, own = m.players[0], dm=m.mode==='dm', alive = side => m.players.filter(a => a.alive && a.side === side).length;
       const survivors=m.players.filter(a=>a.alive&&a.team===own.team).length;
-      if(m.phase==='live'&&survivors===1&&this.lastAlive>1&&own.alive&&!app.watch)this.notify('最後の１体です。落ち着いて、目的を優先しよう。',4);
+      if(!dm&&m.phase==='live'&&survivors===1&&this.lastAlive>1&&own.alive&&!app.watch)this.notify('最後の１体です。落ち着いて、目的を優先しよう。',4);
       this.lastAlive=survivors;
-      if(m.phase==='live'&&!m.device.planted&&m.phaseTime<=10&&this.warnedRound!==m.round){this.warnedRound=m.round;this.notify('残り１０秒。'+(own.side==='attack'?'設置を急ごう。':'設置を防ごう。'),3);app.audio.ui(true);}
+      if(!dm&&m.phase==='live'&&!m.device.planted&&m.phaseTime<=10&&this.warnedRound!==m.round){this.warnedRound=m.round;this.notify('残り１０秒。'+(own.side==='attack'?'設置を急ごう。':'設置を防ごう。'),3);app.audio.ui(true);}
       $('flash').style.opacity = app.mode === 'play' ? K.clamp(p.flash / 2, 0, .97) : 0;
       $('smoke-overlay').style.opacity = app.mode === 'play' ? app.view.fx.insideSmoke * .93 : 0;
       $('crosshair').dataset.shape = (app.settings || {}).crosshair || 'cross';
@@ -137,6 +176,7 @@
       if (hurt && p.hurtFrom) $('hurt').style.transform = 'rotate(' + K.angle(Math.atan2(p.hurtFrom.x - p.x, -(p.hurtFrom.z - p.z)) - p.yaw) + 'rad)';
       $('banner').hidden = m.time > this.bannerUntil;
       if (now < this.nextDraw) return; this.nextDraw = now + .08;
+      if(!dm){
       const defenseTeam = m.players.find(a => a.side === 'defend').team, attackTeam = 1 - defenseTeam;
       $('left-team').innerHTML = '<span>解除班</span><b>' + m.scores[defenseTeam] + '</b><small>稼働 ' + alive('defend') + ' / 5</small>';
       $('right-team').innerHTML = '<span>設置班</span><b>' + m.scores[attackTeam] + '</b><small>稼働 ' + alive('attack') + ' / 5</small>';
@@ -144,16 +184,27 @@
       $('clock').classList.toggle('urgent', m.device.planted || m.phaseTime < 15);
       const carrier = m.players.find(a => a.id === m.device.carrier);
       $('device-status').textContent = m.device.planted ? '◇ ' + (m.device.site || '') + ' 装置作動中' : carrier && carrier.team === p.team ? '◇ 装置：' + carrier.name + (carrier.id === own.id ? '（あなた・5→Gで渡す）' : '') : m.device.carrier == null ? '◇ 装置が落ちています' : '◇ 相手が装置を所持';
+      }else{
+        const target=m.dmTarget||50;
+        for(const [id,team,name] of [['left-team',0,'青'],['right-team',1,'橙']])$(id).innerHTML='<span>'+name+'</span><b>'+m.scores[team]+'</b><div class="score-progress" role="progressbar" aria-label="'+name+'の点" aria-valuenow="'+m.scores[team]+'" aria-valuemin="0" aria-valuemax="'+target+'"><i style="width:'+K.clamp(m.scores[team]/target*100,0,100)+'%"></i></div><small>'+target+'点先取</small>';
+        $('clock').innerHTML='<strong>'+(m.overtime?'延長':seconds(m.phaseTime))+'</strong><small>'+(m.phase==='countdown'?'開始まで':m.overtime?'次の１点で決着':'デスマッチ')+'</small>';$('clock').classList.toggle('urgent',m.overtime||m.phaseTime<60);
+        $('device-status').textContent='撃破 '+own.kills+' ／ 被撃破 '+own.deaths+'　連続 '+(own.streak||0)+(own.protectedUntil>m.time&&own.alive?'　復活保護中':'');
+      }
+      $('money-stat').hidden=dm;$('radar-legend').textContent='▲ 味方　■ 敵の情報'+(dm?'':'　◇ 装置');
       $('location').textContent = K.map.location(p); $('hp').textContent = Math.ceil(p.hp); $('armor').textContent = Math.ceil(p.armor) + (p.helmet ? ' ◇' : ''); $('healthbar').style.width = p.hp * .75 + 'px'; $('money').textContent = own.money.toLocaleString();
       const w = K.weapons[p.weapon] || { name: '訓練装備', slot: 2 }, gear = p.gear[p.weapon] || { ammo: 0, reserve: 0 }, extraSlot = !app.watch && own.alive ? app.slot : w.slot;
       $('weapon-icon').innerHTML = icon(extraSlot === 4 ? p.selectedGrenade : extraSlot === 5 ? 'device' : p.weapon);
       $('weapon-name').textContent = extraSlot === 4 ? (K.items[p.selectedGrenade] || { name: '投げ物' }).name : extraSlot === 5 ? '訓練用の装置' : w.name + (p.reloadEnd ? ' / こめ直し中' : '');
       $('ammo').textContent = extraSlot === 4 ? p.grenades[p.selectedGrenade] : extraSlot === 5 ? (m.device.carrier === p.id && p.team === own ? '所持' : '―') : p.weapon === 'baton' ? '―' : gear.ammo;
       $('reserve').textContent = extraSlot > 3 || p.weapon === 'baton' ? '' : '/ ' + gear.reserve;
-      $('slots').textContent = extraSlot === 4 ? (p.grenadePrimed?'構え中 ・ 左クリックを離して投げる':'4 種類変更 ・ 左クリック長押しで構える') : '1 主武器　2 拳銃　3 近接　4 投げ物　5 装置';
+      $('slots').textContent = extraSlot === 4 ? (p.grenadePrimed?'構え中 ・ 左クリックを離して投げる':'4 種類変更 ・ 左クリック長押しで構える') : '1 主武器　2 拳銃　3 近接　4 投げ物'+(dm?'　B 装備':'　5 装置');
       $('killlog').innerHTML = (m.killLog || []).filter(e => m.time - e.time < 8).map(e => { const killer = m.players.find(p => p.id === e.actor), target = m.players.find(p => p.id === e.target); return '<div class="' + (e.actor === own.id ? 'mine' : '') + '"><span>' + escape(killer && killer.name || '訓練装置') + '</span><span class="weapon-glyph" title="' + escape((K.weapons[e.weapon] || K.items[e.weapon] || {}).name || '装置') + '">' + icon(e.weapon) + '</span><span>' + escape(target && target.name || '隊員') + '</span>' + (e.part === 'head' ? '<b class="headshot" title="頭部命中">◇</b>' : '') + '</div>'; }).join('');
       $('radio').innerHTML = (m.radioLog || []).filter(e => e.team === own.team && m.time - e.time < 9).slice(-3).map(e => '<div><b>' + escape(e.name) + '</b>　' + escape(e.message) + '</div>').join('');
       let context = '', progress = 0;
+      if(dm){
+        context=m.phase==='countdown'?'まもなく開始。B で装備を選べます。':own.protectedUntil>m.time?'復活保護中。撃つ・投げると保護が切れます。':'B で装備選択 ／ 撃破で体力＋30・予備弾補給';
+        if(!own.alive){const killer=m.players.find(a=>a.id===own.killer),weapon=K.weapons[own.deathWeapon]||K.items[own.deathWeapon];context=(killer?killer.name:'訓練中')+' / '+(weapon?weapon.name:'撃破')+'　'+Math.max(0,own.respawnAt-m.time).toFixed(1)+'秒で復活';}
+      }else{
       if (m.phase === 'buy') context = '開始地点で準備中　B で装備を購入';
       else if (m.device.carrier === own.id && !m.device.planted) context = K.map.siteAt(own) ? '止まって E 長押しで装置を設置' : '装置を持っています。A か B へ向かおう';
       else if (m.device.planted && own.side === 'defend') context = K.dist(own, m.device) < 2.2 ? '装置を見て、止まって E 長押しで解除' + (own.kit ? '（キット：４秒）' : '（７秒）') : m.device.site + ' に設置された。装置を解除しよう';
@@ -162,13 +213,14 @@
       if (!own.alive) context = '次のラウンドで復帰します。クリックで味方の視点を切り替え。';
       const actor = app.watch || !own.alive ? p : own;
       if (actor.interact > 0) { const duration = actor.side === 'attack' ? K.rules.plant : actor.kit ? K.rules.kit : K.rules.defuse; progress = actor.interact / duration; context = (actor.side === 'attack' ? '設置' : '解除') + 'しています… ' + Math.max(0, duration - actor.interact).toFixed(1) + ' 秒' + (actor === own && !app.watch ? ' ／ E を押したまま' : ''); }
-      if (this.noticeUntil > m.time) context = this.notice;
+      }
+      if (this.noticeUntil > m.time && (!dm||own.alive)) context = this.notice;
       $('context').innerHTML = escape(context) + (progress ? '<div id="interaction"><i style="width:' + K.clamp(progress * 100, 0, 100) + '%"></i></div>' : '');
-      $('watch-note').textContent = app.watch || !own.alive ? '観戦：' + (app.watched===-1?'装置を見守る':p.name) + ' / クリックで切替' + (app.watch ? ' / 音はクリックで開始' : '') : (own.kit ? '解除キットあり　' : '') + 'Tab 戦績　M 地図　Esc 休憩';
+      $('watch-note').textContent = dm&&!app.watch ? 'Tab 戦績　M 地図　B 装備　Esc 休憩' : app.watch || !own.alive ? '観戦：' + (app.watched===-1?'装置を見守る':p.name) + ' / クリックで切替' + (app.watch ? ' / 音はクリックで開始' : '') : (own.kit ? '解除キットあり　' : '') + 'Tab 戦績　M 地図　Esc 休憩';
       this.radar($('radar'), m, p, false);
       if (!$('map-overlay').hidden) this.radar($('large-map'), m, p, true);
       if (!$('scoreboard').hidden) this.scoreboard(m);
-      if (app.mode === 'shop') { $('team-wallets').innerHTML = '<span>味方の所持金</span>' + m.players.filter(a => a.team === own.team).map(a => '<span>' + escape(a.name) + '<b>' + a.money.toLocaleString() + '</b></span>').join(''); $('shop-time').textContent = m.phase === 'buy' ? '購入の残り ' + Math.ceil(m.phaseTime) + ' 秒' : '購入時間は終了しました。訓練にもどろう。'; }
+      if (app.mode === 'shop' && !dm) { $('team-wallets').innerHTML = '<span>味方の所持金</span>' + m.players.filter(a => a.team === own.team).map(a => '<span>' + escape(a.name) + '<b>' + a.money.toLocaleString() + '</b></span>').join(''); $('shop-time').textContent = m.phase === 'buy' ? '購入の残り ' + Math.ceil(m.phaseTime) + ' 秒' : '購入時間は終了しました。訓練にもどろう。'; }
       if (app.debug) { $('debug').hidden = !!app.hideDebug || app.mode !== 'play' || !$('scoreboard').hidden || !$('map-overlay').hidden;  $('debug').textContent = Math.round(app.fps) + ' フレーム/秒\n描画 ' + app.view.frameCalls + ' 回　F3 表示切替'+(app.noLock?'\nロックなし検証':'')+'\n' + m.players.map(a => a.name + ': ' + (a.alive ? a.state : '停止')).join('\n'); }
     }
   }
