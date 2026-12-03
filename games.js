@@ -63,6 +63,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-19", title: "白球の夏", author: "stevenfridley42-tech", date: "2026-11-20 02:10", description: "ポジションを選び、仲間と3年間を過ごして甲子園優勝をめざすドット絵の高校野球育成ゲーム。練習・学校行事・恋愛のあと、試合は自分の出番だけを操作（ミートカーソル打撃・投球・走塁・守備）。セーブあり。スマホ・PC 両対応。音あり" },
   { id: "stevenfridley42-tech-20", title: "海賊船長 3D", author: "stevenfridley42-tech", date: "2026-11-20 18:29", description: "風を読んで帆船を操り、舷側砲で撃ち合う3D海賊ゲーム。国の任務や賞金首で稼いで新しい船を買い、船長同士の一騎打ちを制して提督の旗艦を倒そう。セーブあり。PC のキーボード・マウス向け。音あり" },
   { id: "stevenfridley42-tech-21", title: "電子イス取りフィーバー", author: "stevenfridley42-tech", date: "2026-12-03 14:32", description: "音楽が止まったら価電子を4つの椅子に座らせる化学の椅子取りゲーム。不対電子・電子対を見きわめ、不対電子どうしをつないで共有結合で分子をつくる。2人対戦モードあり。クリック・タップ・キーボードで遊べる。音あり" },
+  { id: "stevenfridley42-tech-22", title: "千二百万分の一 ―戦国転生―", author: "stevenfridley42-tech", date: "2026-12-03 14:33", description: "戦国の日本に生きた千二百万人のうち、誰に生まれるかはルーレット次第。家族や好敵手、師匠と出会い、一年ごとに過ごし方を選んで一生を生きる人生シミュレーション。死ぬと次の生へ。クリック・タッチで遊べる。音なし" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
