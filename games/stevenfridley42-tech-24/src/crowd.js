@@ -1,4 +1,4 @@
-import { THREE, Batch, flatMat, clamp, damp, angDamp } from './core.js';
+import { THREE, Batch, actorMat, clamp, damp, angDamp } from './core.js';
 import { makeHuman, gait, SKINS, HAIRC } from './actors.js';
 
 // Dense sidewalks: full skeletons up close, flipbook instances further away.
@@ -27,7 +27,7 @@ function bakeFrame(rig, phase, move) {
   gait(rig, phase, move, .22, { keepTwist: false });
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); rig.scale.setScalar(1); rig.updateMatrixWorld(true);
   const b = new Batch();
-  rig.traverse(c => { if (c.isMesh) b.addMesh(c); });
+  rig.traverse(c => { if (c.isMesh && c.name !== 'blob') b.addMesh(c); });
   const m = b.build({ cast: false, receive: false });
   return m.geometry;
 }
@@ -64,9 +64,10 @@ export const Crowd = {
   init(scene) {
     LOOKS.forEach((look, v) => {
       const proto = makeHuman(look);
-      const frames = [bakeFrame(proto, Math.PI / 2, 1), bakeFrame(proto, Math.PI * 1.5, 1), bakeFrame(proto, 0, 0)];
+      // Four walking poses through the stride (instead of two) so distant people don't flicker, plus standing
+      const frames = [0, 1, 2, 3].map(k => bakeFrame(proto, k * Math.PI / 2 + Math.PI / 4, 1)).concat([bakeFrame(proto, 0, 0)]);
       inst[v] = frames.map(g => {
-        const m = new THREE.InstancedMesh(g, flatMat, 48);
+        const m = new THREE.InstancedMesh(g, actorMat, 48);
         m.frustumCulled = false; m.count = 0; scene.add(m);
         return m;
       });
@@ -78,10 +79,12 @@ export const Crowd = {
     for (let i = 0; i < TOTAL; i++) {
       const k = Math.random();
       const p = {
-        v: i % LOOKS.length, e: 26.7 + Math.random() * 2.5, dir: Math.random() > .5 ? 1 : -1, speed: 1.05 + Math.random() * .6,
+        v: i % LOOKS.length, e: 0, dir: Math.random() > .5 ? 1 : -1, speed: 1.05 + Math.random() * .6,
         ph: Math.random() * 6.28, act: k < .68 ? 'walk' : k < .86 ? 'talk' : 'stand', yaw: Math.random() * 6.28, h: .93 + Math.random() * .13, rig: null,
         b: [0, 0], s: 0, x: 0, z: 0, ox: 0, oz: 0, gest: Math.random() * 9,
       };
+      // Keep to one side: people going opposite ways use different strips of the pavement, so they pass instead of colliding
+      p.e = p.dir > 0 ? 26.7 + Math.random() * 1 : 28.2 + Math.random() * 1;
       scatter(p, 0, 0, false);
       peds.push(p);
     }
@@ -137,7 +140,8 @@ export const Crowd = {
       if (p.flee > 0) { p.flee -= dt; p.pause = 0; }
       const moving = p.act === 'walk' && !(p.pause > 0);
       const pace = p.flee > 0 ? 4.6 : p.speed * (1 + Math.sin(performance.now() * .0003 + p.gest) * .12);
-      if (moving) { p.s += p.dir * pace * dt / (2 * p.e); p.ph += dt * pace * 3.6; }
+      // Step rate matched to walking speed so feet don't skate
+      if (moving) { p.s += p.dir * pace * dt / (2 * p.e); p.ph += dt * pace * (p.flee > 0 ? 2.4 : 4.3); }
       let [tx, tz] = perim(p);
       const dist = Math.hypot(tx - px, tz - pz);
       if (dist > 175) { if (p.rig) { p.rig.used = false; p.rig.h.visible = false; p.rig = null; } scatter(p, px, pz, true); continue; }
@@ -160,7 +164,11 @@ export const Crowd = {
         h.position.set(x, .18, z); h.rotation.y = p.yaw;
         let look = 0;
         if (dist < 5) { let a = Math.atan2(px - x, pz - z) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) < 1.7) look = clamp(a, -1, 1); }
-        gait(h, p.ph, moving ? 1 : 0, p.flee > 0 ? 1 : moving ? .1 : 0, { look: p.flee > 0 ? 0 : look });
+        // Ease in and out of walking, and finish the stride when stopping
+        p.mv = damp(p.mv ?? (moving ? 1 : 0), moving ? 1 : 0, 4, dt);
+        if (!moving && p.mv > .02) p.ph = damp(p.ph, Math.round(p.ph / Math.PI) * Math.PI, 6, dt);
+        p.rn = damp(p.rn ?? 0, p.flee > 0 ? 1 : moving ? .1 : 0, 3, dt);
+        gait(h, p.ph, p.mv, p.rn, { look: p.flee > 0 ? 0 : look, lean: p.flee > 0 ? .06 : 0 });
         if (p.act === 'talk') {
           const t = performance.now() * .001 + p.gest, w = Math.sin(t * 1.3);
           if (w > .1) { const u = h.userData.parts; u.armR.rotation.x = -.55 - Math.sin(t * 4) * .14; u.foreR.rotation.x = -1.1 + Math.sin(t * 5.3) * .25; u.head.rotation.x = Math.sin(t * 3.1) * .06; }
@@ -170,7 +178,7 @@ export const Crowd = {
       if (dist > 165) continue;
       const rx = x - camera.position.x, rz = z - camera.position.z, rl = Math.hypot(rx, rz) || 1;
       if ((rx * V.x + rz * V.z) / rl < .25 && rl > 8) continue;
-      const frame = moving ? (Math.floor(p.ph / Math.PI) & 1) : 2, m = inst[p.v][frame];
+      const frame = moving ? Math.floor((((p.ph % 6.2832) + 6.2832) % 6.2832) / (Math.PI / 2)) & 3 : 4, m = inst[p.v][frame];
       if (m.count >= 48) continue;
       Pv.set(x, .18 + (moving ? Math.abs(Math.sin(p.ph)) * .025 : 0), z); Q.setFromAxisAngle(UP, p.yaw); S.setScalar(p.h);
       m.setMatrixAt(m.count++, M.compose(Pv, Q, S));

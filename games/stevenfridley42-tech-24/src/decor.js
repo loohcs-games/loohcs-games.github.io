@@ -1,6 +1,6 @@
 import { THREE, Batch } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeCar } from './actors.js';
+import { bakeCar, bakedBlobs } from './actors.js';
 
 // 1984 street dressing: shop signs, billboards, fire escapes, parked cars and signals.
 const SIGNS = [
@@ -177,9 +177,10 @@ export const Decor = {
     const ag = ax.createLinearGradient(0, 0, 0, 64); ag.addColorStop(0, 'rgba(30,18,8,.62)'); ag.addColorStop(1, 'rgba(30,18,8,0)'); ax.fillStyle = ag; ax.fillRect(0, 0, 4, 64);
     const aom = new THREE.Mesh(mergeGeometries(aoQuads), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), transparent: true, depthWrite: false }));
     aom.frustumCulled = false; aom.renderOrder = 1; scene.add(aom);
+    for (const s of bakedBlobs.splice(0)) scene.add(s);
     [...quads, ...neonQuads, ...aoQuads].forEach(q => q.dispose()); quads.length = neonQuads.length = aoQuads.length = 0;
     const lit = glow.build({ cast: false, receive: false });
-    lit.material = new THREE.MeshBasicMaterial({ vertexColors: true }); scene.add(lit);
+    lit.material = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.55, 1.38, 1.15) }); scene.add(lit);
 
     const poles = new Batch(), iron = '#2d2c29', spots = [];
     for (let a = 0; a <= N; a++) for (let c = 0; c <= N; c++) {

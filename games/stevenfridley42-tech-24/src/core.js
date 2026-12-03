@@ -152,10 +152,12 @@ const DETAIL_FS_HEAD = `
     return mix(mix(dh(i), dh(i + vec2(1., 0.)), f.x), mix(dh(i + vec2(0., 1.)), dh(i + 1.), f.x), f.y); }
   float dfbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * dvn(p); p *= 2.03; a *= .5; } return s; }`;
 const DETAIL_FS = `
-  float dGls = 0.;
+  float dGls = 0., dWet = 0., dLit = 0.;
   #ifdef USE_COLOR
   { vec3 vc = vColor.rgb; float gb = vc.g / max(vc.b, 1e-4), rb = vc.r / max(vc.b, 1e-4);
-    dGls = step(.64, gb) * step(gb, .92) * step(.27, rb) * step(rb, .55) * step(vc.b, .17); }
+    dGls = step(.64, gb) * step(gb, .92) * step(.27, rb) * step(rb, .55) * step(vc.b, .17);
+    // Lamps, headlights and lit windows (bright warm cream) glow on their own
+    dLit = step(.95, vc.r) * step(.55, vc.g) * step(vc.b, vc.g) * step(vc.b, .8); }
   #endif
   if (dGls < .5) {
     float dUp = abs(normalize(vDN).y);
@@ -170,6 +172,9 @@ const DETAIL_FS = `
       } else if (vDW.y < .05) {
         // Asphalt: grain, oil stains, patched repairs, cracks
         dc *= .72 + .42 * n;
+        // Puddles left by the afternoon rain: dark, smooth, and they mirror the sky
+        dWet = smoothstep(.55, .62, dfbm(p * .085 + 11.)) * (1. - smoothstep(.0, .02, vDW.y - .02));
+        dc *= 1. - .45 * dWet;
         dc *= 1. - .22 * smoothstep(.6, .75, dfbm(p * .12 + 7.));
         dc *= 1. + .12 * step(.82, dvn(floor(p / 3.) * .7));
         float c1 = abs(dvn(p * .55) - .5);
@@ -202,7 +207,8 @@ export function detailed(mat, base = 0, plain = false) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>' + DETAIL_FS_HEAD)
       .replace('#include <color_fragment>', '#include <color_fragment>' + (plain ? DETAIL_FS.replace('if (dGls < .5) {', 'if (false) {') : DETAIL_FS))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .06, dGls);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(roughnessFactor, .04, dWet), .06, dGls);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += dLit * diffuseColor.rgb * 1.5;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = mix(metalnessFactor, .55, dGls);');
   };
   mat.customProgramCacheKey = () => 'detail' + base + (plain ? 'p' : '');
@@ -210,6 +216,7 @@ export function detailed(mat, base = 0, plain = false) {
 }
 export const flatMat = detailed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, metalness: 0 }));
 // People and cars: same look, but no brick / pavement patterns painted on them (glass still shines)
+export const carMat = detailed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .12, shadowSide: THREE.BackSide }), 0, true);
 export const actorMat = detailed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, metalness: 0, shadowSide: THREE.BackSide }), 0, true);
 // Reflections: an environment made from a sky mesh, so glass and water mirror the evening
 export function skyEnvironment(scene, skyMesh, intensity = .5) {
