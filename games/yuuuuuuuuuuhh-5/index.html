@@ -10,11 +10,28 @@
     font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Rounded Mplus 1c",sans-serif;user-select:none;-webkit-user-select:none}
   canvas{display:block;width:100vw;height:100vh}
   #back{position:fixed;left:10px;bottom:8px;color:#c9c3ff;font-size:12px;text-decoration:none;opacity:.7}
+  #ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,20,.7);z-index:10;padding:16px;box-sizing:border-box}
+  #ov.hidden{display:none}
+  .card{background:#1d1840;border:2px solid #5a4a96;border-radius:18px;padding:22px 20px;width:100%;max-width:360px;color:#fff;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  .card h2{margin:0 0 8px;color:#ffb84d;font-size:22px}
+  .card p{margin:6px 0;color:#c9c3ff;font-size:14px;line-height:1.6}
+  .card input,.card textarea{width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:10px 12px;border-radius:10px;border:2px solid #5a4a96;background:#0b0f2a;color:#fff;margin:10px 0;user-select:text;-webkit-user-select:text}
+  .card textarea{font-size:12px;height:90px;resize:none;word-break:break-all}
+  .card button{font:inherit;font-weight:bold;font-size:16px;border:0;border-radius:999px;padding:11px 22px;margin:6px 4px;cursor:pointer;color:#fff;background:#e8590c}
+  .card button.sub{background:#3d3570}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0}
+  .day{border-radius:8px;background:#0b0f2a;padding:6px 0;font-size:11px;color:#8a83b8}
+  .day b{display:block;font-size:13px;color:#ffe066}
+  .day.got{background:#3d3570;color:#fff}
+  .day.today{background:#e8590c;color:#fff;transform:scale(1.08)}
+  .day.today b{color:#fff}
+  .err{color:#ff8f8f !important}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="ov" class="hidden"><div class="card" id="card"></div></div>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W, H, DPR;
@@ -59,6 +76,108 @@ try{
 }catch(e){}
 function persist(){ try{ localStorage.setItem('nekoRocketSave', JSON.stringify(save)) }catch(e){} }
 let viewSkin = save.skin;
+
+// ---------- ログイン / ログインボーナス / 引き継ぎ ----------
+const BONUS = [30, 50, 80, 100, 150, 200, 500];
+const ov = document.getElementById('ov'), card = document.getElementById('card');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function dayKey(d=new Date()){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function overlayOpen(){ return !ov.classList.contains('hidden'); }
+function closeOv(){ ov.classList.add('hidden'); card.innerHTML=''; }
+function openOv(html){ card.innerHTML = html; ov.classList.remove('hidden'); }
+
+function showLogin(){
+  openOv(`<h2>ねこロケット</h2>
+    <p>なまえを入れてログイン！<br>つぎからは開くだけで、つづきから遊べるよ</p>
+    <input id="nm" maxlength="10" placeholder="なまえ（10文字まで）" autocomplete="off">
+    <p id="msg"></p>
+    <button id="ok">ログイン</button><br>
+    <button class="sub" id="tr">引き継ぎコードで続きから</button>`);
+  const nm = document.getElementById('nm');
+  setTimeout(()=>nm.focus(), 50);
+  const go = ()=>{
+    const v = nm.value.trim();
+    if(!v){ const m=document.getElementById('msg'); m.textContent='なまえを入れてね'; m.className='err'; return; }
+    save.name = v; save.created = save.created || dayKey(); persist();
+    closeOv(); checkLoginBonus();
+  };
+  document.getElementById('ok').onclick = go;
+  nm.onkeydown = e=>{ if(e.key==='Enter' && !e.isComposing) go(); };
+  document.getElementById('tr').onclick = ()=>showImport(true);
+}
+
+function checkLoginBonus(){
+  const today = dayKey();
+  if(save.lastLogin === today) return;
+  const y = new Date(); y.setDate(y.getDate()-1);
+  save.streak = (save.lastLogin === dayKey(y)) ? (save.streak||0) + 1 : 1;
+  save.totalDays = (save.totalDays||0) + 1;
+  save.lastLogin = today;
+  const idx = (save.streak-1) % 7, amount = BONUS[idx];
+  save.wallet += amount; persist();
+  let cells = '';
+  for(let i=0;i<7;i++) cells += `<div class="day ${i<idx?'got':''} ${i===idx?'today':''}">${i+1}日目<b>🐟${BONUS[i]}</b></div>`;
+  openOv(`<h2>ログインボーナス！</h2>
+    <p>${esc(save.name)}、${save.streak>1 ? 'れんぞく <b style="color:#ffe066">'+save.streak+'日目</b>！' : 'きょうもきてくれてありがとう！'}</p>
+    <div class="days">${cells}</div>
+    <p style="font-size:20px;color:#ffe066;font-weight:bold">🐟 ${amount} ゲット！</p>
+    <p>${idx===6 ? '7日れんぞく達成！ また1日目からスタート' : 'あした来ると 🐟'+BONUS[idx+1]+' もらえる'}</p>
+    <button id="ok">うけとる</button>`);
+  document.getElementById('ok').onclick = ()=>{ closeOv(); if(ac) jingle([659,784,1047,1319]); };
+}
+
+// 引き継ぎコード：セーブを文字にしたもの（チェック文字つき）
+function makeCode(){
+  const json = JSON.stringify(save);
+  const b = btoa(unescape(encodeURIComponent(json)));
+  let sum = 0; for(const ch of b) sum = (sum*31 + ch.charCodeAt(0)) % 9973;
+  return 'NEKO-' + sum.toString(36).toUpperCase() + '-' + b;
+}
+function readCode(code){
+  const m = code.trim().replace(/\s+/g,'').match(/^NEKO-([0-9A-Z]+)-(.+)$/);
+  if(!m) return null;
+  let sum = 0; for(const ch of m[2]) sum = (sum*31 + ch.charCodeAt(0)) % 9973;
+  if(sum.toString(36).toUpperCase() !== m[1]) return null;
+  try{
+    const s = JSON.parse(decodeURIComponent(escape(atob(m[2]))));
+    if(typeof s.wallet !== 'number' || !Array.isArray(s.owned)) return null;
+    return s;
+  }catch(e){ return null; }
+}
+function showTransfer(){
+  const code = makeCode();
+  openOv(`<h2>引き継ぎ</h2>
+    <p>このコードを、べつのスマホ・PCの「コードを入れる」に貼ると、いまのデータで続きから遊べるよ</p>
+    <textarea id="cd" readonly>${esc(code)}</textarea>
+    <p id="msg"></p>
+    <button id="cp">コピー</button>
+    <button class="sub" id="im">コードを入れる</button><br>
+    <button class="sub" id="cl">とじる</button>`);
+  document.getElementById('cp').onclick = async ()=>{
+    const m = document.getElementById('msg');
+    try{ await navigator.clipboard.writeText(code); m.textContent='コピーしたよ！'; }
+    catch(e){ const ta=document.getElementById('cd'); ta.select(); m.textContent='選んだ文字をコピーしてね'; }
+  };
+  document.getElementById('im').onclick = ()=>showImport(false);
+  document.getElementById('cl').onclick = closeOv;
+}
+function showImport(fromLogin){
+  openOv(`<h2>コードを入れる</h2>
+    <p>前に出した引き継ぎコードを貼りつけてね</p>
+    <textarea id="cd" placeholder="NEKO-..."></textarea>
+    <p id="msg">${fromLogin ? '' : '※ いまこの端末にあるデータは上書きされます'}</p>
+    <button id="ok">引き継ぐ</button>
+    <button class="sub" id="cl">もどる</button>`);
+  document.getElementById('ok').onclick = ()=>{
+    const s = readCode(document.getElementById('cd').value);
+    const m = document.getElementById('msg');
+    if(!s){ m.textContent = 'コードがちがうみたい。もう一度コピーしてみてね'; m.className='err'; return; }
+    save = Object.assign({best:0, wallet:0, owned:[0], skin:0}, s); viewSkin = save.skin; persist();
+    openOv(`<h2>おかえり、${esc(save.name||'ねこ')}！</h2><p>データを引き継いだよ<br>🐟 ${save.wallet}　ベスト ${save.best}</p><button id="ok">はじめる</button>`);
+    document.getElementById('ok').onclick = ()=>{ closeOv(); checkLoginBonus(); };
+  };
+  document.getElementById('cl').onclick = fromLogin ? showLogin : showTransfer;
+}
 
 // ---------- ゾーン ----------
 const ZONES = [
@@ -115,6 +234,7 @@ cv.addEventListener('pointerdown', e=>{ e.preventDefault(); press(e.clientX, e.c
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 addEventListener('keydown', e=>{
+  if(overlayOpen()) return;
   if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); if(!e.repeat) press(); }
   if(state==='title'){
     if(e.code==='ArrowLeft') changeSkin(-1);
@@ -518,6 +638,11 @@ function draw(){
     if(combo>1 && !boss) text(combo+' コンボ' + (combo>=10?' ×10!':''), W/2, 62, 17, '#ffe066');
   } else if(state==='title'){
     fishIcon(W-80, 24); text(save.wallet+'', W-62, 24, 16, '#ffe066', 'left');
+    if(save.name){
+      text('ようこそ '+save.name, 16, 22, 15, '#fff', 'left');
+      text('れんぞくログイン '+(save.streak||1)+'日目', 16, 44, 12, '#ffe066', 'left');
+    }
+    button('引き継ぎ', W-96, 44, 84, 30, 'rgba(255,255,255,.15)', showTransfer);
     text('ねこロケット', W/2, H*0.15, big, '#ffb84d');
     const S = SKINS[viewSkin], owned = save.owned.includes(viewSkin);
     const cy = H*0.36;
@@ -565,6 +690,7 @@ function loop(now){
 }
 reset(); state='title';
 requestAnimationFrame(loop);
+if(!save.name) showLogin(); else checkLoginBonus();
 </script>
 </body>
 </html>
