@@ -62,6 +62,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-18", title: "みつけて！ライブカメラ", author: "stevenfridley42-tech", date: "2026-11-20 02:07", description: "街の防犯カメラを見回し、ズームして、手がかりに合う人物を見つけてビームで撃退する。1レベル3人、駅前・港・海水浴場…と場所が変わる。まちがえると −10秒、ライフ3つ。マウス・キーボード・タッチで遊べる" },
   { id: "stevenfridley42-tech-19", title: "白球の夏", author: "stevenfridley42-tech", date: "2026-11-20 02:10", description: "ポジションを選び、仲間と3年間を過ごして甲子園優勝をめざすドット絵の高校野球育成ゲーム。練習・学校行事・恋愛のあと、試合は自分の出番だけを操作（ミートカーソル打撃・投球・走塁・守備）。セーブあり。スマホ・PC 両対応。音あり" },
   { id: "stevenfridley42-tech-20", title: "海賊船長 3D", author: "stevenfridley42-tech", date: "2026-11-20 18:29", description: "風を読んで帆船を操り、舷側砲で撃ち合う3D海賊ゲーム。国の任務や賞金首で稼いで新しい船を買い、船長同士の一騎打ちを制して提督の旗艦を倒そう。セーブあり。PC のキーボード・マウス向け。音あり" },
+  { id: "stevenfridley42-tech-21", title: "綱への道", author: "stevenfridley42-tech", date: "2026-12-03 14:34", description: "新弟子から横綱をめざす3D相撲人生ゲーム。稽古とちゃんこで体を作り、年6場所の本場所では立ち合いから自分で操作して取る（WASDで押す、Jで突っ張り、Kでまわし、Lで投げ）。番付・怪我・引退あり。セーブあり。PC のキーボード向け。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
