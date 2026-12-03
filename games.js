@@ -66,4 +66,7 @@ window.GAMES = [
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
 
+  // ---- Remembarance ----
+  // { id: "Remembarance", title: "ゲームの名前", author: "Remembarance", description: "ひとこと説明" },
+
 ];
