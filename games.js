@@ -31,7 +31,7 @@ window.GAMES = [
   { id: "yuuuuuuuuuuhh-3", title: "ころころゴルフ", author: "yuuuuuuuuuuhh", date: "2026-10-29 16:05", description: "引っぱって打つ2Dゴルフ。全9ホール" },
   { id: "yuuuuuuuuuuhh-4", title: "グリーンヒルズ ゴルフ 3D", author: "yuuuuuuuuuuhh", date: "2026-10-29 16:05", updated: "2026-11-12 14:53", description: "風とクラブを読んで打つ3Dゴルフ" },
   { id: "yuuuuuuuuuuhh-5", title: "ねこロケット", author: "yuuuuuuuuuuhh", date: "2026-12-03 14:43", updated: "2026-12-03 14:49", description: "押してる間だけ上がるロケットで、いん石とUFOをよけながらさかなを集める横スクロール。ボスUFOから逃げきるとゾーンが進む。ハイパースター、バリア、じしゃく。集めたさかなで6種類のねこを買える。ログインすると続きから遊べて、連続ログインボーナスあり。引き継ぎコードで別の端末へ移せる。タップ・クリック・スペースキー。スマホ・PC 両対応。音あり" },
-  { id: "yuuuuuuuuuuhh-6", title: "ひだまり坂", author: "yuuuuuuuuuuhh", date: "2026-12-03 16:00", description: "オレンジ屋根の坂の村を歩きまわる3Dオープンワールド。壁をよじ登り、グライダーで空を飛び、車も運転できる。バトルモードではCPUや友達と部屋コードでオンライン対戦（狭まる嵐・武器ひろい・空から降下）。WASD＋マウス、スマホ対応。音あり" },
+  { id: "yuuuuuuuuuuhh-6", title: "ひだまり坂", author: "yuuuuuuuuuuhh", date: "2026-12-03 16:00", updated: "2026-12-03 16:08", description: "オレンジ屋根の坂の村を歩きまわる3Dオープンワールド。壁をよじ登り、グライダーで空を飛び、車も運転できる。バトルモードではCPUや友達と部屋コードでオンライン対戦（狭まる嵐・武器ひろい・空から降下）。WASD＋マウス、スマホ対応。音あり" },
 
   // ---- ishiritsu0-web ----
   { id: "ishiritsu0-web", title: "ミサイル乱射シミュレーター", author: "ishiritsu0-web", date: "2026-10-29 15:01", description: "夜の街でミサイルを撃ち合う。戦闘機も飛ばせる2Dシミュレーション" },

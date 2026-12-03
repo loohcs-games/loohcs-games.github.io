@@ -585,16 +585,32 @@ function applyHeal(f,it){
 
 // ------------------------------------------------------------ player input
 let fireHeld=false, firePressed=false, aim=false;
-canvas.addEventListener('mousedown',e=>{ if(!B.on) return; if(e.button===0){ fireHeld=true; firePressed=true; } if(e.button===2) aim=true; });
-addEventListener('mouseup',e=>{ if(e.button===0) fireHeld=false; if(e.button===2) aim=false; });
+let healHold=false;
+ACT_HANDLERS.push((a,down)=>{
+  if(!B.on||!me) return;
+  if(a==='fire'){ fireHeld=down; if(down) firePressed=true; return; }
+  if(a==='aim'){ aim=down; return; }
+  if(a==='heal'){
+    if(down){ if(!me.alive||me.state!=='play'||CARS.driving) return; const i=bestHealSlot(); if(i<0){ showToast(me.slots.some(s=>s&&s.kind==='heal')?'いまは回復できない（もう満タン）':'回復アイテムを持っていないよ（➕を拾ってね）'); return; }
+      if(i!==me.cur) switchSlot(i); healHold=true; fireHeld=true; firePressed=true; }
+    else if(healHold){ healHold=false; fireHeld=false; }
+    return;
+  }
+  if(!down||!me.alive) return;
+  if(a==='pick') pickNearest(true);
+  else if(a==='reload') startReload(me);
+  else if(a.startsWith('slot')) switchSlot(+a.slice(4)-1);
+});
+function bestHealSlot(){
+  let best=-1,score=0;
+  me.slots.forEach((s,i)=>{ if(!s||s.kind!=='heal') return; const h=HEALS[s.type]; let sc=0;
+    if(h.sh){ if(me.sh<100) sc=me.hp>=60?3:1; }
+    else if(me.hp<h.max) sc=me.hp<50?(s.type==='medkit'&&me.hp<40?5:4):2;
+    if(sc>score){ score=sc; best=i; } });
+  return best;
+}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{ if(!B.on||!me) return; switchSlot((me.cur+(e.deltaY>0?1:4))%5); },{passive:true});
-addEventListener('keydown',e=>{
-  if(!B.on||!me||!me.alive) return;
-  if(e.code==='KeyE') pickNearest(true);
-  if(e.code==='KeyR') startReload(me);
-  const m=e.code.match(/^Digit([1-5])$/); if(m) switchSlot(+m[1]-1);
-});
 function switchSlot(i){ if(i===me.cur) return; me.cur=i; equip(me); renderAmmo(); }
 const tb=(id,down,up)=>{ const el=$(id); el.addEventListener('touchstart',e=>{e.preventDefault();down();}); if(up) el.addEventListener('touchend',e=>{e.preventDefault();up();}); };
 tb('tFire',()=>{fireHeld=true;firePressed=true;},()=>{fireHeld=false;});
@@ -633,7 +649,7 @@ function renderSlots(){
 }
 function renderAmmo(){ const it=me.slots[me.cur]; let s='';
   if(it&&it.kind==='gun') s=me.reloadT>0?'リロード中…':`${it.ammo} / ${WP[it.type].mag}`;
-  else if(it) s=`${HEALS[it.type].name}：クリックで使う`;
+  else if(it) s=isTouch?`${HEALS[it.type].name}：「撃つ」長押しで使う`:`${HEALS[it.type].name}：${kn('fire')} 長押し（または ${kn('heal')}）で使う`;
   $('bAmmo').textContent=s; }
 
 // ------------------------------------------------------------ main hooks
@@ -646,7 +662,7 @@ B.pre=dt=>{
     return true;
   }
   if(me.state==='sky'){
-    let ix=0,iz=0; if(keys.KeyW||keys.ArrowUp) iz+=1; if(keys.KeyS||keys.ArrowDown) iz-=1; if(keys.KeyD||keys.ArrowRight) ix+=1; if(keys.KeyA||keys.ArrowLeft) ix-=1;
+    let ix=0,iz=0; if(held.forward||keys.ArrowUp) iz+=1; if(held.back||keys.ArrowDown) iz-=1; if(held.right||keys.ArrowRight) ix+=1; if(held.left||keys.ArrowLeft) ix-=1;
     if(joy.id!==null){ ix+=joy.x; iz-=joy.y; }
     const fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
     const mx=fx*iz+rx*ix, mz=fz*iz+rz*ix;
@@ -707,7 +723,7 @@ B.post=dt=>{
     if(nearLoot){
       const free=me.slots.some(s=>!s)||(nearLoot.it.kind==='heal'&&me.slots.some(s=>s&&s.kind==='heal'&&s.type===nearLoot.it.type));
       if(free) pickNearest(false);
-      else { const L=nearLoot.it; $('bPrompt').style.display='block'; $('bPrompt').innerHTML=`${isTouch?'「拾う」':'[E]'} 持ちかえる：<span style="color:${icol(L)}">${iname(L)}${L.kind==='gun'?'（'+RAR[L.rar].n+'）':''}</span>`; }
+      else { const L=nearLoot.it; $('bPrompt').style.display='block'; $('bPrompt').innerHTML=`${isTouch?'「拾う」':'['+kn('pick')+']'} 持ちかえる：<span style="color:${icol(L)}">${iname(L)}${L.kind==='gun'?'（'+RAR[L.rar].n+'）':''}</span>`; }
     }
     if(!nearLoot||me.slots.some(s=>!s)) $('bPrompt').style.display='none';
   } else { firePressed=false; $('bPrompt').style.display='none'; }
@@ -724,7 +740,7 @@ B.post=dt=>{
   for(const L of loot){ L.m.rotation.y+=dt*1.5; L.m.position.y=0.55+Math.sin(T*2+L.ph)*0.08; }
   updFx(dt);
   renderTop();
-  if(st==='ship') $('bInfo').innerHTML=`${isTouch?'「ジャンプ」':'Space'} で飛び降りる！<br><small>${Math.max(0,Math.ceil(shipPath.dur-shipPath.t))}秒後に強制降下</small>`;
+  if(st==='ship') $('bInfo').innerHTML=`${isTouch?'「ジャンプ」':kn('jump')} で飛び降りる！<br><small>${Math.max(0,Math.ceil(shipPath.dur-shipPath.t))}秒後に強制降下</small>`;
 };
 B.map=()=>{
   if(!storm) return;
