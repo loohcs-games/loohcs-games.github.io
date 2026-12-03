@@ -93,6 +93,7 @@ const lob=document.createElement('div'); lob.id='lobby'; lob.innerHTML=`<div cla
   <div style="font-size:13px;opacity:.8" id="lHint">このコードを友達に教えてね</div>
   <div id="lList"></div>
   <label id="lBotsL" style="font-size:14px"><input type="checkbox" id="lBots" checked style="width:auto"> 空いた枠をCPUでうめる</label>
+  <button id="lInvite" class="gray">🔗 招待リンクをコピー</button>
   <button id="lGo">▶ スタート</button>
 </div>
 <div id="lMsg"></div>
@@ -892,6 +893,21 @@ function finish(win){
   if(win) chime(2);
 }
 $('bStart').addEventListener('click',()=>{ lob.style.display='flex'; });
+// ---- share links ----
+const baseURL=()=>location.origin+location.pathname;
+function copyText(t,label){
+  const ok=()=>showToast('📋 '+label+'をコピーしました！LINEなどに貼ってね');
+  const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); let done=false; try{ done=document.execCommand('copy'); }catch(e){} ta.remove(); if(done) ok(); else prompt('このリンクをコピーしてね',t); };
+  if(navigator.share&&isTouch){ navigator.share({title:'ひだまり坂',text:label==='招待リンク'?'ひだまり坂で対戦しよう！部屋コード '+NET.code:'ひだまり坂であそぼう！',url:t}).catch(()=>{}); return; }
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,fallback); else fallback();
+}
+const shareBtn=document.createElement('button'); shareBtn.id='shareBtn'; shareBtn.textContent='🔗 このゲームのリンクをコピー';
+shareBtn.style.cssText='margin-top:14px;font:inherit;font-size:15px;font-weight:bold;padding:9px 22px;border:0;border-radius:22px;background:rgba(255,255,255,.88);color:#7a4bd6;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer';
+shareBtn.addEventListener('click',()=>copyText(baseURL(),'ゲームのリンク'));
+$('title').insertBefore(shareBtn,$('help'));
+$('lInvite').addEventListener('click',()=>{ if(NET.code) copyText(baseURL()+'?room='+NET.code,'招待リンク'); });
+// open the lobby directly from an invite link
+{ const m=location.search.match(/[?&]room=([A-Za-z0-9]{4})/); if(m){ lob.style.display='flex'; $('lCode').value=m[1].toUpperCase(); lmsg('招待されました！なまえを入れて「入る」を押してね'); $('lJoin').style.boxShadow='0 0 0 3px #fff,0 4px 0 #4f2c99'; setTimeout(()=>$('lName').focus(),300); } }
 $('bAgain').addEventListener('click',()=>{ location.href=location.pathname+'?battle'; });
 $('bBack').addEventListener('click',()=>{ location.href=location.pathname; });
 B.api={NET,send,bcast,me:()=>me,fighters:()=>fighters,hit:(f,d)=>{ if(NET.mode==='client'){ send({t:'hit',id:f.id,d,h:false}); dmgNum(V(f.x,f.y+1.8,f.z),d,false,f.sh>0); hitMark(); hitSound(); } else damage(f,d,me,false); }};
