@@ -30,6 +30,7 @@ window.GAMES = [
   { id: "yuuuuuuuuuuhh-2", title: "てっぺん", author: "yuuuuuuuuuuhh", date: "2026-10-29 16:05", updated: "2026-11-13 16:52", description: "街の上空に積み上がったガラクタを、ひたすら上へ。落ちたら、落ちたところから" },
   { id: "yuuuuuuuuuuhh-3", title: "ころころゴルフ", author: "yuuuuuuuuuuhh", date: "2026-10-29 16:05", description: "引っぱって打つ2Dゴルフ。全9ホール" },
   { id: "yuuuuuuuuuuhh-4", title: "グリーンヒルズ ゴルフ 3D", author: "yuuuuuuuuuuhh", date: "2026-10-29 16:05", updated: "2026-11-12 14:53", description: "風とクラブを読んで打つ3Dゴルフ" },
+  { id: "yuuuuuuuuuuhh-5", title: "ねこロケット", author: "yuuuuuuuuuuhh", date: "2026-12-03 14:43", description: "押してる間だけ上がるロケットで、いん石とUFOをよけながらさかなを集める横スクロール。ボスUFOから逃げきるとゾーンが進む。ハイパースター、バリア、じしゃく。集めたさかなで6種類のねこを買える。タップ・クリック・スペースキー。スマホ・PC 両対応。音あり" },
 
   // ---- ishiritsu0-web ----
   { id: "ishiritsu0-web", title: "ミサイル乱射シミュレーター", author: "ishiritsu0-web", date: "2026-10-29 15:01", description: "夜の街でミサイルを撃ち合う。戦闘機も飛ばせる2Dシミュレーション" },
