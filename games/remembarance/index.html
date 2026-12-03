@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>星おぼえ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b1f; color: #f3f0e4;
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #top { position: fixed; z-index: 2; top: 0; left: 0; right: 0; padding: 10px 14px; display: flex; flex-wrap: wrap;
+    gap: 6px 16px; align-items: center; font-size: 14px; pointer-events: none; }
+  #top a, #top button { pointer-events: auto; }
+  #top a { color: #c9d3ff; }
+  #hud { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+  button { font: inherit; color: #f3f0e4; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.24); }
+  button:disabled { opacity: .4; cursor: default; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 18px;
+    padding: 0 16px; pointer-events: none; text-shadow: 0 1px 6px #000; }
+  #panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 56px 16px 16px; background: rgba(4,7,22,.5); overflow: auto; }
+  #panel[hidden] { display: none; }
+  #box { max-width: 440px; text-align: center; line-height: 1.8; margin: auto; }
+  #box h1 { font-size: 40px; margin: 0 0 8px; letter-spacing: .12em; font-weight: 600; }
+  #box p { margin: 0 0 14px; white-space: pre-line; }
+  #start { font-size: 18px; padding: 10px 32px; background: #f6d77a; color: #1b1a2e; border: 0; }
+  #start:hover:not(:disabled) { background: #ffe9a6; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top">
+  <a href="../../">← ゲーム一覧にもどる</a>
+  <div id="hud">
+    <span id="stat"></span>
+    <button id="again" disabled>もう一度見る</button>
+    <button id="mute">音 あり</button>
+  </div>
+</div>
+<div id="msg" aria-live="polite"></div>
+<div id="panel"><div id="box">
+  <h1 id="ttl">星おぼえ</h1>
+  <p id="txt">星が光った順番をおぼえて、同じ順につなごう。
+つなぎ終わると、星座がひとつ生まれる。
+12個つなぐと、夜が明ける。まちがいは3回まで。
+
+クリック・タップで星をえらぶ
+キーボードは 矢印でえらんで スペースで決定
+R でもう一度見る</p>
+  <button id="start">はじめる</button>
+</div></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $("c"), g = cv.getContext("2d");
+const GOAL = 12;
+const NOTES = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+const HEAD = ["ねむる", "まいごの", "はらぺこ", "おどる", "ひかげの", "うたう", "ないしょの", "ころがる", "てれやな", "はやおきの", "わすれんぼの", "そらとぶ"];
+const TAIL = ["くじら", "やかん", "きつね", "かさ", "おにぎり", "ペンギン", "はしご", "ねこ", "ラッパ", "かたつむり", "めがね", "こぐま"];
+
+let W = 0, H = 0;
+let state = "title";            // title / show / input / done / over
+let stars = [], seq = [], picked = 0, level = 0, life = 3, looks = 3;
+let t0 = 0, focus = -1, missAt = -9999, missStar = -1, muted = false, ac = null, shown = -1;
+let names = [], usedHead = [], usedTail = [], best = 0;
+try { best = Number(localStorage.getItem("hoshioboe-best")) || 0; } catch (e) {}
+
+const dust = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.1 + .3, p: Math.random() * 6.28 }));
+
+function resize() {
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+  g.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+// 星の位置は 0〜1 で持ち、画面の大きさが変わっても置き直せるようにする
+function area() { return { x: 40, y: 90, w: Math.max(W - 80, 100), h: Math.max(H - 190, 100) }; }
+function pos(s) { const a = area(); return { x: a.x + s.x * a.w, y: a.y + s.y * a.h }; }
+function dist(a, b) { const p = pos(a), q = pos(b); return Math.hypot(p.x - q.x, p.y - q.y); }
+
+function tone(freq, len, type, vol) {
+  if (muted || !ac) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+  o.type = type || "sine"; o.frequency.value = freq;
+  v.gain.setValueAtTime(0.0001, t);
+  v.gain.exponentialRampToValueAtTime(vol || .16, t + .015);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(v); v.connect(ac.destination);
+  o.start(t); o.stop(t + len + .02);
+}
+function wakeAudio() {
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === "suspended") ac.resume();
+  } catch (e) { ac = null; }
+}
+
+function seqLength(lv) { return 3 + Math.floor(lv * 0.6); }   // 3個から9個まで
+function stepTime() { return Math.max(430, 720 - level * 25); }
+
+function makeRound() {
+  const n = seqLength(level), total = Math.min(n + 2 + Math.floor(level / 3), 14);
+  stars = [];
+  let gap = Math.min(area().w, area().h) * .3;
+  while (stars.length < total) {
+    let placed = false;
+    for (let i = 0; i < 60 && !placed; i++) {
+      const s = { x: Math.random(), y: Math.random(), p: Math.random() * 6.28 };
+      if (stars.every(o => dist(o, s) > gap)) { stars.push(s); placed = true; }
+    }
+    if (!placed) gap *= .9;     // 置けないときは間をつめる
+  }
+  // 近くの星へつないでいくと、星座らしい形になる
+  seq = [Math.floor(Math.random() * total)];
+  while (seq.length < n) {
+    const last = stars[seq[seq.length - 1]];
+    const near = stars.map((s, i) => i).filter(i => !seq.includes(i))
+      .sort((a, b) => dist(stars[a], last) - dist(stars[b], last)).slice(0, 3);
+    seq.push(near[Math.floor(Math.random() * near.length)]);
+  }
+  focus = -1;
+  beginShow();
+}
+
+function beginShow() {
+  state = "show"; picked = 0; shown = -1; t0 = performance.now() + 600;
+  $("msg").textContent = "光る順番をおぼえて";
+  hud();
+}
+
+function hud() {
+  $("stat").textContent = state === "title" ? "" : `星座 ${names.length}/${GOAL}　のこり ${"★".repeat(life)}${"☆".repeat(3 - life)}`;
+  $("again").textContent = `もう一度見る（${looks}）`;
+  $("again").disabled = state !== "input" || looks < 1;
+}
+
+function newName() {
+  const draw = (list, used) => {
+    const rest = list.filter(x => !used.includes(x));
+    const v = rest[Math.floor(Math.random() * rest.length)];
+    used.push(v); return v;
+  };
+  return draw(HEAD, usedHead) + draw(TAIL, usedTail) + "座";
+}
+
+function pick(i) {
+  if (state !== "input" || i < 0 || i >= stars.length) return;
+  if (seq.slice(0, picked).includes(i)) return;       // もうつないだ星
+  if (seq[picked] === i) {
+    tone(NOTES[picked], .5);
+    picked++;
+    if (picked === seq.length) finishRound();
+    return;
+  }
+  life--; missAt = performance.now(); missStar = i;
+  tone(130, .4, "triangle", .22);
+  if (life <= 0) { endGame(false); return; }
+  beginShow();
+  t0 += 500;
+  $("msg").textContent = "ちがう星だった。もう一度、最初から見てみよう";
+}
+
+function finishRound() {
+  state = "done"; t0 = performance.now();
+  const n = newName();
+  names.push(n);
+  $("msg").textContent = `「${n}」ができた！`;
+  [0, 2, 4, 7].forEach((k, i) => setTimeout(() => tone(NOTES[k], .7, "sine", .1), 160 + i * 90));
+  hud();
+}
+
+function endGame(won) {
+  state = "over";
+  const record = names.length > best;
+  if (record) {
+    best = names.length;
+    try { localStorage.setItem("hoshioboe-best", String(best)); } catch (e) {}
+  }
+  $("msg").textContent = "";
+  $("ttl").textContent = won ? "夜が明けた" : "雲がかかった";
+  $("txt").textContent = (won ? "12の星座を、ぜんぶつないだ。\n" : `今夜の星座は ${names.length} 個。\n`)
+    + (names.length ? "\n" + names.join("　") + "\n" : "")
+    + `\n最高記録 ${best} 個${record ? "（更新！）" : ""}`;
+  $("start").textContent = "もう一度あそぶ";
+  $("panel").hidden = false;
+  hud();
+}
+
+function startGame() {
+  wakeAudio();
+  level = 0; life = 3; looks = 3; names = []; usedHead = []; usedTail = []; missAt = -9999;
+  $("panel").hidden = true;
+  $("start").blur();
+  makeRound();
+}
+
+function lookAgain() {
+  if (state !== "input" || looks < 1) return;
+  looks--; beginShow();
+}
+
+function update(now) {
+  if (state === "show") {
+    const k = Math.floor((now - t0) / stepTime());
+    if (k > shown && k < seq.length && k >= 0) { shown = k; tone(NOTES[k], .5); }
+    if (k >= seq.length) { state = "input"; $("msg").textContent = "同じ順に、星をえらんで"; hud(); }
+  } else if (state === "done" && now - t0 > 2200) {
+    level++;
+    if (names.length >= GOAL) endGame(true); else makeRound();
+  }
+}
+
+function mix(a, b, t) { return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`; }
+
+function draw(now) {
+  const dawn = Math.min(names.length / GOAL, 1);
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, mix([7, 11, 31], [52, 74, 132], dawn));
+  sky.addColorStop(1, mix([24, 32, 74], [226, 140, 112], dawn * dawn));
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+  g.fillStyle = "#fff";
+  for (const d of dust) {
+    g.globalAlpha = (.22 + .16 * Math.sin(now / 900 + d.p)) * (1 - dawn * .7);
+    g.beginPath(); g.arc(d.x * W, d.y * H, d.r, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = mix([4, 7, 20], [34, 30, 58], dawn);
+  g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, H - 44 - 16 * Math.sin(x / 170) - 9 * Math.sin(x / 61));
+  g.lineTo(W + 20, H); g.fill();
+  if (state === "title") return;
+
+  // つながった線。見せている間は、光ったところまで
+  const upto = state === "show" ? shown + 1 : picked;
+  if (upto > 1) {
+    g.strokeStyle = state === "done" ? "#ffe9a6" : "rgba(201,211,255,.75)";
+    g.lineWidth = state === "done" ? 3 : 2;
+    g.beginPath();
+    for (let i = 0; i < upto; i++) { const p = pos(stars[seq[i]]); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }
+    g.stroke();
+  }
+
+  const missing = now - missAt < 700;
+  stars.forEach((s, i) => {
+    const p = pos(s), order = seq.indexOf(i);
+    const lit = state === "show" ? order === shown && shown >= 0 && now - t0 < seq.length * stepTime()
+      : order >= 0 && order < picked;
+    const bad = missing && missStar === i;
+    const r = (lit ? 10 : 6) + Math.sin(now / 500 + s.p) * .7;
+    const glow = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4);
+    glow.addColorStop(0, bad ? "rgba(255,110,110,.8)" : lit ? "rgba(255,226,140,.85)" : "rgba(170,190,255,.35)");
+    glow.addColorStop(1, bad ? "rgba(255,110,110,0)" : lit ? "rgba(255,226,140,0)" : "rgba(170,190,255,0)");
+    g.fillStyle = glow; g.beginPath(); g.arc(p.x, p.y, r * 4, 0, 7); g.fill();
+    g.fillStyle = bad ? "#ff8d8d" : lit ? "#fff0bd" : "#dfe6ff";
+    g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill();
+    if (state === "input" && focus === i) {
+      g.strokeStyle = "#f6d77a"; g.lineWidth = 2;
+      g.beginPath(); g.arc(p.x, p.y, 21, 0, 7); g.stroke();
+    }
+  });
+}
+
+function loop(now) { update(now); draw(now); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+cv.addEventListener("pointerdown", e => {
+  wakeAudio();
+  focus = -1;
+  let hit = -1, near = 36;
+  stars.forEach((s, i) => {
+    const p = pos(s), d = Math.hypot(p.x - e.clientX, p.y - e.clientY);
+    if (d < near) { near = d; hit = i; }
+  });
+  pick(hit);
+});
+
+function moveFocus(dx, dy) {
+  if (state !== "input") return;
+  if (focus < 0) { focus = picked ? seq[picked - 1] : 0; if (!picked) return; }
+  const from = pos(stars[focus]);
+  let to = -1, low = Infinity;
+  stars.forEach((s, i) => {
+    if (i === focus) return;
+    const p = pos(s), x = p.x - from.x, y = p.y - from.y;
+    const ahead = x * dx + y * dy, side = Math.abs(x * dy) + Math.abs(y * dx);
+    if (ahead <= 0) return;
+    const cost = ahead + side * 2;
+    if (cost < low) { low = cost; to = i; }
+  });
+  if (to >= 0) focus = to;
+}
+
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const go = e.key === " " || e.key === "Enter";
+  if (dir) { e.preventDefault(); moveFocus(dir[0], dir[1]); return; }
+  if (go && e.target instanceof Element && e.target.closest("a, button")) return;   // ボタンやリンクは普通に動かす
+  if (go) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (!$("panel").hidden) startGame(); else pick(focus);
+  } else if (e.key.toLowerCase() === "r" && !e.repeat) lookAgain();
+});
+
+$("start").addEventListener("click", startGame);
+$("again").addEventListener("click", () => { $("again").blur(); lookAgain(); });
+$("mute").addEventListener("click", () => {
+  muted = !muted;
+  $("mute").textContent = muted ? "音 なし" : "音 あり";
+  $("mute").blur();
+});
+hud();
+</script>
+</body>
+</html>
