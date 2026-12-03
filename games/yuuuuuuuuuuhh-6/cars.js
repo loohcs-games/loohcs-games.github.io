@@ -129,7 +129,7 @@ function drive(c,dt,thr,steer,brake,boost){
   place(c);
 }
 let lastLook=-10;
-addEventListener('mousemove',e=>{ if(document.pointerLockElement||e.buttons) lastLook=T; });
+addEventListener('mousemove',e=>{ if(document.pointerLockElement||e.buttons||(OPTS.freeLook&&e.target===canvas&&(Math.abs(e.movementX)+Math.abs(e.movementY))>2)) lastLook=T; });
 addEventListener('touchmove',()=>{ lastLook=T; });
 let fQ=false;
 ACT_HANDLERS.push((a,down)=>{ if(!down||!started) return; if(a==='car') fQ=true; else if(a==='horn'&&C.driving) horn(); });
@@ -175,8 +175,9 @@ C.pre=dt=>{
   const c=C.driving; if(!c) return false;
   if(!canUse()){ exit(true); return false; }
   let thr=0,steer=0;
-  if(held.forward||keys.ArrowUp) thr+=1; if(held.back||keys.ArrowDown) thr-=1;
-  if(held.right||keys.ArrowRight) steer-=1; if(held.left||keys.ArrowLeft) steer+=1;
+  if(held.forward) thr+=1; if(held.back) thr-=1;
+  if(held.right) steer-=1; if(held.left) steer+=1;
+  if(held.camLeft||held.camRight||held.camUp||held.camDown) lastLook=T;
   if(joy.id!==null){ thr+=-joy.y; steer+=-joy.x; }
   thr=clamp(thr,-1,1); steer=clamp(steer,-1,1);
   const brake=!!held.jump||jumpQ; jumpQ=false;
