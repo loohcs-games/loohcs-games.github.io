@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>連邦捜査官 1984</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="barT" class="bar"></div><div id="barB" class="bar"></div>
+
+<div id="hud" hidden>
+  <div id="obj"><small id="objT"></small><b id="objD"></b><div id="objWhy"></div><div id="objN"></div><ul id="objList"></ul></div>
+  <div id="stat"><span id="rank"></span><span id="xp"></span><span id="cash"></span></div>
+  <canvas id="map" width="360" height="360"></canvas>
+  <div id="speed"></div>
+  <div id="prompt"></div>
+  <div id="meter" hidden><label id="meterL"></label><i><u id="meterV"></u></i></div>
+  <div id="coach" hidden></div>
+  <div id="help"><kbd>H</kbd> ヒント <kbd>I</kbd> 持ち物 <kbd>Tab</kbd> 事件ファイル <kbd>M</kbd> 地図 <kbd>Esc</kbd> メニュー</div>
+  <div id="wWpn" hidden></div><div id="wHp" hidden><i></i><em></em></div><div id="wHit"></div><div id="wDmg"></div><div id="wCross" hidden></div><div id="wKill"></div><div id="wCover" hidden></div><div id="wHurt"></div>
+  <div id="mapSheet" hidden><canvas id="bigmap" width="900" height="900"></canvas><span><kbd>M</kbd> で閉じる</span></div>
+</div>
+<div id="dnums"></div>
+<div id="lockMark" hidden><i></i><i></i><i></i><i></i><u><b></b></u><small></small></div>
+<div id="wp" hidden><i id="wpArrow"></i><b id="wpName"></b><small id="wpDist"></small></div>
+<div id="clickHint" hidden>クリックしてマウス操作を開始</div>
+<div id="tutor" hidden><div id="tutorHead"><b id="tutorWho"></b><span id="tutorStep"></span></div><div id="tutorText"></div><small><kbd>Backspace</kbd> この手順を飛ばす</small></div>
+<div id="banner"></div>
+<div id="stamp"></div>
+
+<div id="fps" hidden>
+  <div id="cross"></div>
+  <div id="hit"></div>
+  <div id="fpsL"><b id="hp">100</b><small id="hpL">体力</small></div>
+  <div id="fpsR"><b id="ammo">30</b><small id="nades">閃光弾 3</small></div>
+  <div id="fpsO"></div>
+  <div id="fpsH"><kbd>R</kbd>構える <kbd>Space</kbd>撃つ <kbd>←→</kbd>向き <kbd>Shift</kbd>走る <kbd>C</kbd>しゃがむ <kbd>1</kbd>-<kbd>3</kbd>武器 <kbd>G</kbd>閃光弾 <kbd>Q</kbd>投降勧告 <kbd>E</kbd>確保</div>
+  <div id="dmg"></div>
+  <div id="flash"></div><div id="hurt"></div>
+</div>
+
+<div id="flightHud" hidden><div class="flBox" id="flAltBox"><small>高度</small><b id="flAlt">0</b><small>m</small></div><div class="flBox"><small>速度</small><b id="flSpd">0</b><small>km/h</small></div><div class="flRad"><label>レーダー探知</label><i><u id="flRad"></u></i><em id="flLow" hidden>高すぎる！ 高度を下げろ</em><em id="flZone" class="zone" hidden>レーダー圏内 — 高度60m未満を保て</em></div><div class="flRing" id="flRing"></div><div class="flKeys"><kbd>W</kbd>/<kbd>S</kbd> エンジン <kbd>A</kbd>/<kbd>D</kbd> 旋回 <kbd>↑</kbd>/<kbd>↓</kbd> 機首 <kbd>Q</kbd> 後ろを見る</div><div class="flHull"><label>機体</label><i><u id="flHullBar"></u></i></div><div id="flWarn" hidden></div><canvas id="flMap" width="170" height="170"></canvas><div id="flQte" hidden><b>ドアが吹き飛んだ！ 機体から落ちそうだ</b><span><kbd>Space</kbd> を連打して機内に戻れ！</span><i><u id="flQteBar"></u></i><small id="flQteT"></small></div><div id="flPrompt" hidden></div></div>
+<div id="stealth" hidden><label>見つかりそう</label><i></i></div>
+<div id="toasts"></div>
+<div id="dlg" hidden><div id="who"></div><div id="line"></div><div id="next">▼</div></div>
+<div id="choices" hidden></div>
+<div id="overlay"></div>
+<div id="fade"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
