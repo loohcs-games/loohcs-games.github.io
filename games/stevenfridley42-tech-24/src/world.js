@@ -66,18 +66,35 @@ function tree(b, x, z, r, s = 1) {
   }
 }
 
+const mixW = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 const WALLS = ['#a65a3f', '#c58f5e', '#d6bd8c', '#7f4e3a', '#66857c', '#b77a4d', '#d4c8ad', '#8f6c50'];
 function building(b, x, z, w, d, h, wall, r, f = -1) {
   b.base(x, 0, z, w, h, d, wall);
   b.base(x, h, z, w + .5, .42, d + .5, '#d9caa8');
   b.base(x + (r() - .5) * w * .4, h + .42, z + (r() - .5) * d * .4, 3.2, 1.6, 2.6, '#79746a');
   const floors = Math.max(1, Math.floor((h - 3.8) / 3.5));
-  const glass = r() > .5 ? '#3c5a68' : '#31474f';
+  const glass = r() > .5 ? '#3c5a68' : '#31474f', sill = mixW(wall, '#efe6d2', .45), head = mixW(wall, '#1d1712', .28), frame = '#2a2622';
   for (let f = 0; f < floors; f++) {
     const y = 5.2 + f * 3.5;
     b.box(x, y, z + d / 2, w - .9, 1.75, .1, glass); b.box(x, y, z - d / 2, w - .9, 1.75, .1, glass);
     b.box(x + w / 2, y, z, .1, 1.75, d - .9, glass); b.box(x - w / 2, y, z, .1, 1.75, d - .9, glass);
+    // Stone sill below and a shadowed head above each row, so the glass reads as set back into the wall
+    for (const s of [-1, 1]) {
+      b.box(x, y - .95, z + s * (d / 2 + .1), w - .5, .12, .26, sill); b.box(x, y + .96, z + s * (d / 2 + .06), w - .7, .16, .14, head);
+      b.box(x + s * (w / 2 + .1), y - .95, z, .26, .12, d - .5, sill); b.box(x + s * (w / 2 + .06), y + .96, z, .14, .16, d - .7, head);
+      // Thin window frames splitting each bay in two
+      for (let px = -w / 2 + 3.65; px < w / 2 - 1; px += 3.3) b.box(x + px, y, z + s * (d / 2 + .06), .07, 1.75, .06, frame);
+      for (let pz = -d / 2 + 3.65; pz < d / 2 - 1; pz += 3.3) b.box(x + s * (w / 2 + .06), y, z + pz, .06, 1.75, .07, frame);
+    }
   }
+  // Roof clutter: air conditioners, vents and an antenna
+  const nAc = Math.floor(r() * 4);
+  for (let k = 0; k < nAc; k++) {
+    const ax = x + (r() - .5) * (w - 4), az = z + (r() - .5) * (d - 4);
+    if (r() < .6) { b.base(ax, h + .42, az, 1.6, .9, 1.1, '#8d877b'); b.base(ax, h + 1.32, az, 1.2, .06, .8, '#5d5850'); }
+    else b.geo(new THREE.CylinderGeometry(.22, .22, 1.3, 8), '#6f6a62', ax, h + 1.07, az);
+  }
+  if (h > 20 && r() < .3) { const ax = x + (r() - .5) * (w - 6), az = z + (r() - .5) * (d - 6); b.base(ax, h + .42, az, .08, 5.5, .08, '#2b2826'); b.base(ax, h + 4.2, az, 1.6, .05, .05, '#2b2826'); b.base(ax, h + 3.2, az, 1.1, .05, .05, '#2b2826'); }
   if (floors) {
     const hh = floors * 3.5, cy = 3.45 + hh / 2;
     for (let px = -w / 2 + 2; px < w / 2 - 1; px += 3.3) { b.box(x + px, cy, z + d / 2 + .08, .42, hh, .16, wall); b.box(x + px, cy, z - d / 2 - .08, .42, hh, .16, wall); }
@@ -270,8 +287,8 @@ function buildCity() {
   }
   const hills = h.build({ cast: false, receive: false }); scene.add(hills);
 
-  const hemi = new THREE.HemisphereLight('#dcd8f2', '#b0906a', 2.1); scene.add(hemi);
-  sunLight = new THREE.DirectionalLight('#ffbf85', 3.3);
+  const hemi = new THREE.HemisphereLight('#d4d4f0', '#a8865f', 1.45); scene.add(hemi);
+  sunLight = new THREE.DirectionalLight('#ffbc80', 4.4);
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(2048, 2048);
   Object.assign(sunLight.shadow.camera, { left: -58, right: 58, top: 58, bottom: -58, near: 20, far: 320 });
   sunLight.shadow.bias = -.0006; sunLight.shadow.normalBias = .09;
@@ -631,6 +648,15 @@ function moveBody(dt, faceYaw, turnK) {
   const A = .46 + .46 * P1.run;
   const before = Math.floor(P1.phase / Math.PI);
   P1.phase += speed * dt * (Math.PI * 2) / (4 * .82 * Math.sin(A));
+  // Weight: lean into a start, rock back when pulling up
+  const acc = (speed - (P1.lastSpeed ?? speed)) / Math.max(dt, 1e-3); P1.lastSpeed = speed;
+  P1.accLean = damp(P1.accLean || 0, P1.grounded ? clamp(acc * .024, -.17, .13) : 0, 6, dt);
+  // Coming to a stop, finish the stride so the feet end up side by side instead of frozen apart
+  if (speed < .35 && P1.move > .02) P1.phase = damp(P1.phase, Math.round(P1.phase / Math.PI) * Math.PI, 9, dt);
+  // Turning on the spot: little shuffling steps instead of spinning on a pin
+  const turnRate = Math.abs(dy) / Math.max(dt, 1e-3);
+  if (speed < .3 && P1.grounded && turnRate > 1.1) { P1.shuffle = Math.min(1, (P1.shuffle || 0) + dt * 7); P1.phase += Math.min(turnRate, 9) * dt * 1.5; }
+  else P1.shuffle = damp(P1.shuffle || 0, 0, 7, dt);
   if (P1.grounded && speed > .6 && Math.floor(P1.phase / Math.PI) !== before) sfx.step(zone ? 'floor' : onWalk(P1.x, P1.z) ? 'walk' : 'road', clamp(speed / 6, .35, 1));
 }
 
@@ -752,7 +778,7 @@ function syncPlayer(dt) {
     const em = P1.emote;
     let crouch = P1.land + (P1.crouch ? .34 : 0) + (P1.roll ? .5 : 0);
     if (em) { em.t += dt; em.k = Math.min(1, Math.min(em.t, em.dur - em.t + .12) / .16); if (em.name === 'crouch') crouch += .46 * Math.max(0, em.k); }
-    gait(P1.mesh, P1.phase, P1.move, P1.run, { side: P1.side, look: P1.look, air: P1.air, crouch });
+    gait(P1.mesh, P1.phase, Math.max(P1.move, (P1.shuffle || 0) * .3), P1.run, { side: P1.side, look: P1.look, air: P1.air, crouch, lean: P1.accLean || 0 });
     if (P1.aim) { aimPose(P1.mesh); const u = P1.mesh.userData.parts; u.body.rotation.x = .05; u.head.rotation.y = 0; }
     if (P1.roll) { const k = P1.roll.t / .5; P1.mesh.userData.parts.body.rotation.x = Math.sin(k * Math.PI) * 1.1; P1.mesh.position.y = P1.y - Math.sin(k * Math.PI) * .35; }
     if (em) { EMOTE[em.name]?.(P1.mesh.userData.parts, Math.max(0, em.k), em.t); if (em.t >= em.dur) { P1.emote = null; em.res(); } }
@@ -801,7 +827,9 @@ function updateCam(dt) {
   const fk = P1.inCar ? 34 : 22;
   cam.fx = damp(cam.fx, tx, fk, dt); cam.fz = damp(cam.fz, tz, fk, dt); cam.fy = damp(cam.fy, hgt, 10, dt);
   const fw = { x: Math.sin(cam.yaw), z: Math.cos(cam.yaw) }, rt = { x: -fw.z, z: fw.x }, cp = Math.cos(cam.pitch), sp2 = Math.sin(cam.pitch);
-  const base = { x: cam.fx + rt.x * shoulder, y: cam.fy, z: cam.fz + rt.z * shoulder };
+  // A faint rise and fall with each footfall, as if a person were carrying the camera
+  const bob = P1.inCar || P1.aim ? 0 : Math.abs(Math.cos(P1.phase)) * .05 * P1.move * (.35 + P1.run) * (P1.grounded ? 1 : 0);
+  const base = { x: cam.fx + rt.x * shoulder, y: cam.fy + bob, z: cam.fz + rt.z * shoulder };
   const want = { x: base.x - fw.x * dist * cp, y: base.y + sp2 * dist, z: base.z - fw.z * dist * cp };
   const t = col.ray({ x: cam.fx, y: cam.fy, z: cam.fz }, want);
   const allowed = dist * Math.max(.16, t - .07);

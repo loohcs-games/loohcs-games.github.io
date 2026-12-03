@@ -1,4 +1,4 @@
-import { THREE, Batch, clamp, lerp, flatMat, actorMat } from './core.js';
+import { THREE, Batch, clamp, lerp, flatMat, actorMat, carMat } from './core.js';
 
 export const SKINS = ['#f0c8a4', '#d9a57c', '#b97c54', '#8a5636', '#5e3a26'];
 export const HAIRC = ['#1d1612', '#46301f', '#8a5a2c', '#c79a54', '#8d8a84'];
@@ -76,6 +76,8 @@ function buildHuman(o) {
     body.box(-.19, 1.27, .205, .05, .18, .012, '#c8342c');
     body.box(-.145, 1.27, .205, .05, .18, .012, '#2c4f86');
   }
+  // Rounded shoulders so the jacket doesn't look like a tube
+  { const sh = tactical ? '#2b3036' : outfit === 'vest' ? shirt : coat; for (const s of [-1, 1]) body.geo(ico(.105 * w, 1), sh, s * .262 * w, 1.47, 0, 1, .72, .95); }
   body.geo(new THREE.CylinderGeometry(.068, .08, .1, 6), skin, 0, 1.53, 0);
   // Head (separate so it can look around)
   hd.geo(new THREE.CylinderGeometry(.066, .07, .08, 6), skin, 0, 1.59, 0);
@@ -155,6 +157,7 @@ export function makeHuman(o) {
   const h = cache.get(k).clone(true);
   h.scale.setScalar(opt.height || 1);
   h.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; if (c.material === flatMat) c.material = actorMat; } });
+  h.add(blob(.95, .95));
   const parts = {};
   for (const n of ['armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR', 'head', 'body', 'eyes', 'mouth']) parts[n] = h.getObjectByName(n);
   h.userData.parts = parts;
@@ -284,6 +287,20 @@ function wheelGeo() {
   return b.build();
 }
 let wheelProto = null;
+// Soft dark patch under people and cars so they sit on the ground instead of floating
+let blobMat = null; const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function blob(w, d) {
+  if (!blobMat) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(.55, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    blobMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const m = new THREE.Mesh(blobGeo, blobMat); m.scale.set(w, 1, d); m.position.y = .025; m.name = 'blob'; m.renderOrder = 1; m.raycast = () => {};
+  // Never casts or takes a real shadow, even when a room switches shadows on for everything
+  Object.defineProperty(m, 'castShadow', { get: () => false, set() {} }); Object.defineProperty(m, 'receiveShadow', { get: () => false, set() {} });
+  return m;
+}
 export function makeCar(color = '#a9543a', type = 'sedan') {
   const k = color + type;
   if (!carCache.has(k)) {
@@ -321,6 +338,13 @@ export function makeCar(color = '#a9543a', type = 'sedan') {
         for (const s of [-1, 1]) b.base(s * .968, .44, -.1, .02, .54, 1.75, '#ece8dd');
       }
     }
+    // Chrome side trim, door seams, mirrors and a grille
+    if (type !== 'van') for (const s of [-1, 1]) {
+      b.base(s * .965, .66, 0, .02, .035, 4.6, trim);
+      b.base(s * .962, .44, .5, .012, .5, .02, '#1d1a17'); b.base(s * .962, .44, -.95, .012, .5, .02, '#1d1a17');
+      b.base(s * 1.0, .96, .72, .1, .1, .06, trim);
+    }
+    for (let q = -2; q <= 2; q++) b.base(q * .2, .5, 2.47, .03, .3, .03, trim);
     b.base(0, .36, 2.5, 2, .13, .14, trim);
     b.base(0, .58, 2.44, 1.1, .22, .04, dark);
     for (const s of [-1, 1]) b.base(s * .72, .58, 2.44, .32, .22, .05, '#fff2c0');
@@ -333,7 +357,8 @@ export function makeCar(color = '#a9543a', type = 'sedan') {
     carCache.set(k, g);
   }
   const m = carCache.get(k).clone(true);
-  m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; if (c.material === flatMat) c.material = actorMat; } });
+  m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; if (c.material === flatMat) c.material = carMat; } });
+  m.add(blob(2.7, 5.9));
   m.userData.body = m.getObjectByName('carBody');
   m.userData.wheels = [0, 1, 2, 3].map(i => m.getObjectByName('w' + i));
   m.userData.spin = 0;
@@ -342,8 +367,11 @@ export function makeCar(color = '#a9543a', type = 'sedan') {
 export function bakeCar(batch, color, type, x, y, z, yaw) {
   const m = makeCar(color, type);
   m.position.set(x, y, z); m.rotation.y = yaw; m.updateMatrixWorld(true);
-  m.traverse(c => { if (c.isMesh) batch.addMesh(c); });
+  m.traverse(c => { if (c.isMesh && c.name !== 'blob') batch.addMesh(c); });
+  // The ground shadow can't be baked (it is see-through), so it is kept for the scene to add
+  const s = blob(2.7, 5.9); s.position.set(x, y + .025, z); s.rotation.y = yaw; bakedBlobs.push(s);
 }
+export const bakedBlobs = [];
 export function spinWheels(m, dist, steer = 0) {
   const u = m.userData; u.spin += dist / .37;
   u.wheels.forEach((w, i) => { w.rotation.x = u.spin; w.rotation.y = i < 2 ? steer : 0; });
