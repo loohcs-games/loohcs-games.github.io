@@ -778,11 +778,15 @@ function toggleView(){ if(!started) return; fpv=!fpv; player.g.visible=!fpv; doc
   const [a,b]=PITCH(); cam.pitch=fpv?0:clamp(cam.pitch,a,b)||0.32; if(!fpv) cam.pitch=0.32;
   document.getElementById('viewTag').textContent='V：視点きりかえ（'+(fpv?'一人称':'三人称')+'）'; showToast(fpv?'👀 一人称視点':'🎥 三人称視点'); }
 // ---------------- key bindings (rebindable) ----------------
-const ACTIONS=[['forward','前へ進む'],['back','うしろへ'],['left','左へ'],['right','右へ'],['jump','ジャンプ／グライダー／ブレーキ'],['run','ダッシュ／ブースト'],['view','視点きりかえ'],['fire','撃つ／アイテムを使う'],['aim','ねらう／スコープ'],['reload','リロード'],['heal','回復（押し続ける）'],['pick','拾う／持ちかえる'],['car','車に乗る／降りる'],['horn','クラクション'],['slot1','持ち物 1'],['slot2','持ち物 2'],['slot3','持ち物 3'],['slot4','持ち物 4'],['slot5','持ち物 5']];
-const DEFAULT_BIND={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',run:'ShiftLeft',view:'KeyV',fire:'Mouse0',aim:'Mouse2',reload:'KeyR',heal:'KeyQ',pick:'KeyE',car:'KeyF',horn:'KeyH',slot1:'Digit1',slot2:'Digit2',slot3:'Digit3',slot4:'Digit4',slot5:'Digit5'};
+const ACTIONS=[['forward','前へ進む'],['back','うしろへ'],['left','左へ'],['right','右へ'],['camLeft','視点を左へ'],['camRight','視点を右へ'],['camUp','視点を上へ'],['camDown','視点を下へ'],['jump','ジャンプ／グライダー／ブレーキ'],['run','ダッシュ／ブースト'],['view','視点きりかえ'],['fire','撃つ／アイテムを使う'],['aim','ねらう／スコープ'],['reload','リロード'],['heal','回復（押し続ける）'],['pick','拾う／持ちかえる'],['car','車に乗る／降りる'],['horn','クラクション'],['slot1','持ち物 1'],['slot2','持ち物 2'],['slot3','持ち物 3'],['slot4','持ち物 4'],['slot5','持ち物 5']];
+const DEFAULT_BIND={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD',camLeft:'ArrowLeft',camRight:'ArrowRight',camUp:'ArrowUp',camDown:'ArrowDown',jump:'Space',run:'ShiftLeft',view:'KeyV',fire:'Mouse0',aim:'Mouse2',reload:'KeyR',heal:'KeyQ',pick:'KeyE',car:'KeyF',horn:'KeyH',slot1:'Digit1',slot2:'Digit2',slot3:'Digit3',slot4:'Digit4',slot5:'Digit5'};
 let BIND=Object.assign({},DEFAULT_BIND);
 try{ const sv=JSON.parse(localStorage.getItem('hidamari_keys')||'{}'); for(const k in sv) if(k in DEFAULT_BIND) BIND[k]=sv[k]; }catch(e){}
 const held={}, ACT_HANDLERS=[]; let rebinding=null;
+let OPTS={freeLook:true,sens:1,invert:false};
+try{ Object.assign(OPTS,JSON.parse(localStorage.getItem('hidamari_opts')||'{}')); }catch(e){}
+const saveOpts=()=>{ try{ localStorage.setItem('hidamari_opts',JSON.stringify(OPTS)); }catch(e){} };
+let mouseIn=false, curX=0.5, curY=0.5;
 function keyName(c){
   if(!c) return '—';
   const M={Mouse0:'左クリック',Mouse1:'ホイールクリック',Mouse2:'右クリック',Mouse3:'マウス戻るボタン',Mouse4:'マウス進むボタン',Space:'Space',ShiftLeft:'Shift',ShiftRight:'右Shift',ControlLeft:'Ctrl',ControlRight:'右Ctrl',AltLeft:'Option',AltRight:'右Option',MetaLeft:'⌘',MetaRight:'右⌘',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Tab:'Tab',CapsLock:'CapsLock',Enter:'Enter',Backspace:'Delete',Backquote:'`',Minus:'-',Equal:'^',BracketLeft:'@',BracketRight:'[',Semicolon:';',Quote:':',Comma:',',Period:'.',Slash:'/',Backslash:']',IntlRo:'_',IntlYen:'¥'};
@@ -815,6 +819,9 @@ addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
 #keyset .note{font-size:12px;text-align:center;opacity:.75}
 #keyset .list{overflow:auto;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:4px 2px}
 #keyset .list span{font-size:14px}
+#keyset .opts{display:flex;flex-direction:column;gap:6px;background:#f6ecd9;border-radius:12px;padding:10px 12px;font-size:14px}
+#keyset .opts label{display:flex;align-items:center;gap:8px}
+#keyset .opts input[type=range]{flex:1}
 #keyset .kb{font:inherit;font-size:14px;font-weight:bold;min-width:130px;padding:7px 10px;border:2px solid #e0cfb4;border-radius:10px;background:#fff;color:#4a3a2a;cursor:pointer}
 #keyset .kb.wait{border-color:#e0663a;background:#ffe9dd;animation:kbp .8s infinite}
 @keyframes kbp{50%{background:#fff}}
@@ -823,11 +830,11 @@ addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
 .isTouch #gearBtn,.isTouch #keyBtn{display:none!important}`;
   document.head.appendChild(st);
   const ks=document.createElement('div'); ks.id='keyset';
-  ks.innerHTML=`<div class="card"><h2>⌨ キー設定</h2><div class="note">ボタンを押してから、使いたいキーかマウスボタンを押してね（Esc でキャンセル）</div><div class="list" id="ksList"></div>
+  ks.innerHTML=`<div class="card"><h2>⌨ 操作の設定</h2><div class="opts" id="ksOpts"><label><input type="checkbox" id="optFree"> マウスを動かすだけで視点が動く（クリック不要）</label><label>マウス感度 <input type="range" id="optSens" min="0.3" max="2.5" step="0.1"> <b id="optSensV"></b></label><label><input type="checkbox" id="optInv"> 視点の上下を反転</label></div><div class="note">ボタンを押してから、使いたいキーかマウスボタンを押してね（Esc でキャンセル）</div><div class="list" id="ksList"></div>
   <div class="row"><button id="ksReset" style="background:#e9dcc6;color:#4a3a2a">初期設定にもどす</button><button id="ksClose" style="background:#e0663a;color:#fff">とじる</button></div></div>`;
   document.body.appendChild(ks);
-  const gear=document.createElement('button'); gear.id='gearBtn'; gear.textContent='⌨ キー設定'; document.body.appendChild(gear);
-  const kb=document.createElement('button'); kb.id='keyBtn'; kb.textContent='⌨ キー設定';
+  const gear=document.createElement('button'); gear.id='gearBtn'; gear.textContent='⌨ 操作の設定'; document.body.appendChild(gear);
+  const kb=document.createElement('button'); kb.id='keyBtn'; kb.textContent='⌨ 操作の設定';
   kb.style.cssText='margin:10px 0 0 0;font:inherit;font-size:14px;font-weight:bold;padding:7px 18px;border:0;border-radius:18px;background:rgba(30,25,20,.45);color:#fff;cursor:pointer';
   const title=document.getElementById('title'); title.insertBefore(kb,document.getElementById('help'));
   function render(){
@@ -842,16 +849,21 @@ addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
     render(); renderHelp();
   }
   addEventListener('keydown',e=>{ if(!rebinding) return; e.preventDefault(); e.stopPropagation(); if(e.code==='Escape'){ rebinding=null; render(); return; } assign(e.code); },true);
-  ks.addEventListener('mousedown',e=>{ if(!rebinding) return; if(e.target.closest&&e.target.closest('.row')) return; e.preventDefault(); assign('Mouse'+e.button); });
+  ks.addEventListener('mousedown',e=>{ if(!rebinding) return; if(e.target.closest&&(e.target.closest('.row')||e.target.closest('.opts'))) return; e.preventDefault(); assign('Mouse'+e.button); });
   ks.addEventListener('contextmenu',e=>e.preventDefault());
   ks.addEventListener('auxclick',e=>e.preventDefault());
-  const open=()=>{ if(document.exitPointerLock) document.exitPointerLock(); releaseAll(); rebinding=null; render(); ks.style.display='flex'; };
+  const oF=document.getElementById('optFree'), oS=document.getElementById('optSens'), oV=document.getElementById('optSensV'), oI=document.getElementById('optInv');
+  const syncOpts=()=>{ oF.checked=OPTS.freeLook; oS.value=OPTS.sens; oV.textContent=(+OPTS.sens).toFixed(1); oI.checked=OPTS.invert; };
+  oF.addEventListener('change',()=>{ OPTS.freeLook=oF.checked; saveOpts(); renderHelp(); });
+  oS.addEventListener('input',()=>{ OPTS.sens=+oS.value; oV.textContent=OPTS.sens.toFixed(1); saveOpts(); });
+  oI.addEventListener('change',()=>{ OPTS.invert=oI.checked; saveOpts(); });
+  const open=()=>{ if(document.exitPointerLock) document.exitPointerLock(); releaseAll(); rebinding=null; render(); syncOpts(); ks.style.display='flex'; };
   kb.addEventListener('click',open); gear.addEventListener('click',open);
   document.getElementById('ksClose').addEventListener('click',()=>{ rebinding=null; ks.style.display='none'; });
   document.getElementById('ksReset').addEventListener('click',()=>{ BIND=Object.assign({},DEFAULT_BIND); try{ localStorage.removeItem('hidamari_keys'); }catch(e){} rebinding=null; render(); renderHelp(); });
   window.renderHelp=function(){
     if(isTouch) return;
-    document.getElementById('help').innerHTML=`${kn('forward')}${kn('left')}${kn('back')}${kn('right')}：移動　${kn('run')}：ダッシュ　${kn('jump')}：ジャンプ（空中でもう一度：グライダー）<br>壁に向かって歩く：よじ登る　${kn('view')}：一人称視点　${kn('car')}：車に乗る　マウス：カメラ<br>バトル：${kn('fire')}：撃つ　${kn('aim')}：ねらう／スコープ　${kn('heal')}：回復　${kn('reload')}：リロード　${kn('pick')}：拾う`;
+    document.getElementById('help').innerHTML=`${kn('forward')}${kn('left')}${kn('back')}${kn('right')}：移動　${kn('run')}：ダッシュ　${kn('jump')}：ジャンプ（空中でもう一度：グライダー）<br>壁に向かって歩く：よじ登る　${kn('view')}：一人称視点　${kn('car')}：車に乗る<br>視点：マウス${OPTS.freeLook?'を動かすだけ':'ドラッグ'}／${kn('camLeft')}${kn('camRight')}${kn('camUp')}${kn('camDown')}<br>バトル：${kn('fire')}：撃つ　${kn('aim')}：ねらう／スコープ　${kn('heal')}：回復　${kn('reload')}：リロード　${kn('pick')}：拾う`;
   };
   renderHelp();
   setInterval(()=>{ gear.style.display=started&&!isTouch?'block':'none'; },500);
@@ -863,10 +875,13 @@ addEventListener('mouseup',()=>dragging=false);
 addEventListener('mousemove',e=>{
   if(!started) return;
   let dx=0,dy=0;
+  mouseIn=e.target===canvas; curX=e.clientX/innerWidth; curY=e.clientY/innerHeight;
   if(document.pointerLockElement===canvas){dx=e.movementX;dy=e.movementY;}
   else if(dragging){dx=e.clientX-lastMX;dy=e.clientY-lastMY;lastMX=e.clientX;lastMY=e.clientY;}
-  const sens=camera.fov/62; cam.yaw-=dx*0.0028*sens; cam.pitch=clamp(cam.pitch+dy*0.0024*sens,...PITCH());
+  else if(OPTS.freeLook&&mouseIn&&!isTouch){ dx=clamp(e.movementX||0,-120,120); dy=clamp(e.movementY||0,-120,120); }
+  const sens=camera.fov/62*OPTS.sens; cam.yaw-=dx*0.0028*sens; cam.pitch=clamp(cam.pitch+dy*0.0024*sens*(OPTS.invert?-1:1),...PITCH());
 });
+addEventListener('mouseout',e=>{ if(!e.relatedTarget) mouseIn=false; });
 canvas.addEventListener('wheel',e=>{ if(BATTLE.on) return; cam.dist=clamp(cam.dist+e.deltaY*0.01,3.5,16); },{passive:true});
 // touch
 const joy={id:null,x:0,y:0,cx:0,cy:0}, look={id:null,x:0,y:0};
@@ -1074,8 +1089,8 @@ const clock=new THREE.Clock(); let T=0;
 const tmpV=new THREE.Vector3();
 function updatePlayer(dt){
   let ix=0,iz=0;
-  if(held.forward||keys.ArrowUp) iz+=1; if(held.back||keys.ArrowDown) iz-=1;
-  if(held.right||keys.ArrowRight) ix+=1; if(held.left||keys.ArrowLeft) ix-=1;
+  if(held.forward) iz+=1; if(held.back) iz-=1;
+  if(held.right) ix+=1; if(held.left) ix-=1;
   if(joy.id!==null){ ix+=joy.x; iz-=joy.y; }
   let len=Math.hypot(ix,iz); if(len>1){ix/=len;iz/=len;len=1;}
   const fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
@@ -1141,6 +1156,18 @@ function insideSolid(x,y,z){
 }
 function updateCamera(dt){
   if(!started){ cam.yaw+=dt*0.05; }
+  else {
+    // arrow keys (rebindable) turn the view
+    cam.yaw+=((held.camLeft?1:0)-(held.camRight?1:0))*2.2*dt*OPTS.sens;
+    cam.pitch=clamp(cam.pitch+((held.camDown?1:0)-(held.camUp?1:0))*1.5*dt*OPTS.sens,...PITCH());
+    // free look: keep turning while the cursor rests near the screen edge
+    if(OPTS.freeLook&&mouseIn&&!isTouch&&document.pointerLockElement!==canvas){
+      const E=0.07; let ex=0, ey=0;
+      if(curX<E) ex=(E-curX)/E; else if(curX>1-E) ex=-(curX-(1-E))/E;
+      if(curY<E) ey=-(E-curY)/E; else if(curY>1-E) ey=(curY-(1-E))/E;
+      cam.yaw+=ex*2.4*dt*OPTS.sens; cam.pitch=clamp(cam.pitch+ey*1.2*dt*OPTS.sens*(OPTS.invert?-1:1),...PITCH());
+    }
+  }
   const k=Math.min(1,dt*10);
   cam.tx+=(P.x-cam.tx)*k; cam.ty+=(P.y+1.5-cam.ty)*Math.min(1,dt*6); cam.tz+=(P.z-cam.tz)*k;
   if((fpv||BATTLE.scoped)&&started){
@@ -1197,7 +1224,7 @@ function loop(){
 loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="cars.js?v=20261203-keys"></script>
-<script src="battle.js?v=20261203-keys"></script>
+<script src="cars.js?v=20261203-look"></script>
+<script src="battle.js?v=20261203-look"></script>
 </body>
 </html>

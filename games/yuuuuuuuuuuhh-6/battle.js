@@ -662,7 +662,7 @@ B.pre=dt=>{
     return true;
   }
   if(me.state==='sky'){
-    let ix=0,iz=0; if(held.forward||keys.ArrowUp) iz+=1; if(held.back||keys.ArrowDown) iz-=1; if(held.right||keys.ArrowRight) ix+=1; if(held.left||keys.ArrowLeft) ix-=1;
+    let ix=0,iz=0; if(held.forward) iz+=1; if(held.back) iz-=1; if(held.right) ix+=1; if(held.left) ix-=1;
     if(joy.id!==null){ ix+=joy.x; iz-=joy.y; }
     const fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
     const mx=fx*iz+rx*ix, mz=fz*iz+rz*ix;
