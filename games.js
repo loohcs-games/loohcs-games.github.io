@@ -72,6 +72,6 @@ window.GAMES = [
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
 
   // ---- Remembarance ----
-  // { id: "Remembarance", title: "ゲームの名前", author: "Remembarance", description: "ひとこと説明" },
+  { id: "remembarance", title: "星おぼえ", author: "Remembarance", date: "2026-12-03 15:12", description: "光った順番をおぼえて星をつなぎ、星座を作る記憶ゲーム。12個つなぐと夜が明ける。まちがいは3回まで。クリック・タップ・キーボードで遊べる。音あり" },
 
 ];
