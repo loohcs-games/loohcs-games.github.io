@@ -777,11 +777,88 @@ const PITCH=()=>(fpv||BATTLE.on)?[-1.35,1.35]:[-0.35,1.25];
 function toggleView(){ if(!started) return; fpv=!fpv; player.g.visible=!fpv; document.getElementById('cross').style.display=fpv?'block':'none';
   const [a,b]=PITCH(); cam.pitch=fpv?0:clamp(cam.pitch,a,b)||0.32; if(!fpv) cam.pitch=0.32;
   document.getElementById('viewTag').textContent='V：視点きりかえ（'+(fpv?'一人称':'三人称')+'）'; showToast(fpv?'👀 一人称視点':'🎥 三人称視点'); }
-addEventListener('keydown',e=>{ if(e.code==='KeyV'&&!e.repeat) toggleView(); if(e.code==='Space'){ e.preventDefault(); if(!e.repeat) jumpQ=true; } keys[e.code]=true; });
-addEventListener('keyup',e=>{ keys[e.code]=false; });
+// ---------------- key bindings (rebindable) ----------------
+const ACTIONS=[['forward','前へ進む'],['back','うしろへ'],['left','左へ'],['right','右へ'],['jump','ジャンプ／グライダー／ブレーキ'],['run','ダッシュ／ブースト'],['view','視点きりかえ'],['fire','撃つ／アイテムを使う'],['aim','ねらう／スコープ'],['reload','リロード'],['heal','回復（押し続ける）'],['pick','拾う／持ちかえる'],['car','車に乗る／降りる'],['horn','クラクション'],['slot1','持ち物 1'],['slot2','持ち物 2'],['slot3','持ち物 3'],['slot4','持ち物 4'],['slot5','持ち物 5']];
+const DEFAULT_BIND={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',run:'ShiftLeft',view:'KeyV',fire:'Mouse0',aim:'Mouse2',reload:'KeyR',heal:'KeyQ',pick:'KeyE',car:'KeyF',horn:'KeyH',slot1:'Digit1',slot2:'Digit2',slot3:'Digit3',slot4:'Digit4',slot5:'Digit5'};
+let BIND=Object.assign({},DEFAULT_BIND);
+try{ const sv=JSON.parse(localStorage.getItem('hidamari_keys')||'{}'); for(const k in sv) if(k in DEFAULT_BIND) BIND[k]=sv[k]; }catch(e){}
+const held={}, ACT_HANDLERS=[]; let rebinding=null;
+function keyName(c){
+  if(!c) return '—';
+  const M={Mouse0:'左クリック',Mouse1:'ホイールクリック',Mouse2:'右クリック',Mouse3:'マウス戻るボタン',Mouse4:'マウス進むボタン',Space:'Space',ShiftLeft:'Shift',ShiftRight:'右Shift',ControlLeft:'Ctrl',ControlRight:'右Ctrl',AltLeft:'Option',AltRight:'右Option',MetaLeft:'⌘',MetaRight:'右⌘',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Tab:'Tab',CapsLock:'CapsLock',Enter:'Enter',Backspace:'Delete',Backquote:'`',Minus:'-',Equal:'^',BracketLeft:'@',BracketRight:'[',Semicolon:';',Quote:':',Comma:',',Period:'.',Slash:'/',Backslash:']',IntlRo:'_',IntlYen:'¥'};
+  if(M[c]) return M[c]; if(c.startsWith('Key')) return c.slice(3); if(c.startsWith('Digit')) return c.slice(5); if(c.startsWith('Numpad')) return 'テンキー'+c.slice(6); return c;
+}
+const kn=a=>keyName(BIND[a]);
+function inputCode(code,down,e){
+  if(rebinding) return;
+  for(const a in BIND){ if(BIND[a]!==code) continue; const was=!!held[a]; held[a]=down; if(down!==was) for(const h of ACT_HANDLERS) h(a,down,e); }
+}
+ACT_HANDLERS.push((a,down)=>{ if(!down) return; if(a==='view') toggleView(); else if(a==='jump') jumpQ=true; });
+function releaseAll(){ for(const a in held) if(held[a]) inputCode(BIND[a],false); }
+addEventListener('keydown',e=>{
+  keys[e.code]=true; if(rebinding) return;
+  const bound=Object.values(BIND).includes(e.code);
+  if(bound&&(e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow')||e.code==='Backspace')&&!(e.target&&e.target.tagName==='INPUT')) e.preventDefault();
+  if(e.target&&e.target.tagName==='INPUT') return;
+  if(!e.repeat) inputCode(e.code,true,e);
+});
+addEventListener('keyup',e=>{ keys[e.code]=false; inputCode(e.code,false,e); });
+addEventListener('blur',releaseAll);
+addEventListener('mouseup',e=>{ if(e.button===3||e.button===4) e.preventDefault(); inputCode('Mouse'+e.button,false,e); });
+addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
+// settings panel
+(()=>{
+  const st=document.createElement('style'); st.textContent=`
+#keyset{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(30,20,40,.5);z-index:40}
+#keyset .card{background:#fffaf0;color:#4a3a2a;border-radius:18px;padding:18px 22px;width:min(460px,94vw);max-height:88vh;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#keyset h2{margin:0;text-align:center;font-size:22px;letter-spacing:.12em}
+#keyset .note{font-size:12px;text-align:center;opacity:.75}
+#keyset .list{overflow:auto;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:4px 2px}
+#keyset .list span{font-size:14px}
+#keyset .kb{font:inherit;font-size:14px;font-weight:bold;min-width:130px;padding:7px 10px;border:2px solid #e0cfb4;border-radius:10px;background:#fff;color:#4a3a2a;cursor:pointer}
+#keyset .kb.wait{border-color:#e0663a;background:#ffe9dd;animation:kbp .8s infinite}
+@keyframes kbp{50%{background:#fff}}
+#keyset .row{display:flex;gap:8px}#keyset .row button{flex:1;font:inherit;font-size:15px;font-weight:bold;padding:9px;border:0;border-radius:12px;cursor:pointer}
+#gearBtn{position:fixed;left:12px;top:12px;z-index:15;font:inherit;font-size:13px;font-weight:bold;padding:6px 11px;border:0;border-radius:10px;background:rgba(28,30,40,.55);color:#fff;cursor:pointer;display:none}
+.isTouch #gearBtn,.isTouch #keyBtn{display:none!important}`;
+  document.head.appendChild(st);
+  const ks=document.createElement('div'); ks.id='keyset';
+  ks.innerHTML=`<div class="card"><h2>⌨ キー設定</h2><div class="note">ボタンを押してから、使いたいキーかマウスボタンを押してね（Esc でキャンセル）</div><div class="list" id="ksList"></div>
+  <div class="row"><button id="ksReset" style="background:#e9dcc6;color:#4a3a2a">初期設定にもどす</button><button id="ksClose" style="background:#e0663a;color:#fff">とじる</button></div></div>`;
+  document.body.appendChild(ks);
+  const gear=document.createElement('button'); gear.id='gearBtn'; gear.textContent='⌨ キー設定'; document.body.appendChild(gear);
+  const kb=document.createElement('button'); kb.id='keyBtn'; kb.textContent='⌨ キー設定';
+  kb.style.cssText='margin:10px 0 0 0;font:inherit;font-size:14px;font-weight:bold;padding:7px 18px;border:0;border-radius:18px;background:rgba(30,25,20,.45);color:#fff;cursor:pointer';
+  const title=document.getElementById('title'); title.insertBefore(kb,document.getElementById('help'));
+  function render(){
+    const L=document.getElementById('ksList'); L.innerHTML='';
+    for(const [a,label] of ACTIONS){ const sp=document.createElement('span'); sp.textContent=label; const b=document.createElement('button'); b.className='kb'+(rebinding===a?' wait':''); b.textContent=rebinding===a?'キーを押してね…':kn(a);
+      b.addEventListener('click',ev=>{ ev.stopPropagation(); if(rebinding) return; releaseAll(); setTimeout(()=>{ rebinding=a; render(); },0); }); L.append(sp,b); }
+  }
+  function assign(code){
+    const a=rebinding; rebinding=null; if(!a) return;
+    const old=BIND[a]; for(const k in BIND) if(k!==a&&BIND[k]===code) BIND[k]=old;
+    BIND[a]=code; try{ localStorage.setItem('hidamari_keys',JSON.stringify(BIND)); }catch(e){}
+    render(); renderHelp();
+  }
+  addEventListener('keydown',e=>{ if(!rebinding) return; e.preventDefault(); e.stopPropagation(); if(e.code==='Escape'){ rebinding=null; render(); return; } assign(e.code); },true);
+  ks.addEventListener('mousedown',e=>{ if(!rebinding) return; if(e.target.closest&&e.target.closest('.row')) return; e.preventDefault(); assign('Mouse'+e.button); });
+  ks.addEventListener('contextmenu',e=>e.preventDefault());
+  ks.addEventListener('auxclick',e=>e.preventDefault());
+  const open=()=>{ if(document.exitPointerLock) document.exitPointerLock(); releaseAll(); rebinding=null; render(); ks.style.display='flex'; };
+  kb.addEventListener('click',open); gear.addEventListener('click',open);
+  document.getElementById('ksClose').addEventListener('click',()=>{ rebinding=null; ks.style.display='none'; });
+  document.getElementById('ksReset').addEventListener('click',()=>{ BIND=Object.assign({},DEFAULT_BIND); try{ localStorage.removeItem('hidamari_keys'); }catch(e){} rebinding=null; render(); renderHelp(); });
+  window.renderHelp=function(){
+    if(isTouch) return;
+    document.getElementById('help').innerHTML=`${kn('forward')}${kn('left')}${kn('back')}${kn('right')}：移動　${kn('run')}：ダッシュ　${kn('jump')}：ジャンプ（空中でもう一度：グライダー）<br>壁に向かって歩く：よじ登る　${kn('view')}：一人称視点　${kn('car')}：車に乗る　マウス：カメラ<br>バトル：${kn('fire')}：撃つ　${kn('aim')}：ねらう／スコープ　${kn('heal')}：回復　${kn('reload')}：リロード　${kn('pick')}：拾う`;
+  };
+  renderHelp();
+  setInterval(()=>{ gear.style.display=started&&!isTouch?'block':'none'; },500);
+})();
 // mouse
 let dragging=false, lastMX=0,lastMY=0;
-canvas.addEventListener('mousedown',e=>{ if(!started) return; if(document.pointerLockElement!==canvas&&canvas.requestPointerLock) lockPtr(); dragging=true; lastMX=e.clientX; lastMY=e.clientY; });
+canvas.addEventListener('mousedown',e=>{ if(!started) return; if(e.button===3||e.button===4) e.preventDefault(); if(document.pointerLockElement!==canvas&&canvas.requestPointerLock) lockPtr(); dragging=true; lastMX=e.clientX; lastMY=e.clientY; inputCode('Mouse'+e.button,true,e); });
 addEventListener('mouseup',()=>dragging=false);
 addEventListener('mousemove',e=>{
   if(!started) return;
@@ -997,13 +1074,13 @@ const clock=new THREE.Clock(); let T=0;
 const tmpV=new THREE.Vector3();
 function updatePlayer(dt){
   let ix=0,iz=0;
-  if(keys.KeyW||keys.ArrowUp) iz+=1; if(keys.KeyS||keys.ArrowDown) iz-=1;
-  if(keys.KeyD||keys.ArrowRight) ix+=1; if(keys.KeyA||keys.ArrowLeft) ix-=1;
+  if(held.forward||keys.ArrowUp) iz+=1; if(held.back||keys.ArrowDown) iz-=1;
+  if(held.right||keys.ArrowRight) ix+=1; if(held.left||keys.ArrowLeft) ix-=1;
   if(joy.id!==null){ ix+=joy.x; iz-=joy.y; }
   let len=Math.hypot(ix,iz); if(len>1){ix/=len;iz/=len;len=1;}
   const fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
   let mx=fx*iz+rx*ix, mz=fz*iz+rz*ix;
-  const running=keys.ShiftLeft||keys.ShiftRight||runToggle;
+  const running=held.run||runToggle;
   if(len>0.08) P.heading=lerpAngle(P.heading,Math.atan2(mx,mz),Math.min(1,dt*(P.gliding?3:12)));
 
   // jump / glide

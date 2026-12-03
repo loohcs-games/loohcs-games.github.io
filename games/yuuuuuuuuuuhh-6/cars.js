@@ -132,13 +132,13 @@ let lastLook=-10;
 addEventListener('mousemove',e=>{ if(document.pointerLockElement||e.buttons) lastLook=T; });
 addEventListener('touchmove',()=>{ lastLook=T; });
 let fQ=false;
-addEventListener('keydown',e=>{ if(e.code==='KeyF'&&!e.repeat&&started) fQ=true; if(e.code==='KeyH'&&C.driving) horn(); });
+ACT_HANDLERS.push((a,down)=>{ if(!down||!started) return; if(a==='car') fQ=true; else if(a==='horn'&&C.driving) horn(); });
 $('tCar').addEventListener('touchstart',e=>{ e.preventDefault(); fQ=true; });
 let prevDist=7.5;
 function enter(c){
   C.driving=c; c.driver=myId(); c.v=0; c.pending=false; prevDist=cam.dist; cam.dist=8.5;
   player.g.visible=false; P.gliding=false; gliderHold.visible=false;
-  showToast(isTouch?'🚗 スティックで運転・「降りる」で降りる':'🚗 W/S：アクセル・バック　A/D：ハンドル　Space：ブレーキ　Shift：ブースト　F：降りる');
+  showToast(isTouch?'🚗 スティックで運転・「降りる」で降りる':`🚗 ${kn('forward')}/${kn('back')}：アクセル・バック　${kn('left')}/${kn('right')}：ハンドル　${kn('jump')}：ブレーキ　${kn('run')}：ブースト　${kn('car')}：降りる`);
   engineOn();
 }
 function exit(silent){
@@ -175,12 +175,12 @@ C.pre=dt=>{
   const c=C.driving; if(!c) return false;
   if(!canUse()){ exit(true); return false; }
   let thr=0,steer=0;
-  if(keys.KeyW||keys.ArrowUp) thr+=1; if(keys.KeyS||keys.ArrowDown) thr-=1;
-  if(keys.KeyD||keys.ArrowRight) steer-=1; if(keys.KeyA||keys.ArrowLeft) steer+=1;
+  if(held.forward||keys.ArrowUp) thr+=1; if(held.back||keys.ArrowDown) thr-=1;
+  if(held.right||keys.ArrowRight) steer-=1; if(held.left||keys.ArrowLeft) steer+=1;
   if(joy.id!==null){ thr+=-joy.y; steer+=-joy.x; }
   thr=clamp(thr,-1,1); steer=clamp(steer,-1,1);
-  const brake=!!keys.Space||jumpQ; jumpQ=false;
-  drive(c,dt,thr,steer,brake,keys.ShiftLeft||keys.ShiftRight||runToggle);
+  const brake=!!held.jump||jumpQ; jumpQ=false;
+  drive(c,dt,thr,steer,brake,held.run||runToggle);
   P.x=c.x; P.y=c.y+0.3; P.z=c.z; P.vx=Math.sin(c.h)*c.v; P.vz=Math.cos(c.h)*c.v; P.vy=0;
   P.grounded=true; P.gliding=false; P.climbing=false; P.swim=false; P.heading=c.h;
   player.g.visible=false;
@@ -203,7 +203,7 @@ C.post=dt=>{
   if(near&&fQ){ fQ=false; tryEnter(near); near=null; }
   fQ=false;
   const pr=$('carPrompt');
-  if(near){ pr.style.display='block'; pr.textContent=(isTouch?'「乗る」':'[F]')+' 車に乗る'; } else pr.style.display='none';
+  if(near){ pr.style.display='block'; pr.textContent=(isTouch?'「乗る」':'['+kn('car')+']')+' 車に乗る'; } else pr.style.display='none';
   const tc=$('tCar'); tc.style.display=isTouch&&(near||C.driving)?'flex':'none'; tc.textContent=C.driving?'降りる':'乗る';
   // idle cars settle (gravity after being left mid-air etc.)
   for(const c of C.list){ if(c===C.driving||c.remote) continue;
