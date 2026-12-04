@@ -68,6 +68,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-22", title: "千二百万分の一 ―戦国転生―", author: "stevenfridley42-tech", date: "2026-12-03 14:33", description: "戦国の日本に生きた千二百万人のうち、誰に生まれるかはルーレット次第。家族や好敵手、師匠と出会い、一年ごとに過ごし方を選んで一生を生きる人生シミュレーション。死ぬと次の生へ。クリック・タッチで遊べる。音なし" },
   { id: "stevenfridley42-tech-23", title: "綱への道", author: "stevenfridley42-tech", date: "2026-12-03 14:37", description: "新弟子から横綱をめざす3D相撲人生ゲーム。稽古とちゃんこで体を作り、年6場所の本場所では立ち合いから自分で操作して取る（WASDで押す、Jで突っ張り、Kでまわし、Lで投げ）。番付・怪我・引退あり。セーブあり。PC のキーボード向け。音あり" },
   { id: "stevenfridley42-tech-24", title: "連邦捜査官 1984", author: "stevenfridley42-tech", date: "2026-12-03 14:38", updated: "2026-12-03 15:04", description: "1984年の架空の街ハーロウで、自分で作ったFBI捜査官になるオープンワールド。車で走り、聞き込み、指紋照合、金庫破り、銃撃戦、逮捕して署へ連行。連続事件の長編のあとは、小型機で東ベルリンへ潜入するスパイ編。キーボードとトラックパッドだけで遊べる。PC 向け。音あり" },
+  { id: "stevenfridley42-tech-25", title: "COURTSIDE ELITE", author: "stevenfridley42-tech", date: "2026-12-04 12:33", description: "オリジナルの8チームから選んで戦う3Dバスケットボール。5対5・3対3・1対1、CPUの攻守、ファウルとフリースロー、延長つき。ボタン長押しで離すタイミングを合わせてシュート。ひとりで練習するモードもある。結果は保存。スマホ・PC 両対応。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
