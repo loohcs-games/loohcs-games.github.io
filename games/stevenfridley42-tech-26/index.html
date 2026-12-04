@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>タコ、海に生きる</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #021018; font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; color: #e8f6ff; user-select: none; }
+  #app canvas { display: block; }
+  .layer { position: fixed; inset: 0; pointer-events: none; }
+  #vignette { background: radial-gradient(ellipse at center, transparent 50%, rgba(0,8,16,.6) 100%); }
+  #danger { background: radial-gradient(ellipse at center, transparent 45%, rgba(200,0,0,.55) 100%); opacity: 0; }
+  #hurt { background: rgba(255,30,30,.45); opacity: 0; }
+  #inkLayer { background: radial-gradient(ellipse at center, rgba(5,5,12,.85), rgba(0,0,0,.97)); opacity: 0; }
+  #sleepLayer { background: #000; opacity: 0; transition: opacity .8s; }
+  #camoLayer { box-shadow: inset 0 0 140px 40px rgba(120,140,90,.35); opacity: 0; transition: opacity .6s; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  .panel { position: absolute; background: rgba(0,20,35,.45); border: 1px solid rgba(160,220,255,.18); border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(4px); }
+  #bars { top: 16px; left: 16px; width: 250px; }
+  .bar { margin: 4px 0 9px; }
+  .bar label { font-size: 13px; display: flex; justify-content: space-between; opacity: .9; }
+  .track { height: 9px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; margin-top: 3px; }
+  .fill { height: 100%; border-radius: 6px; transition: width .15s; }
+  #hpFill { background: linear-gradient(90deg,#ff5d6c,#ff9a8b); }
+  #foodFill { background: linear-gradient(90deg,#ffb23e,#ffe08a); }
+  #stFill { background: linear-gradient(90deg,#3ec5ff,#9ef0ff); }
+  #visFill { background: linear-gradient(90deg,#7ad37a,#ffe066,#ff6b6b); }
+  #info { top: 16px; right: 16px; width: 240px; text-align: right; }
+  #dayText { font-size: 22px; font-weight: bold; }
+  #timeText { font-size: 14px; opacity: .85; }
+  #placeText { font-size: 13px; opacity: .85; margin-top: 4px; }
+  #sizeText { font-size: 15px; margin-top: 8px; }
+  #xpTrack { margin-top: 4px; }
+  #xpFill { background: linear-gradient(90deg,#c58bff,#f0c6ff); }
+  #denText { font-size: 13px; margin-top: 8px; opacity: .95; }
+  #status { bottom: 16px; left: 16px; font-size: 13px; line-height: 1.8; max-width: 52vw; }
+  #status span { display: inline-block; padding: 1px 8px; border-radius: 8px; margin-right: 4px; background: rgba(255,255,255,.08); }
+  #status .on { background: rgba(140,220,120,.35); }
+  #status .ink { background: rgba(140,160,255,.35); }
+  #status .warn { background: rgba(255,120,120,.35); }
+
+  #compass { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 420px; height: 30px; overflow: hidden; border-radius: 15px; background: rgba(0,20,35,.4); border: 1px solid rgba(160,220,255,.15);
+    mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
+  #compass .mk { position: absolute; top: 6px; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }
+  #compass .dir { font-weight: bold; }
+  #compass .den { color: #9fffe0; }
+  #compass .goal { color: #ffe066; }
+  #compass::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.5); }
+
+  #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 4px #000; }
+  #marker { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid rgba(255,240,140,.9); border-radius: 50%; display: none; box-shadow: 0 0 10px rgba(255,240,140,.6); }
+  #marker.ng { border-color: rgba(255,120,120,.8); box-shadow: none; }
+  #target { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+  #pry { position: absolute; left: 50%; top: calc(50% + 60px); transform: translateX(-50%); width: 160px; display: none; }
+  #pryFill { background: linear-gradient(90deg,#fff3b0,#ffd36b); }
+  #toasts { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); text-align: center; }
+  .toast { font-size: 20px; font-weight: bold; text-shadow: 0 2px 8px #000; margin: 6px; animation: toast 2.6s forwards; white-space: nowrap; }
+  .toast.warn { color: #ff8a8a; }
+  .toast.good { color: #ffe9a0; }
+  .toast.grow { color: #e0b8ff; font-size: 26px; }
+  @keyframes toast { 0% { opacity: 0; transform: translateY(10px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+  #lockHint { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 16px; padding: 8px 18px; border-radius: 20px; background: rgba(0,0,0,.45); text-shadow: 0 1px 3px #000; }
+  #help { position: absolute; bottom: 16px; right: 16px; font-size: 13px; line-height: 1.75; }
+  kbd { display: inline-block; min-width: 22px; text-align: center; padding: 0 5px; border-radius: 5px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.25); font-family: inherit; font-size: 12px; }
+
+  #tut { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); width: min(560px, 80vw); text-align: center; display: none; background: rgba(4,40,60,.75); border-color: rgba(140,255,220,.35); }
+  #tutStep { font-size: 12px; opacity: .7; }
+  #tutText { font-size: 18px; line-height: 1.6; margin: 4px 0; }
+  #tutSub { font-size: 13px; opacity: .8; }
+  #tutText.done { color: #9fffc8; }
+
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(1,14,26,.72); }
+  .card { width: min(660px, 92vw); max-height: 92vh; overflow: auto; text-align: center; padding: 30px 38px; background: rgba(4,30,50,.88); border: 1px solid rgba(160,220,255,.25); border-radius: 20px; }
+  .card h1 { font-size: 42px; letter-spacing: .08em; margin-bottom: 6px; }
+  .card h2 { font-size: 30px; margin-bottom: 14px; }
+  .card .sub { opacity: .8; margin-bottom: 18px; line-height: 1.7; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; text-align: left; margin: 0 auto 22px; width: fit-content; font-size: 14px; }
+  .btn { pointer-events: auto; cursor: pointer; font: inherit; font-size: 19px; font-weight: bold; color: #032; background: linear-gradient(#9ff3d8,#4fd1b0); border: none; border-radius: 30px; padding: 11px 36px; margin: 5px; }
+  .btn.sub2 { background: linear-gradient(#cfe6f5,#8fb3cc); font-size: 16px; }
+  .btn:hover { filter: brightness(1.1); }
+  .best { margin-top: 14px; font-size: 13px; opacity: .7; }
+  .result { font-size: 18px; line-height: 2; margin-bottom: 22px; }
+  .hidden { display: none !important; }
+  .settings { text-align: left; margin: 10px auto 16px; width: min(420px, 100%); font-size: 14px; }
+  .settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
+  .settings input[type=range] { width: 200px; }
+  #quest { top: 212px; left: 16px; width: 250px; font-size: 13px; line-height: 1.5; border-color: rgba(255,220,120,.35); }
+  #quest .qh { font-size: 11px; opacity: .7; }
+  #quest .qp { color: #ffe066; font-weight: bold; }
+  #quest .qs { font-size: 11.5px; opacity: .8; }
+  #quest.flash { box-shadow: 0 0 18px rgba(255,220,120,.8); }
+  #spBadge { margin-top: 6px; font-size: 13px; color: #ffe066; }
+  #armText { font-size: 12px; color: #ffb0a0; }
+  #fight { position: absolute; left: 50%; top: calc(50% + 50px); transform: translateX(-50%); width: 300px; text-align: center; display: none; font-weight: bold; text-shadow: 0 1px 3px #000; }
+  #fight .track { height: 16px; border: 1px solid rgba(255,255,255,.4); }
+  #fightFill { background: linear-gradient(90deg,#ff6b6b,#ffe066,#7dffb0); transition: none; }
+  #compass .wreck { color: #ffd27a; }
+  #compass .sense { color: #ffe066; font-size: 11px; top: 8px; }
+  #compass .threat { color: #ff7b7b; font-size: 12px; }
+  #compass .gem { color: #b8f0ff; font-size: 11px; top: 8px; }
+  .menuCard { width: min(720px, 92vw); max-height: 86vh; overflow-y: auto; text-align: left; }
+  .menuCard h2 { text-align: center; }
+  .skill { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 6px 0; background: rgba(255,255,255,.06); border-radius: 10px; }
+  .skill .si { font-size: 26px; width: 36px; text-align: center; }
+  .skill .sd { flex: 1; font-size: 14px; }
+  .skill .dots { color: #ffe066; letter-spacing: 2px; }
+  .btn.mini { font-size: 14px; padding: 6px 16px; }
+  .btn:disabled { filter: grayscale(1) brightness(.6); cursor: default; }
+  #dexList { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .dex { background: rgba(255,255,255,.07); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+  .dex small { opacity: .8; font-size: 12px; }
+  .dex.unk { opacity: .45; }
+  .dex .ate { float: right; font-size: 11px; color: #ffe066; }
+  .menuTop { text-align: center; color: #ffe066; margin-bottom: 8px; }
+  .backlink { display: inline-block; margin-top: 14px; color: #9fe8ff; font-size: 14px; pointer-events: auto; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="layer" id="vignette"></div>
+<div class="layer" id="camoLayer"></div>
+<div class="layer" id="danger"></div>
+<div class="layer" id="inkLayer"></div>
+<div class="layer" id="hurt"></div>
+<div class="layer" id="sleepLayer"></div>
+
+<div id="hud">
+  <div class="panel" id="bars">
+    <div class="bar"><label><span>体力</span><span id="hpNum"></span></label><div class="track"><div class="fill" id="hpFill"></div></div></div>
+    <div class="bar"><label><span>満腹度</span><span id="foodNum"></span></label><div class="track"><div class="fill" id="foodFill"></div></div></div>
+    <div class="bar"><label><span>スタミナ</span><span id="stNum"></span></label><div class="track"><div class="fill" id="stFill"></div></div></div>
+    <div class="bar"><label><span>見つかりやすさ</span><span id="visNum"></span></label><div class="track"><div class="fill" id="visFill"></div></div></div>
+  </div>
+  <div id="compass"></div>
+  <div class="panel" id="tut"><div id="tutStep"></div><div id="tutText"></div><div id="tutSub"></div></div>
+  <div class="panel" id="info">
+    <div id="dayText">1日目</div>
+    <div id="timeText">昼</div>
+    <div id="placeText"></div>
+    <div id="sizeText">稚ダコ</div>
+    <div class="track" id="xpTrack"><div class="fill" id="xpFill"></div></div>
+    <div id="denText"></div>
+    <div id="armText"></div>
+    <div id="spBadge"></div>
+  </div>
+  <div class="panel" id="quest"></div>
+  <div class="panel" id="status"></div>
+  <div class="panel" id="help">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 泳ぐ・歩く　<kbd>Space</kbd> 上　<kbd>C</kbd> 下<br>
+    <kbd>Shift</kbd> ジェット噴射　<kbd>クリック</kbd> 足で捕まえる<br>
+    <kbd>E</kbd> 擬態　<kbd>Q</kbd> 墨を吐く　<kbd>Z</kbd> 巣で眠る<br>
+    <kbd>←</kbd><kbd>→</kbd> 見回す（画面の端にカーソルでも回る）<br>
+    <kbd>K</kbd> 能力　<kbd>Tab</kbd> 図鑑・宝物<br>
+    <kbd>H</kbd> この説明を隠す　<kbd>Esc</kbd> 一時停止・設定
+  </div>
+  <div id="cross"></div>
+  <div id="marker"></div>
+  <div id="target"></div>
+  <div id="pry"><div class="track"><div class="fill" id="pryFill"></div></div></div>
+  <div id="fight"><div id="fightText">格闘！ クリック連打！</div><div class="track"><div class="fill" id="fightFill"></div></div></div>
+  <div id="toasts"></div>
+  <div id="lockHint" class="hidden">🖱 クリックするとマウスが固定されて、自由に見回せます</div>
+</div>
+
+<div class="screen" id="startScreen">
+  <div class="card">
+    <h1>タコ、海に生きる</h1>
+    <div class="sub">きみは生まれたばかりの小さなタコ。<br>広い海で、食べて、隠れて、逃げて、大きくなろう。<br><small>目標をクリアして能力をのばし、沈没船の宝を集め、いつか伝説の大ザメ「キバ」に挑め。</small></div>
+    <div class="keys">
+      <span><kbd>マウス</kbd></span><span>見回す（画面の端にカーソルを置くとその方向へ回り続ける。<kbd>←</kbd><kbd>→</kbd> キーでも回れる）</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>泳ぐ。海底や岩の上では足で歩く・よじ登る</span>
+      <span><kbd>Space</kbd> / <kbd>C</kbd></span><span>上へ / 下へ</span>
+      <span><kbd>Shift</kbd></span><span>ジェット噴射（押すたびに水を吹いて一気に進む）</span>
+      <span><kbd>左クリック</kbd></span><span>足を伸ばして獲物を捕まえる（貝は長押しでこじ開ける）</span>
+      <span><kbd>E</kbd></span><span>擬態。まわりと同じ色・模様になって見つかりにくくなる</span>
+      <span><kbd>Q</kbd></span><span>墨を吐いて、追ってくる天敵の目をくらます</span>
+      <span><kbd>Z</kbd></span><span>巣の中で長押しすると眠って時間が進む</span>
+      <span><kbd>K</kbd> / <kbd>Tab</kbd></span><span>能力をのばす / 生き物図鑑・集めた宝物</span>
+    </div>
+    <button class="btn" id="tutBtn">チュートリアルから始める</button>
+    <button class="btn sub2" id="startBtn">すぐに海へ出る</button>
+    <div class="best" id="bestText"></div>
+    <a class="backlink" href="../../">← ゲーム一覧にもどる</a>
+  </div>
+</div>
+
+<div class="screen hidden" id="pauseScreen">
+  <div class="card">
+    <h2>一時停止中</h2>
+    <div class="settings">
+      <label>マウス感度 <input type="range" id="setSens" min="0.3" max="2.5" step="0.05"></label>
+      <label>上下を反転 <input type="checkbox" id="setInvert"></label>
+      <label>視野の広さ <input type="range" id="setFov" min="60" max="100" step="1"></label>
+      <label>音量 <input type="range" id="setVol" min="0" max="1" step="0.05"></label>
+    </div>
+    <button class="btn" id="resumeBtn">再開する</button>
+    <button class="btn sub2" id="tutAgainBtn">チュートリアルをもう一度</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="skillScreen">
+  <div class="card menuCard">
+    <h2>能力をのばす</h2>
+    <div class="menuTop" id="spText"></div>
+    <div style="font-size:13px;opacity:.8;text-align:center">能力ポイントは、成長・目標達成・図鑑5種類ごと・宝箱でもらえる</div>
+    <div id="skillList"></div>
+    <div style="text-align:center"><button class="btn" data-close>海にもどる（K）</button></div>
+  </div>
+</div>
+
+<div class="screen hidden" id="dexScreen">
+  <div class="card menuCard">
+    <h2>生き物図鑑</h2>
+    <div class="menuTop" id="dexCount"></div>
+    <div id="dexList"></div>
+    <div class="menuTop" id="treasureText" style="margin-top:12px"></div>
+    <div style="text-align:center"><button class="btn" data-close>海にもどる（Tab）</button></div>
+  </div>
+</div>
+
+<div class="screen hidden" id="overScreen">
+  <div class="card">
+    <h2 id="overTitle">力つきた…</h2>
+    <div class="result" id="overText"></div>
+    <button class="btn" id="retryBtn">もう一度生まれる</button>
+    <div class="best" id="bestText2"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
