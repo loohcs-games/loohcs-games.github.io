@@ -70,6 +70,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-24", title: "連邦捜査官 1984", author: "stevenfridley42-tech", date: "2026-12-03 14:38", updated: "2026-12-03 15:04", description: "1984年の架空の街ハーロウで、自分で作ったFBI捜査官になるオープンワールド。車で走り、聞き込み、指紋照合、金庫破り、銃撃戦、逮捕して署へ連行。連続事件の長編のあとは、小型機で東ベルリンへ潜入するスパイ編。キーボードとトラックパッドだけで遊べる。PC 向け。音あり" },
   { id: "stevenfridley42-tech-25", title: "COURTSIDE ELITE", author: "stevenfridley42-tech", date: "2026-12-04 12:33", description: "オリジナルの8チームから選んで戦う3Dバスケットボール。5対5・3対3・1対1、CPUの攻守、ファウルとフリースロー、延長つき。ボタン長押しで離すタイミングを合わせてシュート。ひとりで練習するモードもある。結果は保存。スマホ・PC 両対応。音あり" },
   { id: "stevenfridley42-tech-26", title: "タコ、海に生きる", author: "stevenfridley42-tech", date: "2026-12-04 12:33", description: "生まれたばかりのタコになって広い海を生きる一人称3Dサバイバル。足で歩き、ジェットで泳ぎ、擬態と墨でサメから逃げ、狩りで成長する。目標・能力・図鑑・沈没船の宝・格闘、伝説の大ザメも。PC のキーボード・マウス向け。音あり" },
+  { id: "stevenfridley42-tech-27", title: "音楽家人生", author: "stevenfridley42-tech", date: "2026-12-04 22:28", description: "歳をとらない音楽家になって、中世の城下町・近代のウィーンとパリ・現代の東京を生きる2Dドット絵の人生シミュレーション。曲を作り、街で弾き、ライブとヒットでドームを目指す。PC のクリックとキーボード向け。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
