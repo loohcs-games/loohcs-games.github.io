@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鐘が鳴るまで ～星見ヶ丘高校物語～</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=14">
+</head>
+<body>
+<a id="back-link" href="../../" style="position:fixed;left:8px;top:6px;z-index:100;font:13px sans-serif;color:#cfeecf;text-decoration:none;opacity:.75">← ゲーム一覧にもどる</a>
+<div id="wrap">
+  <div id="game">
+    <canvas id="scene" width="400" height="236"></canvas>
+    <div id="frame-line"></div>
+
+    <div id="hud" class="hidden">
+      <div id="hud-date" class="panel"></div>
+      <div id="hud-stats" class="panel"></div>
+    </div>
+    <div id="sys" class="hidden"></div>
+
+    <div id="msg" class="panel hidden">
+      <div id="msg-name"></div>
+      <div id="msg-text"></div>
+      <div id="msg-next">▼</div>
+    </div>
+    <div id="cmd" class="panel hidden"></div>
+    <div id="choices" class="panel hidden"></div>
+
+    <div id="overlay" class="hidden"></div>
+    <div id="toast"></div>
+    <div id="fade"></div>
+    <button id="music-btn">♪ BGM</button>
+  </div>
+</div>
+<script src="js/art.js?v=14"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/events.js?v=14"></script>
+<script src="js/minigames.js?v=14"></script>
+<script src="js/engine.js?v=14"></script>
+<script src="js/game.js?v=14"></script>
+</body>
+</html>
