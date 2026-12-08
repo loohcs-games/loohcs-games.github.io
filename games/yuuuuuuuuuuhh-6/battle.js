@@ -10,6 +10,13 @@ const RR=(a,b)=>a+Math.random()*(b-a);
 const RP=a=>a[Math.floor(Math.random()*a.length)];
 const r2=v=>Math.round(v*100)/100;
 // ---- network (PeerJS, host-authoritative) ----
+const GAME_VER='2026-12-08b';
+// STUN + free public TURN relay (used only when a direct connection is blocked)
+const PEER_OPTS={debug:0,config:{iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
+  {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]}};
 const NET={mode:'solo',peer:null,conns:new Map(),conn:null,myId:'h',code:'',lobby:[]};
 const hostSim=()=>NET.mode!=='client';
 function send(m){ if(NET.mode==='client'&&NET.conn&&NET.conn.open) NET.conn.send(m); }
@@ -895,6 +902,7 @@ function onKillMsg(m){
 // host side
 function onHostMsg(c,m){
   if(m.t==='hello'){
+    if(m.v!==GAME_VER){ c.send({t:'old',v:GAME_VER}); setTimeout(()=>c.close(),1500); showToast('⚠ 古いバージョンの人が入ろうとしたよ（更新してもらってね）'); return; }
     if(NET.lobby.length>=8){ c.send({t:'full'}); return; }
     const id='c'+(++NET.cid); c.fid=id; NET.conns.set(id,c); NET.lobby.push({id,name:(m.name||'ゲスト').slice(0,8)});
     c.send({t:'welcome',id,playing:B.on}); lobbyUpdate(); chime(1); if(B.on) showToast('👋 '+NET.lobby[NET.lobby.length-1].name+' が部屋に入ったよ（次の試合から参加）'); return;
@@ -921,7 +929,8 @@ function onClientMsg(m){
   switch(m.t){
     case 'welcome': NET.myId=m.id; lmsg(''); $('lDiff').style.display='none'; $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lGo').style.display='none'; $('lBotsL').style.display='none'; $('lRoomTitle').textContent='部屋'; $('lHint').textContent=m.playing?'いま試合中だよ。次の試合から参加できるので待っててね…':'ホストがスタートするのを待っています…'; try{ localStorage.setItem('hidamari_lastroom',NET.code); }catch(e){} break;
     case 'lobby': $('lCodeShow').textContent=NET.code; renderList(m.players); break;
-    case 'full': lmsg('その部屋はもう始まっているか満員です'); break;
+    case 'full': lmsg('その部屋は満員です'); break;
+    case 'old': lmsg('ホストとゲームのバージョンがちがうよ。ページを再読み込み（⌘+Shift+R）してからもう一度入ってね'); break;
     case 'start': if(B.on) resetMatch(); lob.style.display='none'; beginClient(m); break;
     case 'lootInit': if(B.on) for(const [id,it,x,y,z] of m.l) if(!lootById(id)) spawnLoot(it,x,y,z,id); break;
     case 'snap': applySnap(m); break;
@@ -948,18 +957,19 @@ function hostRoom(){
   NET.mode='host'; NET.myId='h'; NET.hostName=myName(); NET.cid=0; NET.lobby=[];
   if(!NET.code){ let sv=''; try{ sv=localStorage.getItem('hidamari_myroom')||''; }catch(e){} NET.code=/^[A-Z0-9]{4}$/.test(sv)?sv:genCode(); NET.tries=0; }
   lmsg('部屋をつくっています…');
-  const peer=new Peer('hidamari-zaka-'+NET.code,{debug:0}); NET.peer=peer;
+  const peer=new Peer('hidamari-zaka-'+NET.code,PEER_OPTS); NET.peer=peer;
   peer.on('open',()=>{ lmsg(''); try{ localStorage.setItem('hidamari_myroom',NET.code); }catch(e){} $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; $('lHint').textContent='このコードを友達に教えてね（次からも同じコードだよ）'; lobbyUpdate(); });
-  peer.on('error',e=>{ if(e.type==='unavailable-id'){ peer.destroy(); NET.tries=(NET.tries||0)+1; if(NET.tries<=3){ lmsg('前の部屋を準備中…（'+NET.tries+'/3）'); setTimeout(hostRoom,2500); } else { NET.code=genCode(); NET.tries=0; hostRoom(); } } else lmsg('接続エラー: '+e.type); });
-  peer.on('connection',c=>{ c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); c.on('error',e=>console.warn('conn error',e)); });
+  peer.on('error',e=>{ if(e.type==='unavailable-id'){ peer.destroy(); NET.tries=(NET.tries||0)+1; if(NET.tries<=3){ lmsg('前の部屋を準備中…（'+NET.tries+'/3）'); setTimeout(hostRoom,2500); } else { const old=NET.code; NET.code=genCode(); NET.tries=0; showToast('⚠ 前の部屋コード '+old+' が使えなかったので、新しいコードにしたよ'); hostRoom(); } } else lmsg('接続エラー: '+e.type); });
+  peer.on('connection',c=>{ const tm=setTimeout(()=>{ if(!c.open) showToast('⚠ だれかが入ろうとしたけど、つながらなかった（ネットワークのせいかも）'); },15000); c.on('open',()=>clearTimeout(tm)); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); c.on('error',e=>console.warn('conn error',e)); });
 }
 function joinRoom(){
   if(!needPeer()) return; const code=($('lCode').value||'').trim().toUpperCase(); if(code.length!==4){ lmsg('4文字の部屋コードを入れてね'); return; }
   initAudio(); NET.mode='client'; NET.code=code; const name=myName();
   lmsg('つないでいます…');
-  const peer=new Peer({debug:0}); NET.peer=peer;
+  const peer=new Peer(PEER_OPTS); NET.peer=peer;
+  clearTimeout(NET.joinT); NET.joinT=setTimeout(()=>{ if(NET.mode==='client'&&!NET.myId.startsWith('c')) lmsg('つながらない…（コードが合っているか、ホストが部屋を開いているか確認してね。学校などのWi-Fiだとつながりにくいことがあるので、スマホのテザリングも試してみて）'); },14000);
   peer.on('open',()=>{ const c=peer.connect('hidamari-zaka-'+code,{reliable:true}); NET.conn=c;
-    c.on('open',()=>c.send({t:'hello',name}));
+    c.on('open',()=>c.send({t:'hello',name,v:GAME_VER}));
     c.on('data',onClientMsg);
     c.on('close',()=>{ if(B.on&&!ended){ ended=true; $('bRank').textContent='接続が切れました'; $('bRes2').textContent='ホストとの通信が切れちゃった'; $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock(); } else if(!B.on){ lmsg('部屋との接続が切れました'); $('lMenu').style.display='flex'; $('lRoom').style.display='none'; } }); });
   peer.on('error',e=>{ lmsg(e.type==='peer-unavailable'?'その部屋が見つかりません（コードを確認してね）':'接続エラー: '+e.type); });
