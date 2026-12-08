@@ -48,6 +48,9 @@ const css=`
 #bResult{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(20,15,30,.55);color:#fff;gap:8px;text-align:center}
 #bResult .rk{font-size:58px;font-weight:bold;letter-spacing:.1em;text-shadow:0 4px 18px rgba(0,0,0,.5)}
 #bResult button{font:inherit;font-size:18px;font-weight:bold;padding:10px 34px;border:0;border-radius:24px;background:#e0663a;color:#fff;box-shadow:0 4px 0 #a8431f;cursor:pointer;margin:4px}
+#bSpecBar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:rgba(28,30,40,.7);color:#fff;font-weight:bold;padding:8px 12px;border-radius:14px;z-index:8}
+#bSpecBar button{font:inherit;font-weight:bold;font-size:15px;border:0;border-radius:10px;padding:7px 13px;background:rgba(255,255,255,.2);color:#fff;cursor:pointer}
+#bSpecName{min-width:150px;text-align:center}
 #bTouch{display:none}.isTouch #bui.on #bTouch{display:block}
 #tFire{right:22px;bottom:200px;width:86px;height:86px;background:rgba(224,70,60,.45)}
 #tAim{right:120px;bottom:150px;width:62px;height:62px;font-size:12px}
@@ -66,6 +69,10 @@ const css=`
 #lList{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:30px}
 #lList span{background:#f1e4cf;padding:4px 10px;border-radius:14px;font-size:14px}
 #lMsg{font-size:13px;color:#b8453a;min-height:18px}
+#lobby .dbtn{padding:5px 10px;border-radius:12px;background:#f1e4cf;cursor:pointer;font-weight:bold}
+#lobby .dbtn.on{background:#e0663a;color:#fff}
+.hpb{position:fixed;width:50px;height:7px;transform:translate(-50%,-100%);background:rgba(0,0,0,.55);border-radius:4px;overflow:hidden;pointer-events:none;display:none}
+.hpb i{position:absolute;left:0;top:0;bottom:0;background:#5fd35f}.hpb b{position:absolute;top:0;bottom:0;background:#4aa3ff}
 .ntag{position:fixed;transform:translate(-50%,-100%);color:#fff;font-size:12px;font-weight:bold;background:rgba(122,75,214,.75);padding:2px 8px;border-radius:8px;pointer-events:none;display:none;white-space:nowrap}
 #cross.battle{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:transparent;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .isTouch #bBottom{bottom:6px}.isTouch #bBars{width:200px}.isTouch .slot{width:50px;height:42px;font-size:9px}
@@ -77,13 +84,15 @@ const ui=document.createElement('div'); ui.id='bui'; ui.innerHTML=`
 <div id="bFeed"></div><div id="bPrompt"></div><div id="bInfo"></div>
 <div id="bBottom"><div id="bAmmo"></div><div id="bBars"><div class="bbar"><div id="bSh" class="fill bsh"></div><span id="bShT"></span></div><div class="bbar"><div id="bHp" class="fill bhp"></div><span id="bHpT"></span></div></div><div id="bSlots"></div></div>
 <div id="bHit">✕</div><div id="bScope"></div><div id="bStormTint"></div><div id="bDmg"></div><div id="bHeal"><div></div></div>
-<div id="bResult"><div class="rk" id="bRank"></div><div id="bRes2"></div><div><button id="bAgain">もう一度</button><button id="bBack">さんぽに戻る</button></div></div>
+<div id="bResult"><div class="rk" id="bRank"></div><div id="bRes2"></div><div id="bWin" style="font-size:18px;font-weight:bold"></div><div><button id="bSpec" style="background:#2fa7b8;box-shadow:0 4px 0 #1f7480">👀 観戦する</button><button id="bAgain">もう一度</button><button id="bBack">さんぽに戻る</button></div><div id="bWait" style="font-size:14px;opacity:.9"></div></div>
+<div id="bSpecBar"><button id="bSpecPrev">◀</button><span id="bSpecName"></span><button id="bSpecNext">▶</button><button id="bSpecRes">結果</button></div>
 <div id="bTouch"><div class="tbtn" id="tFire">撃つ</div><div class="tbtn" id="tAim">ねらう</div><div class="tbtn" id="tReload">リロード</div><div class="tbtn" id="tPick">拾う</div></div>`;
 document.body.appendChild(ui);
 const lob=document.createElement('div'); lob.id='lobby'; lob.innerHTML=`<div class="card">
 <h2>バトル</h2>
 <input id="lName" maxlength="8" placeholder="なまえ">
 <div id="lMenu" style="display:flex;flex-direction:column;gap:10px">
+  <div id="lDiff" style="font-size:14px;display:flex;gap:6px;align-items:center;justify-content:center">CPUの強さ <span class="dbtn" data-d="easy">かんたん</span><span class="dbtn" data-d="normal">ふつう</span><span class="dbtn" data-d="hard">むずかしい</span></div>
   <button id="lSolo">🤖 CPUとたたかう</button>
   <button id="lHost" class="purple">🏠 部屋をつくる（友達と）</button>
   <div class="row"><input id="lCode" maxlength="4" placeholder="部屋コード" style="text-transform:uppercase"><button id="lJoin" class="purple">入る</button></div>
@@ -104,10 +113,10 @@ if(location.search.includes('battle')){ const b=$('bStart'); b.style.transform='
 // ------------------------------------------------------------ data
 const RAR=[{n:'コモン',c:'#b9b9b9',m:1},{n:'レア',c:'#4aa3ff',m:1.1},{n:'エピック',c:'#b36bff',m:1.2},{n:'レジェンド',c:'#ffb52e',m:1.32}];
 const WP={
-  pistol: {name:'ピストル',dmg:24,rate:0.22,mag:12,reload:1.2,spread:0.018,pellets:1,range:150,auto:false,len:0.36,pref:18},
-  smg:    {name:'サブマシンガン',dmg:13,rate:0.075,mag:28,reload:1.7,spread:0.05,pellets:1,range:110,auto:true,len:0.55,pref:10},
-  rifle:  {name:'アサルトライフル',dmg:19,rate:0.12,mag:30,reload:2.0,spread:0.03,pellets:1,range:220,auto:true,len:0.8,pref:25},
-  shotgun:{name:'ショットガン',dmg:10,rate:0.85,mag:5,reload:2.6,spread:0.1,pellets:9,range:45,auto:false,len:0.75,pref:6},
+  pistol: {name:'ピストル',dmg:24,rate:0.22,mag:12,reload:1.2,spread:0.012,pellets:1,range:150,auto:false,len:0.36,pref:18},
+  smg:    {name:'サブマシンガン',dmg:13,rate:0.075,mag:28,reload:1.7,spread:0.034,pellets:1,range:110,auto:true,len:0.55,pref:10},
+  rifle:  {name:'アサルトライフル',dmg:19,rate:0.12,mag:30,reload:2.0,spread:0.02,pellets:1,range:220,auto:true,len:0.8,pref:25},
+  shotgun:{name:'ショットガン',dmg:10,rate:0.85,mag:5,reload:2.6,spread:0.085,pellets:9,range:45,auto:false,len:0.75,pref:6},
   sniper: {name:'スナイパー',dmg:100,rate:1.3,mag:1,reload:2.1,spread:0.002,pellets:1,range:500,auto:false,len:1.1,pref:70,scope:true},
 };
 const WTYPES=['pistol','smg','rifle','shotgun','sniper'], WWEIGHT=[30,20,25,17,8], RWEIGHT=[50,30,15,5];
@@ -165,6 +174,8 @@ function makeShip(){
 let fighters=[], me=null, loot=[], ship=null, storm=null, tGame=0, alive=0, ended=false, spots=[];
 const fx=[]; // short-lived effects
 const NFIGHT=16;
+const DIFF={easy:{skill:0.55,react:1.9,pause:0.35},normal:{skill:1,react:1,pause:0},hard:{skill:1.45,react:0.6,pause:0}};
+let diff='normal'; try{ const d=localStorage.getItem('hidamari_diff'); if(DIFF[d]) diff=d; }catch(e){}
 const byId=id=>fighters.find(f=>f.id===id);
 function newFighter(isPlayer,name,ch){
   return {isPlayer,name,ch,hp:100,sh:0,alive:true,slots:[null,null,null,null,null],cur:0,cool:0,reloadT:0,healT:0,kills:0,
@@ -208,14 +219,15 @@ function rayWorld(o,d,maxT){
   }
   return best;
 }
-function rayFighters(o,d,maxT,skip){
+function rayFighters(o,d,maxT,skip,big){
+  const hr=big?0.33:0.26, br=big?[[0.6,0.46],[1.18,0.5]]:[[0.55,0.36],[1.15,0.4]];
   let hit=null;
   for(const f of fighters){
     if(f===skip||!f.alive||f.state==='ship') continue;
     const fy=f.y;
-    const th=raySphere(o.x,o.y,o.z,d.x,d.y,d.z,f.x,fy+1.72,f.z,0.26);
+    const th=raySphere(o.x,o.y,o.z,d.x,d.y,d.z,f.x,fy+1.72,f.z,hr);
     if(th>=0&&th<maxT&&(!hit||th<hit.t)) hit={f,t:th,head:true};
-    for(const [hy,r] of [[0.55,0.36],[1.15,0.4]]){
+    for(const [hy,r] of br){
       const t=raySphere(o.x,o.y,o.z,d.x,d.y,d.z,f.x,fy+hy,f.z,r);
       if(t>=0&&t<maxT&&(!hit||t<hit.t)) hit={f,t,head:false};
     }
@@ -284,6 +296,7 @@ function buildSpots(){
     if(solids.some(o=>o!==s&&o.base>=s.wallTop-0.5&&s.cx>o.minX-0.6&&s.cx<o.maxX+0.6&&s.cz>o.minZ-0.6&&s.cz<o.maxZ+0.6)){
       const x=s.minX+0.8, z=s.minZ+0.8; if(!solids.some(o=>o!==s&&o.base>=s.wallTop-0.5&&x>o.minX-0.5&&x<o.maxX+0.5&&z>o.minZ-0.5&&z<o.maxZ+0.5)) spots.push({x,y:s.wallTop,z,minR:1});
     } else spots.push({x:s.cx,y:s.wallTop,z:s.cz,minR:1}); }
+  for(const h of OPEN_HOUSES){ if(h.spot) spots.push({x:h.spot[0],y:h.groundY+0.06,z:h.spot[1],minR:1}); if(h.table) spots.push({x:h.table.x,y:h.table.y,z:h.table.z,minR:0}); }
   for(const [x,y,z,r] of [[TW.x+1,TW.top,TW.z,2],[WM.x+1,WM.y+12.5,WM.z,2],[LH.x,LH.top,LH.z+1.2,2],[ISLE.x,ISLE.top,ISLE.z,3],[BAL.x,BAL.top,BAL.z,3],[PIER.x,PIER.y,PIER.z1-3,1],[SPRING.x+2,SPRING.y+0.2,SPRING.z+5,1],[ISLE.x+2,gh(ISLE.x+2,ISLE.z+3),ISLE.z+3,1]])
     spots.push({x,y,z,minR:r});
   for(let i=0;i<900&&spots.length<230;i++){ const x=RR(-165,165), z=RR(-185,150), h=gh(x,z); if(h<SEA+1||inVillage(x,z)||insideAny(x,z,0.9)) continue; spots.push({x,y:h,z,minR:0}); }
@@ -331,29 +344,43 @@ function fire(f,origin,dir,spreadMul){
   const mz=muzzleWorld(f), mul=RAR[it.rar].m, segs=[];
   for(let p=0;p<w.pellets;p++){
     const d=jitter(dir,w.spread*spreadMul);
-    const wt=rayWorld(origin,d,w.range), hf=rayFighters(origin,d,wt,f);
+    const wt=rayWorld(origin,d,w.range); let hf=rayFighters(origin,d,wt,f,f.isPlayer);
+    if(!hf&&f.isPlayer&&OPTS.aimAssist) hf=nearMiss(origin,d,wt,f,it.type==='sniper'?1.0:0.75);
     const endT=hf?hf.t:wt, end=origin.clone().addScaledVector(d,endT);
     tracer(mz,end,f.isPlayer); segs.push([mz.x,mz.y,mz.z,end.x,end.y,end.z].map(r2));
     if(hf){
       let dmg=w.dmg*mul*(hf.head?(it.type==='sniper'?2:1.6):1);
       if(it.type==='shotgun') dmg*=clamp(1.35-hf.t/28,0.25,1.25);
       dmg=Math.max(1,Math.round(dmg));
-      if(NET.mode==='client'){ send({t:'hit',id:hf.f.id,d:dmg,h:hf.head}); dmgNum(end,dmg,hf.head,hf.f.sh>0); hitMark(); hitSound(); }
+      if(NET.mode==='client'){ send({t:'hit',id:hf.f.id,d:dmg,h:hf.head}); dmgNum(end,dmg,hf.head,hf.f.sh>0); hitMark(); hitSound(); hf.f.hpT=T+3; }
       else damage(hf.f,dmg,f,hf.head,end);
     } else if(wt<w.range) puff(end,'#d8cdb8',0.5);
   }
   flash(mz); gunSound(it.type,f); netShot(f,segs,it.type);
-  if(f.isPlayer){ cam.pitch-=({sniper:0.05,shotgun:0.04,pistol:0.015}[it.type]||0.008); renderAmmo(); }
+  if(f.isPlayer){ cam.pitch-=({sniper:0.03,shotgun:0.02,pistol:0.007}[it.type]||0.003); me.lastShot=T; renderAmmo(); }
   if(it.ammo<=0) startReload(f);
   return true;
 }
 function netShot(f,segs,w){ if(NET.mode==='host') bcast({t:'shot',by:f.id,w,s:segs}); else if(NET.mode==='client'&&f.isPlayer) send({t:'shot',w,s:segs}); }
 function showShot(by,w,segs){ const f=byId(by); if(!f||f.isPlayer) return; for(const q of segs) tracer(V(q[0],q[1],q[2]),V(q[3],q[4],q[5]),false); if(segs[0]) flash(V(segs[0][0],segs[0][1],segs[0][2])); gunSound(w,f); }
+// bullet magnetism: a shot that passes close to an enemy's chest counts as a body hit
+function nearMiss(o,d,maxT,skip,rad){
+  let best=null;
+  for(const t of fighters){
+    if(t===skip||!t.alive||t.state==='ship') continue;
+    const cx=t.x-o.x, cy=t.y+1.0-o.y, cz=t.z-o.z, along=cx*d.x+cy*d.y+cz*d.z;
+    if(along<=0||along>=maxT) continue;
+    const px=cx-d.x*along, py=cy-d.y*along, pz=cz-d.z*along, dist=Math.hypot(px,py,pz);
+    const r=rad*(1+along/120);
+    if(dist<r&&(!best||along<best.t)) best={f:t,t:along,head:false};
+  }
+  return best;
+}
 function startReload(f){ const it=f.slots[f.cur]; if(!it||it.kind!=='gun'||f.reloadT>0||it.ammo>=WP[it.type].mag) return; f.reloadT=WP[it.type].reload; if(f.isPlayer) renderAmmo(); }
 function damage(t,amount,att,head,at){
   if(!t.alive||ended&&t.isPlayer) return;
   let a=amount; const s=Math.min(t.sh,a); t.sh-=s; a-=s; t.hp-=a;
-  if(att&&att.isPlayer){ dmgNum(at||V(t.x,t.y+1.8,t.z),amount,head,s>0&&a===0); hitMark(); hitSound(); }
+  if(att&&att.isPlayer){ dmgNum(at||V(t.x,t.y+1.8,t.z),amount,head,s>0&&a===0); hitMark(); hitSound(); t.hpT=T+3; }
   if(t.isPlayer){ dmgFlash(); renderBars(); }
   if(t.kind==='remote'){ const c=NET.conns.get(t.id); if(c&&c.open) c.send({t:'dmg'}); }
   if(!t.isPlayer&&att&&att!==t) { if(!t.target||Math.random()<0.6) t.target=att; t.react=Math.min(t.react,0.25); }
@@ -375,7 +402,7 @@ function kill(t,att,why){
   checkWin();
   renderTop();
 }
-function checkWin(){ if(winDone||alive>1) return; winDone=true; const w=fighters.find(f=>f.alive); bcast({t:'end',w:w?w.id:null}); if(w&&w.isPlayer) setTimeout(()=>finish(true),900); }
+function checkWin(){ if(winDone||alive>1) return; winDone=true; const w=fighters.find(f=>f.alive); bcast({t:'end',w:w?w.id:null,n:w?w.name:''}); if(w&&w.isPlayer) setTimeout(()=>finish(true),900); onMatchEnd(w?w.name:'',w&&w.isPlayer); if(NET.mode==='host'&&!(w&&w.isPlayer)){ $('bAgain').style.display='inline-block'; $('bWait').textContent=''; } }
 
 // ------------------------------------------------------------ effects
 const lineMatP=new THREE.LineBasicMaterial({color:'#fff3b0',transparent:true}), lineMatB=new THREE.LineBasicMaterial({color:'#ffd0a0',transparent:true});
@@ -473,7 +500,7 @@ function buildFighter(d){
   const f=newFighter(false,d.name,ch); f.id=d.id; f.human=!!d.human; f.kind=hostSim()?(d.human?'remote':'bot'):'puppet';
   const can=new THREE.Mesh(glider.geometry,new THREE.MeshToonMaterial({color:d.col.shirt||'#e2553a',gradientMap:grad,side:THREE.DoubleSide}));
   can.rotation.x=-Math.PI/2; can.position.y=0.8; can.visible=false; ch.g.add(can); f.canopy=can;
-  f.skill=RR(0.7,1.3); f.jumpAt=RR(0.12,0.92)*34;
+  f.skill=RR(0.7,1.3)*DIFF[diff].skill; f.jumpAt=RR(0.12,0.92)*34;
   if(d.human){ const tag=document.createElement('div'); tag.className='ntag'; tag.textContent=d.name; document.body.appendChild(tag); f.tag=tag; }
   return f;
 }
@@ -509,7 +536,7 @@ function botThink(b){
   const range=hasGun?(b.slots.some(s=>s&&s.type==='sniper')?140:85):20;
   const cands=fighters.filter(f=>f!==b&&f.alive&&f.state==='play').map(f=>({f,d:Math.hypot(f.x-b.x,f.y-b.y,f.z-b.z)})).filter(c=>c.d<range).sort((a,c)=>a.d-c.d).slice(0,3);
   for(const c of cands){ if(los(b,c.f)){ best=c.f; bd=c.d; break; } }
-  if(best!==b.target){ b.react=(0.35+Math.random()*0.5)/b.skill; }
+  if(best!==b.target){ b.react=(0.35+Math.random()*0.5)/b.skill*DIFF[diff].react; }
   b.target=best;
   // goal
   b.goal=null;
@@ -553,7 +580,7 @@ function botUpdate(b,dt){
       const o=eye(b), tgt=V(t.x+t.vx*0.06*d/30,t.y+1.15,t.z+t.vz*0.06*d/30), dir=tgt.sub(o).normalize();
       const err=(0.025+d*0.0009)/b.skill; const dj=jitter(dir,err);
       fire(b,o,dj,0.9);
-      if(!WP[it.type].auto) b.cool+=RR(0.1,0.5);
+      if(!WP[it.type].auto) b.cool+=RR(0.1,0.5); b.cool+=DIFF[diff].pause*RR(0.5,1.5);
     }
   } else if(b.goal){
     const dx=b.goal.x-b.x, dz=b.goal.z-b.z, d=Math.hypot(dx,dz);
@@ -589,7 +616,7 @@ let healHold=false;
 ACT_HANDLERS.push((a,down)=>{
   if(!B.on||!me) return;
   if(a==='fire'){ fireHeld=down; if(down) firePressed=true; return; }
-  if(a==='aim'){ aim=down; return; }
+  if(a==='aim'){ if(OPTS.aimToggle){ if(down) aim=!aim; } else aim=down; return; }
   if(a==='heal'){
     if(down){ if(!me.alive||me.state!=='play'||CARS.driving) return; const i=bestHealSlot(); if(i<0){ showToast(me.slots.some(s=>s&&s.kind==='heal')?'いまは回復できない（もう満タン）':'回復アイテムを持っていないよ（➕を拾ってね）'); return; }
       if(i!==me.cur) switchSlot(i); healHold=true; fireHeld=true; firePressed=true; }
@@ -600,6 +627,8 @@ ACT_HANDLERS.push((a,down)=>{
   if(a==='pick') pickNearest(true);
   else if(a==='reload') startReload(me);
   else if(a.startsWith('slot')) switchSlot(+a.slice(4)-1);
+  else if(a==='nextWep') cycleSlot(1);
+  else if(a==='prevWep') cycleSlot(-1);
 });
 function bestHealSlot(){
   let best=-1,score=0;
@@ -610,8 +639,14 @@ function bestHealSlot(){
   return best;
 }
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{ if(!B.on||!me) return; switchSlot((me.cur+(e.deltaY>0?1:4))%5); },{passive:true});
-function switchSlot(i){ if(i===me.cur) return; me.cur=i; equip(me); renderAmmo(); }
+// wheel / trackpad: add up the scroll and switch one weapon at a time
+let wheelAcc=0, wheelT=-1e9, wheelLast=-1e9;
+canvas.addEventListener('wheel',e=>{ if(!B.on||!me||!me.alive) return;
+  const now=performance.now(); if(now-wheelLast>300) wheelAcc=0; wheelLast=now;
+  wheelAcc+=e.deltaY; if(Math.abs(wheelAcc)<45||now-wheelT<170) return;
+  cycleSlot(wheelAcc>0?1:-1); wheelAcc=0; wheelT=now; },{passive:true});
+function cycleSlot(dir){ for(let k=1;k<=5;k++){ const i=(me.cur+dir*k+50)%5; if(me.slots[i]){ switchSlot(i); return; } } }
+function switchSlot(i){ if(i===me.cur) return; me.cur=i; equip(me); renderAmmo(); const it=me.slots[i]; if(it) showToast((it.kind==='gun'?'🔫 ':'➕ ')+iname(it)+(it.kind==='gun'?'（'+RAR[it.rar].n+'）':'')); }
 const tb=(id,down,up)=>{ const el=$(id); el.addEventListener('touchstart',e=>{e.preventDefault();down();}); if(up) el.addEventListener('touchend',e=>{e.preventDefault();up();}); };
 tb('tFire',()=>{fireHeld=true;firePressed=true;},()=>{fireHeld=false;});
 tb('tAim',()=>{aim=!aim; $('tAim').style.background=aim?'rgba(224,102,58,.6)':'';});
@@ -634,6 +669,38 @@ function receiveItem(it,swap){
   if(swap){ const old=me.slots[me.cur]; me.slots[me.cur]=it; if(old) send(dropMsg(old)); equip(me); }
   else if(!giveItem(me,it)) send(dropMsg(it));
   chime(2); renderSlots(); renderAmmo();
+}
+// ------------------------------------------------------------ aim assist / enemy hp bars
+const assistLos=new Map();
+function aimAssist(dt,gun){
+  if(!OPTS.aimAssist||!gun||!(aim||fireHeld)) return;
+  const o=camera.position, fwd=new THREE.Vector3(); camera.getWorldDirection(fwd);
+  const maxA=(aim?0.14:0.1), range=gun.type==='sniper'?220:(gun.type==='shotgun'?25:90);
+  let best=null, bestA=maxA, bestV=null;
+  for(const f of fighters){
+    if(f===me||!f.alive||f.state!=='play') continue;
+    const v=new THREE.Vector3(f.x,f.y+1.15,f.z).sub(o); const L=v.length(); if(L>range||L<1.5) continue; v.divideScalar(L);
+    const a=Math.acos(clamp(v.dot(fwd),-1,1)); if(a>=bestA) continue;
+    let c=assistLos.get(f); if(!c||T-c.t>0.25){ c={t:T,ok:los(me,f)}; assistLos.set(f,c); }
+    if(!c.ok) continue; best=f; bestA=a; bestV=v;
+  }
+  if(!best) return;
+  const k=Math.min(1,dt*(aim?7:4.5))*(1-bestA/maxA*0.4);
+  cam.yaw=lerpAngle(cam.yaw,Math.atan2(-bestV.x,-bestV.z),k);
+  cam.pitch+=(clamp(-Math.asin(bestV.y),-1.3,1.3)-cam.pitch)*k;
+}
+function updHpBars(){
+  for(const f of fighters){
+    if(f.isPlayer) continue;
+    const show=f.alive&&f.hpT&&f.hpT>T&&f.state==='play';
+    if(!show){ if(f.hpb) f.hpb.style.display='none'; continue; }
+    if(!f.hpb){ f.hpb=document.createElement('div'); f.hpb.className='hpb'; f.hpb.innerHTML='<i></i><b></b>'; document.body.appendChild(f.hpb); }
+    tmp.set(f.x,f.y+2.15,f.z).project(camera);
+    if(tmp.z>1||Math.abs(tmp.x)>1.05||Math.abs(tmp.y)>1.05){ f.hpb.style.display='none'; continue; }
+    f.hpb.style.display='block'; f.hpb.style.left=((tmp.x+1)/2*innerWidth)+'px'; f.hpb.style.top=((1-tmp.y)/2*innerHeight)+'px';
+    const hp=clamp(f.hp,0,100), sh=clamp(f.sh,0,100);
+    f.hpb.firstChild.style.width=hp/2+'%'; f.hpb.lastChild.style.left=hp/2+'%'; f.hpb.lastChild.style.width=sh/2+'%';
+  }
 }
 // ------------------------------------------------------------ HUD
 let lastTop='';
@@ -695,6 +762,12 @@ B.post=dt=>{
   B.side=playing&&!CARS.driving?0.75:0; B.dist=CARS.driving?8.5:st==='ship'?36:(st==='sky'?9:(playing&&aim?2.6:4.4));
   const fov=scoped?14:(playing&&aim?46:62); if(Math.abs(camera.fov-fov)>0.05){ camera.fov+=(fov-camera.fov)*Math.min(1,dt*14); camera.updateProjectionMatrix(); }
   $('cross').style.display=playing&&!scoped?'block':'none';
+  // crosshair turns red when it is on an enemy
+  if(playing&&gun&&((B.crossT=(B.crossT||0)+1)%3===0)){
+    const o=camera.position.clone(), d=new THREE.Vector3(); camera.getWorldDirection(d);
+    const rng=WP[gun.type].range, ht=rayFighters(o,d,rng,me,true), on=ht&&rayWorld(o,d,ht.t)>=ht.t-0.3;
+    $('cross').style.borderColor=on?'#ff5a4a':'#fff';
+  }
   if(playing&&!CARS.driving){
     // heading & pose
     const holding=!!it&&!P.gliding&&!P.climbing&&!P.swim;
@@ -705,7 +778,7 @@ B.post=dt=>{
       const o=camera.position.clone(), d=new THREE.Vector3(); camera.getWorldDirection(d);
       const along=(P.x-o.x)*d.x+(P.y+1.4-o.y)*d.y+(P.z-o.z)*d.z; if(along>0) o.addScaledVector(d,along);
       const moving=Math.hypot(P.vx,P.vz)>1;
-      let sm=(aim?0.45:1)*(moving?1.4:1)*(P.grounded?1:2);
+      let sm=(aim?0.3:0.75)*(moving?1.15:1)*(P.grounded?1:1.4); if(T-(me.lastShot||-9)>0.45) sm*=0.25;
       if(gun.type==='sniper'&&!scoped) sm=35;
       fire(me,o,d,sm);
     }
@@ -737,6 +810,9 @@ B.post=dt=>{
     if(NET.mode==='host') sendSnaps();
     else if(me.alive) send({t:'st',x:r2(P.x),y:r2(P.y),z:r2(P.z),h:r2(me.heading),p:r2(me.pitch),m:me.mode,hs:r2(me.hs),ik:itemKey(me),gl:me.gl,s:me.state,c:CARS.myPose()}); }
   // loot spin
+  if(playing&&!CARS.driving) aimAssist(dt,gun);
+  updSpectate();
+  updHpBars();
   for(const L of loot){ L.m.rotation.y+=dt*1.5; L.m.position.y=0.55+Math.sin(T*2+L.ph)*0.08; }
   updFx(dt);
   renderTop();
@@ -794,14 +870,14 @@ function beginClient(m){
   afterBegin();
 }
 function sendSnaps(){
-  const f=fighters.map(f=>[f.id,r2(f.x),r2(f.y),r2(f.z),r2(f.heading),r2(f.pitch||0),f.mode||'idle',f.alive?1:0,itemKey(f),f.gl?1:0,f.state,r2(f.hs||0),...(f.kind==='me'?CARS.myPose():[f.carId,r2(f.carH),r2(f.carP),r2(f.carR)])]);
+  const f=fighters.map(f=>[f.id,r2(f.x),r2(f.y),r2(f.z),r2(f.heading),r2(f.pitch||0),f.mode||'idle',f.alive?1:0,itemKey(f),f.gl?1:0,f.state,r2(f.hs||0),...(f.kind==='me'?CARS.myPose():[f.carId,r2(f.carH),r2(f.carP),r2(f.carR)]),Math.ceil(f.hp),Math.ceil(f.sh)]);
   const s=[r2(storm.x),r2(storm.z),r2(storm.r),storm.stage,storm.i,r2(storm.t),storm.next?r2(storm.next.x):null,storm.next?r2(storm.next.z):0,storm.next?storm.next.r:0];
   for(const [id,c] of NET.conns){ if(!c.open) continue; const rf=byId(id); c.send({t:'snap',f,s,a:alive,y:rf?[Math.ceil(rf.hp),Math.ceil(rf.sh),rf.kills]:null}); }
 }
 function applySnap(m){
   if(!B.on) return;
   for(const a of m.f){ const f=byId(a[0]); if(!f||f===me) continue;
-    f.nx=a[1]; f.ny=a[2]; f.nz=a[3]; f.heading=a[4]; f.pitch=a[5]; f.mode=a[6]; setItemKey(f,a[8]); f.gl=!!a[9]; f.state=a[10]; f.hs=a[11]; f.carId=a[12]; f.carH=a[13]; f.carP=a[14]; f.carR=a[15]; }
+    f.nx=a[1]; f.ny=a[2]; f.nz=a[3]; f.heading=a[4]; f.pitch=a[5]; f.mode=a[6]; setItemKey(f,a[8]); f.gl=!!a[9]; f.state=a[10]; f.hs=a[11]; f.carId=a[12]; f.carH=a[13]; f.carP=a[14]; f.carR=a[15]; if(a[16]!==undefined){ f.hp=a[16]; f.sh=a[17]; } }
   const s=m.s, prev=storm.stage;
   storm.x=s[0]; storm.z=s[1]; storm.r=s[2]; storm.stage=s[3]; storm.i=s[4]; storm.t=s[5]; storm.next=s[6]===null?null:{x:s[6],z:s[7],r:s[8]};
   if(prev!=='shrink'&&storm.stage==='shrink') showBanner('嵐が せまってくる！','STORM');
@@ -819,10 +895,9 @@ function onKillMsg(m){
 // host side
 function onHostMsg(c,m){
   if(m.t==='hello'){
-    if(B.on){ c.send({t:'full'}); setTimeout(()=>c.close(),800); return; }
     if(NET.lobby.length>=8){ c.send({t:'full'}); return; }
     const id='c'+(++NET.cid); c.fid=id; NET.conns.set(id,c); NET.lobby.push({id,name:(m.name||'ゲスト').slice(0,8)});
-    c.send({t:'welcome',id}); lobbyUpdate(); chime(1); return;
+    c.send({t:'welcome',id,playing:B.on}); lobbyUpdate(); chime(1); if(B.on) showToast('👋 '+NET.lobby[NET.lobby.length-1].name+' が部屋に入ったよ（次の試合から参加）'); return;
   }
   if(!B.on) return;
   const f=byId(c.fid);
@@ -838,16 +913,16 @@ function onHostMsg(c,m){
 }
 function onHostLeave(c){
   if(!c.fid) return; NET.conns.delete(c.fid);
+  NET.lobby=NET.lobby.filter(p=>p.id!==c.fid); lobbyUpdate();
   if(B.on){ const f=byId(c.fid); if(f&&f.alive) kill(f,null,`${f.name} は回線が切れた`); }
-  else { NET.lobby=NET.lobby.filter(p=>p.id!==c.fid); lobbyUpdate(); }
 }
 // client side
 function onClientMsg(m){
   switch(m.t){
-    case 'welcome': NET.myId=m.id; lmsg(''); $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lGo').style.display='none'; $('lBotsL').style.display='none'; $('lRoomTitle').textContent='部屋'; $('lHint').textContent='ホストがスタートするのを待っています…'; break;
+    case 'welcome': NET.myId=m.id; lmsg(''); $('lDiff').style.display='none'; $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lGo').style.display='none'; $('lBotsL').style.display='none'; $('lRoomTitle').textContent='部屋'; $('lHint').textContent=m.playing?'いま試合中だよ。次の試合から参加できるので待っててね…':'ホストがスタートするのを待っています…'; try{ localStorage.setItem('hidamari_lastroom',NET.code); }catch(e){} break;
     case 'lobby': $('lCodeShow').textContent=NET.code; renderList(m.players); break;
     case 'full': lmsg('その部屋はもう始まっているか満員です'); break;
-    case 'start': beginClient(m); break;
+    case 'start': if(B.on) resetMatch(); lob.style.display='none'; beginClient(m); break;
     case 'lootInit': if(B.on) for(const [id,it,x,y,z] of m.l) if(!lootById(id)) spawnLoot(it,x,y,z,id); break;
     case 'snap': applySnap(m); break;
     case 'shot': if(B.on) showShot(m.by,m.w,m.s); break;
@@ -857,24 +932,25 @@ function onClientMsg(m){
     case 'dmg': dmgFlash(); break;
     case 'kill': onKillMsg(m); break;
     case 'carOk': case 'carDrv': case 'carOut': if(CARS.onNet) CARS.onNet(m,null,null); break;
-    case 'end': if(m.w===NET.myId&&me&&me.alive) setTimeout(()=>finish(true),900); break;
+    case 'end': winDone=true; if(m.w===NET.myId&&me&&me.alive) setTimeout(()=>finish(true),900); onMatchEnd(m.n,m.w===NET.myId); break;
   }
 }
 // ------------------------------------------------------------ lobby
 const lmsg=t=>$('lMsg').textContent=t;
 function myName(){ const n=($('lName').value||'').trim().slice(0,8)||'プレイヤー'; try{ localStorage.setItem('hidamari_name',n); }catch(e){} return n; }
-try{ $('lName').value=localStorage.getItem('hidamari_name')||''; }catch(e){}
+try{ $('lName').value=localStorage.getItem('hidamari_name')||''; const lr=localStorage.getItem('hidamari_lastroom'); if(lr) $('lCode').value=lr; }catch(e){}
 function renderList(ps){ $('lList').innerHTML=ps.map((p,i)=>`<span style="border:2px solid ${HCOLS[i%HCOLS.length].shirt}">${i===0?'👑 ':''}${p.name.replace(/[<>&]/g,'')}</span>`).join(''); }
 function lobbyUpdate(){ const ps=[{id:'h',name:NET.hostName},...NET.lobby]; renderList(ps); bcast({t:'lobby',players:ps}); }
 function genCode(){ const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function needPeer(){ if(typeof Peer==='undefined'){ lmsg('通信ライブラリが読み込めませんでした（ネット接続を確認してね）'); return false; } return true; }
 function hostRoom(){
   if(!needPeer()) return; initAudio();
-  NET.mode='host'; NET.myId='h'; NET.hostName=myName(); NET.cid=0; NET.code=genCode(); NET.lobby=[];
+  NET.mode='host'; NET.myId='h'; NET.hostName=myName(); NET.cid=0; NET.lobby=[];
+  if(!NET.code){ let sv=''; try{ sv=localStorage.getItem('hidamari_myroom')||''; }catch(e){} NET.code=/^[A-Z0-9]{4}$/.test(sv)?sv:genCode(); NET.tries=0; }
   lmsg('部屋をつくっています…');
   const peer=new Peer('hidamari-zaka-'+NET.code,{debug:0}); NET.peer=peer;
-  peer.on('open',()=>{ lmsg(''); $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; lobbyUpdate(); });
-  peer.on('error',e=>{ if(e.type==='unavailable-id'){ peer.destroy(); hostRoom(); } else lmsg('接続エラー: '+e.type); });
+  peer.on('open',()=>{ lmsg(''); try{ localStorage.setItem('hidamari_myroom',NET.code); }catch(e){} $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; $('lHint').textContent='このコードを友達に教えてね（次からも同じコードだよ）'; lobbyUpdate(); });
+  peer.on('error',e=>{ if(e.type==='unavailable-id'){ peer.destroy(); NET.tries=(NET.tries||0)+1; if(NET.tries<=3){ lmsg('前の部屋を準備中…（'+NET.tries+'/3）'); setTimeout(hostRoom,2500); } else { NET.code=genCode(); NET.tries=0; hostRoom(); } } else lmsg('接続エラー: '+e.type); });
   peer.on('connection',c=>{ c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); c.on('error',e=>console.warn('conn error',e)); });
 }
 function joinRoom(){
@@ -893,11 +969,61 @@ $('lHost').addEventListener('click',hostRoom);
 $('lJoin').addEventListener('click',joinRoom);
 $('lCode').addEventListener('keydown',e=>{ if(e.key==='Enter') joinRoom(); });
 $('lGo').addEventListener('click',()=>{
+  NET.withBots=$('lBots').checked;
   const humans=[{id:'h',name:NET.hostName,human:true,col:HCOLS[0]},...NET.lobby.map((p,i)=>({id:p.id,name:p.name,human:true,col:HCOLS[(i+1)%HCOLS.length]}))];
   if(!$('lBots').checked&&humans.length<2){ lmsg('ひとりのときはCPUをONにしてね'); return; }
   beginLocal(humans,$('lBots').checked);
 });
 $('lClose').addEventListener('click',()=>{ if(NET.peer){ NET.peer.destroy(); NET.peer=null; } NET.mode='solo'; NET.conns.clear(); NET.conn=null; lob.style.display='none'; $('lMenu').style.display='flex'; $('lRoom').style.display='none'; lmsg(''); });
+// ---------------- spectate ----------------
+const spec={on:false,i:0};
+function specList(){ return fighters.filter(f=>f!==me&&f.alive&&f.state!=='ship').sort((a,b)=>(b.human?1:0)-(a.human?1:0)); }
+function specTarget(){ const L=specList(); if(!L.length) return null; spec.i=((spec.i%L.length)+L.length)%L.length; return L[spec.i]; }
+function startSpectate(){ if(!specList().length) return; spec.on=true; $('bBottom').style.visibility='hidden'; $('bResult').style.display='none'; $('bSpecBar').style.display='flex'; if(!isTouch) lockPtr(); }
+function stopSpectate(){ spec.on=false; $('bSpecBar').style.display='none'; $('bBottom').style.visibility=''; }
+function updSpectate(){
+  if(!spec.on) return;
+  const t=specTarget(); if(!t){ stopSpectate(); $('bResult').style.display='flex'; return; }
+  P.x=t.x; P.y=t.y; P.z=t.z; B.side=0; B.dist=6.5;
+  const nm='👀 '+t.name+(t.human?'':'（CPU）')+'　HP '+Math.ceil(t.hp); if($('bSpecName').textContent!==nm) $('bSpecName').textContent=nm;
+}
+$('bSpec').addEventListener('click',startSpectate);
+$('bSpecPrev').addEventListener('click',()=>{ spec.i--; });
+$('bSpecNext').addEventListener('click',()=>{ spec.i++; });
+$('bSpecRes').addEventListener('click',()=>{ stopSpectate(); $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock(); });
+ACT_HANDLERS.push((a,down)=>{ if(!spec.on||!down) return; if(a==='fire') spec.i++; else if(a==='aim') spec.i--; });
+// ---------------- rematch in the same room ----------------
+function resetMatch(){
+  if(CARS.driving&&CARS.debug) CARS.debug.exit(true);
+  for(const f of fighters){ if(f.hpb) f.hpb.remove(); if(f.tag) f.tag.remove();
+    if(f.isPlayer){ if(f.gun){ f.gun.parent&&f.gun.parent.remove(f.gun); f.gun=null; } continue; }
+    if(f.ch.g.parent) scene.remove(f.ch.g); }
+  for(const L of loot) scene.remove(L.g); loot=[];
+  if(stormMesh){ scene.remove(stormMesh); stormMesh=null; } storm=null;
+  if(ship){ scene.remove(ship); ship=null; }
+  for(const e of fx) scene.remove(e.o); fx.length=0;
+  player.g.rotation.x=0; P.vx=P.vz=P.vy=0; P.gliding=false; player.g.visible=!fpv;
+  me=null; fighters=[]; alive=0; ended=false; winDone=false; netLive=false; nearLoot=null; tGame=0;
+  aim=false; fireHeld=false; firePressed=false; healHold=false; stopSpectate(); assistLos.clear();
+  for(const id of ['bResult']) $(id).style.display='none';
+  $('bFeed').innerHTML=''; $('bInfo').innerHTML=''; $('bScope').style.display='none'; $('bStormTint').style.opacity=0; $('bWin').textContent=''; $('bWait').textContent='';
+  camera.fov=62; camera.updateProjectionMatrix();
+}
+function rematch(){
+  if(NET.mode==='client') return;
+  resetMatch();
+  if(NET.mode==='host'){
+    const humans=[{id:'h',name:NET.hostName,human:true,col:HCOLS[0]},...NET.lobby.filter(p=>{ const c=NET.conns.get(p.id); return c&&c.open; }).map((p,i)=>({id:p.id,name:p.name,human:true,col:HCOLS[(i+1)%HCOLS.length]}))];
+    beginLocal(humans,NET.withBots!==false||humans.length<2);
+  } else beginLocal([{id:'h',name:myName(),human:true,col:HCOLS[0]}],true);
+}
+function onMatchEnd(wName,wIsMe){
+  const t=wName?`🏆 ${wName} の優勝！`:'引き分け';
+  if(!wIsMe) showBanner(t,'GAME SET');
+  $('bWin').textContent=wIsMe?'':t;
+  if(ended&&!wIsMe){ stopSpectate(); setTimeout(()=>{ if(!spec.on){ $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock(); } },1500); }
+  $('bSpec').style.display='none';
+}
 function finish(win){
   if(ended) return; ended=true;
   const rank=win?1:(me.rank||alive+1);
@@ -906,9 +1032,16 @@ function finish(win){
   $('bRank').textContent=win?'🏆 ビクトリー！':`#${rank} / ${NF}`;
   $('bRes2').innerHTML=`キル ${me.kills}　　🪙 +${coins} コイン（合計 ${total}）<br><small style="opacity:.8">コインはこれから追加するガチャで使えるようになるよ</small>`;
   $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock();
+  $('bSpec').style.display=(!win&&!winDone&&specList().length)?'inline-block':'none';
+  if(NET.mode==='client'){ $('bAgain').style.display='none'; $('bWait').textContent='次の試合はホストが始めるよ。部屋はそのまま！（待っている間は観戦できるよ）'; $('bBack').textContent='部屋を出る'; }
+  else if(NET.mode==='host'){ $('bAgain').style.display='inline-block'; $('bAgain').textContent='🔁 同じ部屋でもう一度'; $('bBack').textContent='部屋を出る'; $('bWait').textContent=(win||winDone)?'':'まだ戦っている人がいるよ（終わるのを待つか、観戦してね）'; }
+  else { $('bAgain').style.display='inline-block'; $('bAgain').textContent='もう一度'; $('bBack').textContent='さんぽに戻る'; }
   if(win) chime(2);
 }
-$('bStart').addEventListener('click',()=>{ lob.style.display='flex'; });
+$('bStart').addEventListener('click',()=>{ lob.style.display='flex'; renderDiff(); });
+function renderDiff(){ for(const b of document.querySelectorAll('#lDiff .dbtn')) b.classList.toggle('on',b.dataset.d===diff); }
+for(const b of document.querySelectorAll('#lDiff .dbtn')) b.addEventListener('click',()=>{ diff=b.dataset.d; try{ localStorage.setItem('hidamari_diff',diff); }catch(e){} renderDiff(); });
+renderDiff();
 // ---- share links ----
 const baseURL=()=>location.origin+location.pathname;
 function copyText(t,label){
@@ -919,13 +1052,13 @@ function copyText(t,label){
 }
 const shareBtn=document.createElement('button'); shareBtn.id='shareBtn'; shareBtn.textContent='🔗 このゲームのリンクをコピー';
 shareBtn.style.cssText='margin-top:14px;font:inherit;font-size:15px;font-weight:bold;padding:9px 22px;border:0;border-radius:22px;background:rgba(255,255,255,.88);color:#7a4bd6;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer';
-shareBtn.addEventListener('click',()=>copyText(baseURL(),'ゲームのリンク'));
+shareBtn.addEventListener('click',()=>{ if(location.protocol==='file:'){ showToast('このファイルはあなたのパソコンの中だけにあるので、リンクでは共有できないよ'); return; } copyText(baseURL(),'ゲームのリンク'); });
 $('title').insertBefore(shareBtn,$('help'));
-$('lInvite').addEventListener('click',()=>{ if(NET.code) copyText(baseURL()+'?room='+NET.code,'招待リンク'); });
+$('lInvite').addEventListener('click',()=>{ if(!NET.code) return; if(location.protocol==='file:') copyText('ひだまり坂の部屋コード：'+NET.code,'部屋コード'); else copyText(baseURL()+'?room='+NET.code,'招待リンク'); });
 // open the lobby directly from an invite link
 { const m=location.search.match(/[?&]room=([A-Za-z0-9]{4})/); if(m){ lob.style.display='flex'; $('lCode').value=m[1].toUpperCase(); lmsg('招待されました！なまえを入れて「入る」を押してね'); $('lJoin').style.boxShadow='0 0 0 3px #fff,0 4px 0 #4f2c99'; setTimeout(()=>$('lName').focus(),300); } }
-$('bAgain').addEventListener('click',()=>{ location.href=location.pathname+'?battle'; });
-$('bBack').addEventListener('click',()=>{ location.href=location.pathname; });
+$('bAgain').addEventListener('click',()=>{ if(NET.mode==='host'&&!winDone&&alive>0&&fighters.some(f=>f.alive&&f.human&&f!==me)){ if(!confirm('まだ戦っている友達がいるよ。今の試合を終わらせて、次の試合を始める？')) return; } rematch(); });
+$('bBack').addEventListener('click',()=>{ if(NET.peer) NET.peer.destroy(); location.href=location.pathname; });
 B.api={NET,send,bcast,me:()=>me,fighters:()=>fighters,hit:(f,d)=>{ if(NET.mode==='client'){ send({t:'hit',id:f.id,d,h:false}); dmgNum(V(f.x,f.y+1.8,f.z),d,false,f.sh>0); hitMark(); hitSound(); } else damage(f,d,me,false); }};
 B.debug={NET,rayWorld,rayFighters,fighters:()=>fighters,me:()=>me,loot:()=>loot,storm:()=>storm,ship:()=>shipPath,finish};
 })();
