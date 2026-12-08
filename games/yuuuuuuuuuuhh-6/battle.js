@@ -10,7 +10,7 @@ const RR=(a,b)=>a+Math.random()*(b-a);
 const RP=a=>a[Math.floor(Math.random()*a.length)];
 const r2=v=>Math.round(v*100)/100;
 // ---- network (PeerJS, host-authoritative) ----
-const GAME_VER='2026-12-08c';
+const GAME_VER='2026-12-08d';
 // STUN + free public TURN relay (used only when a direct connection is blocked)
 const PEER_OPTS={debug:0,config:{iceServers:[
   {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
@@ -18,7 +18,7 @@ const PEER_OPTS={debug:0,config:{iceServers:[
   {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
   {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]}};
 // ---- fallback relay over a public MQTT broker (WebSocket), for networks that block peer-to-peer ----
-const RELAY={c:null,ready:false,wait:[],subs:new Map(),urls:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt']};
+const RELAY={c:null,ready:false,slow:false,conns:new Set(),wait:[],subs:new Map(),urls:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt']};
 const FORCE_RELAY=/[?&]relay=1/.test(location.search);
 const relayBase=code=>'hidamari-zaka/v2/'+code;
 function relayConnect(cb){
@@ -29,7 +29,7 @@ function relayConnect(cb){
     if(i>=RELAY.urls.length){ const w=RELAY.wait; RELAY.wait=[]; RELAY.c=null; w.forEach(f=>f(false)); return; }
     let done=false; const c=mqtt.connect(RELAY.urls[i],{clientId:'hz'+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:0,keepalive:20});
     RELAY.c=c;
-    c.on('connect',()=>{ done=true; RELAY.ready=true; for(const t of RELAY.subs.keys()) c.subscribe(t,{qos:1}); const w=RELAY.wait; RELAY.wait=[]; w.forEach(f=>f(true)); });
+    c.on('connect',()=>{ done=true; RELAY.ready=true; RELAY.slow=RELAY.urls[i].includes('emqx'); c.options.reconnectPeriod=2000; for(const t of RELAY.subs.keys()) c.subscribe(t,{qos:1}); const w=RELAY.wait; RELAY.wait=[]; w.forEach(f=>f(true)); });
     c.on('message',(topic,buf)=>{ const h=RELAY.subs.get(topic); if(!h) return; let m; try{ m=JSON.parse(buf.toString()); }catch(e){ return; } h(m); });
     c.on('error',()=>{});
     c.on('close',()=>{ if(!done){ try{ c.end(true); }catch(e){} tryUrl(i+1); } else RELAY.ready=false; });
@@ -38,12 +38,19 @@ function relayConnect(cb){
 }
 function relaySub(topic,h){ RELAY.subs.set(topic,h); if(RELAY.ready) RELAY.c.subscribe(topic,{qos:1}); }
 class RelayConn{
-  constructor(from,to){ this.from=from; this.to=to; this.open=true; this.relay=true; this.h={}; this.last=performance.now(); this.tick=0; }
+  constructor(from,to){ this.from=from; this.to=to; this.open=true; this.relay=true; this.h={}; this.last=performance.now(); this.tick=0; this.q=[]; this.imp=false; RELAY.conns.add(this); }
   on(ev,f){ (this.h[ev]=this.h[ev]||[]).push(f); }
   emit(ev,a){ (this.h[ev]||[]).forEach(f=>f(a)); }
-  send(m){ if(!this.open||!RELAY.ready) return; const fast=m.t==='st'||m.t==='snap'||m.t==='ping'||m.t==='shot'; RELAY.c.publish(this.to,JSON.stringify({f:this.from,m}),{qos:fast?0:1}); }
-  close(){ if(!this.open) return; this.open=false; try{ if(RELAY.ready) RELAY.c.publish(this.to,JSON.stringify({f:this.from,bye:1})); }catch(e){} this.emit('close'); }
+  // messages are bundled and sent together a few times per second (fewer, bigger messages = faster and safer on public servers)
+  send(m){ if(!this.open) return; this.q.push(m); if(!(m.t==='st'||m.t==='snap'||m.t==='ping'||m.t==='shot')) this.imp=true; if(this.q.length>300) this.q=this.q.filter(x=>x.t!=='snap'&&x.t!=='st'&&x.t!=='shot'); }
+  flush(){ if(!this.q.length||!RELAY.ready) return; const b=this.q, imp=this.imp; this.q=[]; this.imp=false;
+    let ls=-1, lt=-1; b.forEach((m,i)=>{ if(m.t==='snap') ls=i; else if(m.t==='st') lt=i; });
+    const out=b.filter((m,i)=>!((m.t==='snap'&&i!==ls)||(m.t==='st'&&i!==lt)||(m.t==='ping'&&b.length>1)));
+    RELAY.c.publish(this.to,JSON.stringify({f:this.from,b:out}),{qos:imp?1:0}); }
+  close(){ if(!this.open) return; this.flush(); this.open=false; RELAY.conns.delete(this); try{ if(RELAY.ready) RELAY.c.publish(this.to,JSON.stringify({f:this.from,bye:1})); }catch(e){} this.emit('close'); }
 }
+const envMsgs=env=>env.b||(env.m?[env.m]:[]);
+(function relayFlushLoop(){ setTimeout(relayFlushLoop,RELAY.slow?110:50); for(const c of RELAY.conns) c.flush(); })();
 setInterval(()=>{ const now=performance.now();
   if(NET.mode==='host'&&NET.relayConns) for(const [k,c] of NET.relayConns){ if(!c.open){ NET.relayConns.delete(k); continue; } c.send({t:'ping'}); if(now-c.last>12000){ c.open=false; NET.relayConns.delete(k); c.emit('close'); } }
   if(NET.mode==='client'&&NET.conn&&NET.conn.relay&&NET.conn.open){ NET.conn.send({t:'ping'}); if(now-NET.conn.last>12000){ NET.conn.open=false; NET.conn.emit('close'); } }
@@ -547,6 +554,12 @@ function buildFighter(d){
 function itemKey(f){ if(f.kind==='remote'||f.kind==='puppet') return f.ikey; const it=f.slots[f.cur]; return it?(it.kind==='gun'?it.type+':'+it.rar:'h:'+it.type):''; }
 function setItemKey(f,key){ key=key||''; if(f.ikey===key) return; f.ikey=key; f.slots=[null,null,null,null,null]; f.cur=0;
   if(key){ const [a,b]=key.split(':'); f.slots[0]=a==='h'?{kind:'heal',type:b,count:1}:{kind:'gun',type:a,rar:+b,ammo:99}; } equip(f); }
+function netPos(f,x,y,z){
+  const now=performance.now();
+  if(f.snapT&&f.placed){ const dt=(now-f.snapT)/1000; if(dt>0.02&&dt<1){ const s=0.6; f.svx=(f.svx||0)*(1-s)+((x-f.nx)/dt)*s; f.svy=(f.svy||0)*(1-s)+((y-f.ny)/dt)*s; f.svz=(f.svz||0)*(1-s)+((z-f.nz)/dt)*s;
+    if(Math.hypot(f.svx,f.svz)>40){ f.svx=f.svy=f.svz=0; } } }
+  f.snapT=now; f.nx=x; f.ny=y; f.nz=z;
+}
 function puppetUpdate(f,dt){
   const ch=f.ch; if(f.tag) f.tag.style.display='none';
   if(!f.alive){ f.deadT+=dt; ch.g.rotation.x=Math.max(-Math.PI/2,ch.g.rotation.x-dt*4); if(f.canopy) f.canopy.visible=false; if(f.deadT>4&&ch.g.parent) scene.remove(ch.g); return; }
@@ -554,7 +567,9 @@ function puppetUpdate(f,dt){
   ch.g.visible=true;
   if(!f.placed){ f.x=f.nx; f.y=f.ny; f.z=f.nz; f.placed=true; }
   const k=Math.min(1,dt*12);
-  f.x+=(f.nx-f.x)*k; f.y+=(f.ny-f.y)*k; f.z+=(f.nz-f.z)*k;
+  const ahead=f.snapT?Math.min(0.25,(performance.now()-f.snapT)/1000):0;
+  const tx=f.nx+(f.svx||0)*ahead, ty=f.ny+(f.svy||0)*ahead, tz=f.nz+(f.svz||0)*ahead;
+  if(Math.hypot(tx-f.x,tz-f.z)>10){ f.x=tx; f.y=ty; f.z=tz; } else { f.x+=(tx-f.x)*k; f.y+=(ty-f.y)*k; f.z+=(tz-f.z)*k; }
   if(f.carId>=0&&CARS.remoteDrive){ ch.g.visible=false; CARS.remoteDrive(f); return; }
   ch.g.position.set(f.x,f.y,f.z); ch.g.rotation.y=lerpAngle(ch.g.rotation.y,f.heading,k);
   f.canopy.visible=!!f.gl;
@@ -848,7 +863,7 @@ B.post=dt=>{
   netT+=dt;
   if(netT>=1/15&&NET.mode!=='solo'){ netT=0;
     if(NET.mode==='host') sendSnaps();
-    else if(me.alive&&!(NET.conn&&NET.conn.relay&&(NET.stTick=((NET.stTick||0)+1)%2))) send({t:'st',x:r2(P.x),y:r2(P.y),z:r2(P.z),h:r2(me.heading),p:r2(me.pitch),m:me.mode,hs:r2(me.hs),ik:itemKey(me),gl:me.gl,s:me.state,c:CARS.myPose()}); }
+    else if(me.alive) send({t:'st',x:r2(P.x),y:r2(P.y),z:r2(P.z),h:r2(me.heading),p:r2(me.pitch),m:me.mode,hs:r2(me.hs),ik:itemKey(me),gl:me.gl,s:me.state,c:CARS.myPose()}); }
   // loot spin
   if(playing&&!CARS.driving) aimAssist(dt,gun);
   updSpectate();
@@ -912,12 +927,12 @@ function beginClient(m){
 function sendSnaps(){
   const f=fighters.map(f=>[f.id,r2(f.x),r2(f.y),r2(f.z),r2(f.heading),r2(f.pitch||0),f.mode||'idle',f.alive?1:0,itemKey(f),f.gl?1:0,f.state,r2(f.hs||0),...(f.kind==='me'?CARS.myPose():[f.carId,r2(f.carH),r2(f.carP),r2(f.carR)]),Math.ceil(f.hp),Math.ceil(f.sh)]);
   const s=[r2(storm.x),r2(storm.z),r2(storm.r),storm.stage,storm.i,r2(storm.t),storm.next?r2(storm.next.x):null,storm.next?r2(storm.next.z):0,storm.next?storm.next.r:0];
-  for(const [id,c] of NET.conns){ if(!c.open) continue; if(c.relay&&(c.tick=(c.tick+1)%2)) continue; const rf=byId(id); c.send({t:'snap',f,s,a:alive,y:rf?[Math.ceil(rf.hp),Math.ceil(rf.sh),rf.kills]:null}); }
+  for(const [id,c] of NET.conns){ if(!c.open) continue; const rf=byId(id); c.send({t:'snap',f,s,a:alive,y:rf?[Math.ceil(rf.hp),Math.ceil(rf.sh),rf.kills]:null}); }
 }
 function applySnap(m){
   if(!B.on) return;
   for(const a of m.f){ const f=byId(a[0]); if(!f||f===me) continue;
-    f.nx=a[1]; f.ny=a[2]; f.nz=a[3]; f.heading=a[4]; f.pitch=a[5]; f.mode=a[6]; setItemKey(f,a[8]); f.gl=!!a[9]; f.state=a[10]; f.hs=a[11]; f.carId=a[12]; f.carH=a[13]; f.carP=a[14]; f.carR=a[15]; if(a[16]!==undefined){ f.hp=a[16]; f.sh=a[17]; } }
+    netPos(f,a[1],a[2],a[3]); f.heading=a[4]; f.pitch=a[5]; f.mode=a[6]; setItemKey(f,a[8]); f.gl=!!a[9]; f.state=a[10]; f.hs=a[11]; f.carId=a[12]; f.carH=a[13]; f.carP=a[14]; f.carR=a[15]; if(a[16]!==undefined){ f.hp=a[16]; f.sh=a[17]; } }
   const s=m.s, prev=storm.stage;
   storm.x=s[0]; storm.z=s[1]; storm.r=s[2]; storm.stage=s[3]; storm.i=s[4]; storm.t=s[5]; storm.next=s[6]===null?null:{x:s[6],z:s[7],r:s[8]};
   if(prev!=='shrink'&&storm.stage==='shrink') showBanner('嵐が せまってくる！','STORM');
@@ -943,7 +958,7 @@ function onHostMsg(c,m){
   if(!B.on) return;
   const f=byId(c.fid);
   switch(m.t){
-    case 'st': if(f&&f.alive){ f.nx=m.x; f.ny=m.y; f.nz=m.z; f.heading=m.h; f.pitch=m.p; f.mode=m.m; f.hs=m.hs; f.gl=m.gl; f.state=m.s; setItemKey(f,m.ik); if(m.c){ [f.carId,f.carH,f.carP,f.carR]=m.c; } } break;
+    case 'st': if(f&&f.alive){ netPos(f,m.x,m.y,m.z); f.heading=m.h; f.pitch=m.p; f.mode=m.m; f.hs=m.hs; f.gl=m.gl; f.state=m.s; setItemKey(f,m.ik); if(m.c){ [f.carId,f.carH,f.carP,f.carR]=m.c; } } break;
     case 'shot': showShot(c.fid,m.w,m.s); bcast({t:'shot',by:c.fid,w:m.w,s:m.s},c.fid); break;
     case 'hit': { const t=byId(m.id); if(f&&f.alive&&t) damage(t,Math.min(250,m.d|0),f,m.h); break; }
     case 'pick': { const L=lootById(m.id); if(!L||!f||!f.alive) break; const it=L.it; removeLoot(L); c.send({t:'give',it,swap:m.swap}); break; }
@@ -996,8 +1011,9 @@ function hostRoom(){
   relayConnect(ok=>{ if(!ok) return;
     relaySub(relayBase(code)+'/h',env=>{ if(!env||!env.f||NET.mode!=='host'||NET.code!==code) return; let c=NET.relayConns.get(env.f);
       if(env.bye){ if(c){ c.open=false; NET.relayConns.delete(env.f); c.emit('close'); } return; }
-      if(!c){ if(!env.m||env.m.t!=='hello') return; c=new RelayConn('h',relayBase(code)+'/'+env.f); NET.relayConns.set(env.f,c); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); }
-      c.last=performance.now(); if(env.m&&env.m.t!=='ping') c.emit('data',env.m); });
+      const ms=envMsgs(env);
+      if(!c){ if(!ms.some(m=>m.t==='hello')) return; c=new RelayConn('h',relayBase(code)+'/'+env.f); NET.relayConns.set(env.f,c); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); }
+      c.last=performance.now(); for(const m of ms) if(m.t!=='ping') c.emit('data',m); });
     setTimeout(()=>{ if(!NET.roomOpen&&NET.code===code) openRoomUI(); },5000); });
   if(typeof Peer==='undefined') return;
   const peer=new Peer('hidamari-zaka-'+NET.code,PEER_OPTS); NET.peer=peer;
@@ -1026,7 +1042,7 @@ function joinRoom(){
     lmsg('別の道（サーバー経由）でつないでいます…');
     relayConnect(ok=>{ if(NET.joined||NET.code!==code) return; if(!ok){ lmsg('サーバーにつながりませんでした…（ネット接続を確認してね）'); return; }
       const cid='r'+Math.random().toString(36).slice(2,9), c=new RelayConn(cid,relayBase(code)+'/h');
-      relaySub(relayBase(code)+'/'+cid,env=>{ if(!env) return; c.last=performance.now(); if(env.bye){ c.open=false; c.emit('close'); return; } if(env.m&&env.m.t!=='ping') c.emit('data',env.m); });
+      relaySub(relayBase(code)+'/'+cid,env=>{ if(!env) return; c.last=performance.now(); if(env.bye){ c.open=false; RELAY.conns.delete(c); c.emit('close'); return; } for(const m of envMsgs(env)) if(m.t!=='ping') c.emit('data',m); });
       useConn(c);
       let n=0; const hi=()=>{ if(NET.joined||!c.open||NET.code!==code||n++>5) return; c.send({t:'hello',name,v:GAME_VER}); setTimeout(hi,2500); }; setTimeout(hi,300);
     }); };
