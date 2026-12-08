@@ -10,13 +10,44 @@ const RR=(a,b)=>a+Math.random()*(b-a);
 const RP=a=>a[Math.floor(Math.random()*a.length)];
 const r2=v=>Math.round(v*100)/100;
 // ---- network (PeerJS, host-authoritative) ----
-const GAME_VER='2026-12-08b';
+const GAME_VER='2026-12-08c';
 // STUN + free public TURN relay (used only when a direct connection is blocked)
 const PEER_OPTS={debug:0,config:{iceServers:[
   {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
   {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
   {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
   {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]}};
+// ---- fallback relay over a public MQTT broker (WebSocket), for networks that block peer-to-peer ----
+const RELAY={c:null,ready:false,wait:[],subs:new Map(),urls:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt']};
+const FORCE_RELAY=/[?&]relay=1/.test(location.search);
+const relayBase=code=>'hidamari-zaka/v2/'+code;
+function relayConnect(cb){
+  if(typeof mqtt==='undefined'){ cb(false); return; }
+  if(RELAY.ready){ cb(true); return; }
+  RELAY.wait.push(cb); if(RELAY.c) return;
+  const tryUrl=i=>{
+    if(i>=RELAY.urls.length){ const w=RELAY.wait; RELAY.wait=[]; RELAY.c=null; w.forEach(f=>f(false)); return; }
+    let done=false; const c=mqtt.connect(RELAY.urls[i],{clientId:'hz'+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:0,keepalive:20});
+    RELAY.c=c;
+    c.on('connect',()=>{ done=true; RELAY.ready=true; for(const t of RELAY.subs.keys()) c.subscribe(t,{qos:1}); const w=RELAY.wait; RELAY.wait=[]; w.forEach(f=>f(true)); });
+    c.on('message',(topic,buf)=>{ const h=RELAY.subs.get(topic); if(!h) return; let m; try{ m=JSON.parse(buf.toString()); }catch(e){ return; } h(m); });
+    c.on('error',()=>{});
+    c.on('close',()=>{ if(!done){ try{ c.end(true); }catch(e){} tryUrl(i+1); } else RELAY.ready=false; });
+  };
+  tryUrl(0);
+}
+function relaySub(topic,h){ RELAY.subs.set(topic,h); if(RELAY.ready) RELAY.c.subscribe(topic,{qos:1}); }
+class RelayConn{
+  constructor(from,to){ this.from=from; this.to=to; this.open=true; this.relay=true; this.h={}; this.last=performance.now(); this.tick=0; }
+  on(ev,f){ (this.h[ev]=this.h[ev]||[]).push(f); }
+  emit(ev,a){ (this.h[ev]||[]).forEach(f=>f(a)); }
+  send(m){ if(!this.open||!RELAY.ready) return; const fast=m.t==='st'||m.t==='snap'||m.t==='ping'||m.t==='shot'; RELAY.c.publish(this.to,JSON.stringify({f:this.from,m}),{qos:fast?0:1}); }
+  close(){ if(!this.open) return; this.open=false; try{ if(RELAY.ready) RELAY.c.publish(this.to,JSON.stringify({f:this.from,bye:1})); }catch(e){} this.emit('close'); }
+}
+setInterval(()=>{ const now=performance.now();
+  if(NET.mode==='host'&&NET.relayConns) for(const [k,c] of NET.relayConns){ if(!c.open){ NET.relayConns.delete(k); continue; } c.send({t:'ping'}); if(now-c.last>12000){ c.open=false; NET.relayConns.delete(k); c.emit('close'); } }
+  if(NET.mode==='client'&&NET.conn&&NET.conn.relay&&NET.conn.open){ NET.conn.send({t:'ping'}); if(now-NET.conn.last>12000){ NET.conn.open=false; NET.conn.emit('close'); } }
+},3000);
 const NET={mode:'solo',peer:null,conns:new Map(),conn:null,myId:'h',code:'',lobby:[]};
 const hostSim=()=>NET.mode!=='client';
 function send(m){ if(NET.mode==='client'&&NET.conn&&NET.conn.open) NET.conn.send(m); }
@@ -100,6 +131,7 @@ const lob=document.createElement('div'); lob.id='lobby'; lob.innerHTML=`<div cla
 <input id="lName" maxlength="8" placeholder="なまえ">
 <div id="lMenu" style="display:flex;flex-direction:column;gap:10px">
   <div id="lDiff" style="font-size:14px;display:flex;gap:6px;align-items:center;justify-content:center">CPUの強さ <span class="dbtn" data-d="easy">かんたん</span><span class="dbtn" data-d="normal">ふつう</span><span class="dbtn" data-d="hard">むずかしい</span></div>
+  <div id="lSize" style="font-size:14px;display:flex;gap:6px;align-items:center;justify-content:center">人数 <span class="dbtn" data-n="16">16人</span><span class="dbtn" data-n="24">24人</span><span class="dbtn" data-n="32">32人</span></div>
   <button id="lSolo">🤖 CPUとたたかう</button>
   <button id="lHost" class="purple">🏠 部屋をつくる（友達と）</button>
   <div class="row"><input id="lCode" maxlength="4" placeholder="部屋コード" style="text-transform:uppercase"><button id="lJoin" class="purple">入る</button></div>
@@ -133,7 +165,7 @@ function rndGun(minR=0){ const type=WTYPES[wpick(WWEIGHT)]; return {kind:'gun',t
 function rndHeal(){ const type=RP(['bandage','bandage','potion','potion','medkit']); return {kind:'heal',type,count:type==='bandage'?5:(type==='potion'?2:1)}; }
 const iname=it=>it.kind==='gun'?WP[it.type].name:HEALS[it.type].name;
 const icol=it=>it.kind==='gun'?RAR[it.rar].c:'#7fe07f';
-const NAMES=['もちお','ポテト','くるみ','ソラ','ハル','コタロウ','ミント','ジロー','ナギ','ツバキ','レン','ユズ','カイ','モモ','タケル','アオイ','ゴマ','チャイ'];
+const NAMES=['もちお','ポテト','くるみ','ソラ','ハル','コタロウ','ミント','ジロー','ナギ','ツバキ','レン','ユズ','カイ','モモ','タケル','アオイ','ゴマ','チャイ','ワサビ','キナコ','ルル','ダイフク','シオン','リク','ヒナタ','マロン','ポン太','ココア','ハヤテ','スズ','ノア','ミルク'];
 
 // ------------------------------------------------------------ models
 const gmc={}; const gm=c=>gmc[c]||(gmc[c]=new THREE.MeshToonMaterial({color:c,gradientMap:grad}));
@@ -182,6 +214,7 @@ let fighters=[], me=null, loot=[], ship=null, storm=null, tGame=0, alive=0, ende
 const fx=[]; // short-lived effects
 const NFIGHT=16;
 const DIFF={easy:{skill:0.55,react:1.9,pause:0.35},normal:{skill:1,react:1,pause:0},hard:{skill:1.45,react:0.6,pause:0}};
+let NSIZE=24; try{ const n=+localStorage.getItem('hidamari_size'); if([16,24,32].includes(n)) NSIZE=n; }catch(e){}
 let diff='normal'; try{ const d=localStorage.getItem('hidamari_diff'); if(DIFF[d]) diff=d; }catch(e){}
 const byId=id=>fighters.find(f=>f.id===id);
 function newFighter(isPlayer,name,ch){
@@ -306,7 +339,7 @@ function buildSpots(){
   for(const h of OPEN_HOUSES){ if(h.spot) spots.push({x:h.spot[0],y:h.groundY+0.06,z:h.spot[1],minR:1}); if(h.table) spots.push({x:h.table.x,y:h.table.y,z:h.table.z,minR:0}); }
   for(const [x,y,z,r] of [[TW.x+1,TW.top,TW.z,2],[WM.x+1,WM.y+12.5,WM.z,2],[LH.x,LH.top,LH.z+1.2,2],[ISLE.x,ISLE.top,ISLE.z,3],[BAL.x,BAL.top,BAL.z,3],[PIER.x,PIER.y,PIER.z1-3,1],[SPRING.x+2,SPRING.y+0.2,SPRING.z+5,1],[ISLE.x+2,gh(ISLE.x+2,ISLE.z+3),ISLE.z+3,1]])
     spots.push({x,y,z,minR:r});
-  for(let i=0;i<900&&spots.length<230;i++){ const x=RR(-165,165), z=RR(-185,150), h=gh(x,z); if(h<SEA+1||inVillage(x,z)||insideAny(x,z,0.9)) continue; spots.push({x,y:h,z,minR:0}); }
+  for(let i=0;i<900&&spots.length<170+NSIZE*4;i++){ const x=RR(-165,165), z=RR(-185,150), h=gh(x,z); if(h<SEA+1||inVillage(x,z)||insideAny(x,z,0.9)) continue; spots.push({x,y:h,z,minR:0}); }
 }
 function seedLoot(){
   for(const s of spots){
@@ -783,7 +816,7 @@ B.post=dt=>{
     if(me.reloadT>0){ me.reloadT-=dt; if(me.reloadT<=0){ me.reloadT=0; if(gun) gun.ammo=WP[gun.type].mag; } renderAmmo(); }
     if(gun&&!P.climbing&&(fireHeld&&(WP[gun.type].auto||firePressed))){
       const o=camera.position.clone(), d=new THREE.Vector3(); camera.getWorldDirection(d);
-      const along=(P.x-o.x)*d.x+(P.y+1.4-o.y)*d.y+(P.z-o.z)*d.z; if(along>0) o.addScaledVector(d,along);
+      const along=(P.x-o.x)*d.x+(P.y+1.4-o.y)*d.y+(P.z-o.z)*d.z; if(along>0) o.addScaledVector(d,along); if(insideSolid(o.x,o.y,o.z)) o.set(P.x,P.y+1.45,P.z);
       const moving=Math.hypot(P.vx,P.vz)>1;
       let sm=(aim?0.3:0.75)*(moving?1.15:1)*(P.grounded?1:1.4); if(T-(me.lastShot||-9)>0.45) sm*=0.25;
       if(gun.type==='sniper'&&!scoped) sm=35;
@@ -815,7 +848,7 @@ B.post=dt=>{
   netT+=dt;
   if(netT>=1/15&&NET.mode!=='solo'){ netT=0;
     if(NET.mode==='host') sendSnaps();
-    else if(me.alive) send({t:'st',x:r2(P.x),y:r2(P.y),z:r2(P.z),h:r2(me.heading),p:r2(me.pitch),m:me.mode,hs:r2(me.hs),ik:itemKey(me),gl:me.gl,s:me.state,c:CARS.myPose()}); }
+    else if(me.alive&&!(NET.conn&&NET.conn.relay&&(NET.stTick=((NET.stTick||0)+1)%2))) send({t:'st',x:r2(P.x),y:r2(P.y),z:r2(P.z),h:r2(me.heading),p:r2(me.pitch),m:me.mode,hs:r2(me.hs),ik:itemKey(me),gl:me.gl,s:me.state,c:CARS.myPose()}); }
   // loot spin
   if(playing&&!CARS.driving) aimAssist(dt,gun);
   updSpectate();
@@ -858,7 +891,7 @@ function afterBegin(){
 }
 function beginLocal(humans,withBots){ // solo or host
   beginCommon(); buildSpots(); seedLoot(); initShip(); initStorm();
-  const defs=humans.slice(); if(withBots) for(let i=0;defs.length<NFIGHT;i++) defs.push(botDef(i));
+  const defs=humans.slice(); if(withBots) for(let i=0;defs.length<NSIZE;i++) defs.push(botDef(i));
   fighters=defs.map(buildFighter);
   afterBegin();
   if(NET.mode==='host'){
@@ -879,7 +912,7 @@ function beginClient(m){
 function sendSnaps(){
   const f=fighters.map(f=>[f.id,r2(f.x),r2(f.y),r2(f.z),r2(f.heading),r2(f.pitch||0),f.mode||'idle',f.alive?1:0,itemKey(f),f.gl?1:0,f.state,r2(f.hs||0),...(f.kind==='me'?CARS.myPose():[f.carId,r2(f.carH),r2(f.carP),r2(f.carR)]),Math.ceil(f.hp),Math.ceil(f.sh)]);
   const s=[r2(storm.x),r2(storm.z),r2(storm.r),storm.stage,storm.i,r2(storm.t),storm.next?r2(storm.next.x):null,storm.next?r2(storm.next.z):0,storm.next?storm.next.r:0];
-  for(const [id,c] of NET.conns){ if(!c.open) continue; const rf=byId(id); c.send({t:'snap',f,s,a:alive,y:rf?[Math.ceil(rf.hp),Math.ceil(rf.sh),rf.kills]:null}); }
+  for(const [id,c] of NET.conns){ if(!c.open) continue; if(c.relay&&(c.tick=(c.tick+1)%2)) continue; const rf=byId(id); c.send({t:'snap',f,s,a:alive,y:rf?[Math.ceil(rf.hp),Math.ceil(rf.sh),rf.kills]:null}); }
 }
 function applySnap(m){
   if(!B.on) return;
@@ -927,7 +960,7 @@ function onHostLeave(c){
 // client side
 function onClientMsg(m){
   switch(m.t){
-    case 'welcome': NET.myId=m.id; lmsg(''); $('lDiff').style.display='none'; $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lGo').style.display='none'; $('lBotsL').style.display='none'; $('lRoomTitle').textContent='部屋'; $('lHint').textContent=m.playing?'いま試合中だよ。次の試合から参加できるので待っててね…':'ホストがスタートするのを待っています…'; try{ localStorage.setItem('hidamari_lastroom',NET.code); }catch(e){} break;
+    case 'welcome': NET.myId=m.id; lmsg(''); $('lDiff').style.display='none'; $('lSize').style.display='none'; $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lGo').style.display='none'; $('lBotsL').style.display='none'; $('lRoomTitle').textContent='部屋'; $('lHint').textContent=m.playing?'いま試合中だよ。次の試合から参加できるので待っててね…':'ホストがスタートするのを待っています…'; try{ localStorage.setItem('hidamari_lastroom',NET.code); }catch(e){} break;
     case 'lobby': $('lCodeShow').textContent=NET.code; renderList(m.players); break;
     case 'full': lmsg('その部屋は満員です'); break;
     case 'old': lmsg('ホストとゲームのバージョンがちがうよ。ページを再読み込み（⌘+Shift+R）してからもう一度入ってね'); break;
@@ -953,26 +986,60 @@ function lobbyUpdate(){ const ps=[{id:'h',name:NET.hostName},...NET.lobby]; rend
 function genCode(){ const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function needPeer(){ if(typeof Peer==='undefined'){ lmsg('通信ライブラリが読み込めませんでした（ネット接続を確認してね）'); return false; } return true; }
 function hostRoom(){
-  if(!needPeer()) return; initAudio();
+  if(typeof Peer==='undefined'&&typeof mqtt==='undefined'){ lmsg('通信ライブラリが読み込めませんでした（ネット接続を確認してね）'); return; } initAudio();
   NET.mode='host'; NET.myId='h'; NET.hostName=myName(); NET.cid=0; NET.lobby=[];
   if(!NET.code){ let sv=''; try{ sv=localStorage.getItem('hidamari_myroom')||''; }catch(e){} NET.code=/^[A-Z0-9]{4}$/.test(sv)?sv:genCode(); NET.tries=0; }
-  lmsg('部屋をつくっています…');
+  lmsg('部屋をつくっています…'); NET.roomOpen=false;
+  const openRoomUI=()=>{ if(NET.roomOpen) return; NET.roomOpen=true; lmsg(''); try{ localStorage.setItem('hidamari_myroom',NET.code); }catch(e){} $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; $('lHint').textContent='このコードを友達に教えてね（次からも同じコードだよ）'; lobbyUpdate(); };
+  if(!NET.relayConns) NET.relayConns=new Map();
+  const code=NET.code;
+  relayConnect(ok=>{ if(!ok) return;
+    relaySub(relayBase(code)+'/h',env=>{ if(!env||!env.f||NET.mode!=='host'||NET.code!==code) return; let c=NET.relayConns.get(env.f);
+      if(env.bye){ if(c){ c.open=false; NET.relayConns.delete(env.f); c.emit('close'); } return; }
+      if(!c){ if(!env.m||env.m.t!=='hello') return; c=new RelayConn('h',relayBase(code)+'/'+env.f); NET.relayConns.set(env.f,c); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); }
+      c.last=performance.now(); if(env.m&&env.m.t!=='ping') c.emit('data',env.m); });
+    setTimeout(()=>{ if(!NET.roomOpen&&NET.code===code) openRoomUI(); },5000); });
+  if(typeof Peer==='undefined') return;
   const peer=new Peer('hidamari-zaka-'+NET.code,PEER_OPTS); NET.peer=peer;
-  peer.on('open',()=>{ lmsg(''); try{ localStorage.setItem('hidamari_myroom',NET.code); }catch(e){} $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; $('lHint').textContent='このコードを友達に教えてね（次からも同じコードだよ）'; lobbyUpdate(); });
+  peer.on('open',openRoomUI);
   peer.on('error',e=>{ if(e.type==='unavailable-id'){ peer.destroy(); NET.tries=(NET.tries||0)+1; if(NET.tries<=3){ lmsg('前の部屋を準備中…（'+NET.tries+'/3）'); setTimeout(hostRoom,2500); } else { const old=NET.code; NET.code=genCode(); NET.tries=0; showToast('⚠ 前の部屋コード '+old+' が使えなかったので、新しいコードにしたよ'); hostRoom(); } } else lmsg('接続エラー: '+e.type); });
   peer.on('connection',c=>{ const tm=setTimeout(()=>{ if(!c.open) showToast('⚠ だれかが入ろうとしたけど、つながらなかった（ネットワークのせいかも）'); },15000); c.on('open',()=>clearTimeout(tm)); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); c.on('error',e=>console.warn('conn error',e)); });
 }
+function onClientClose(){
+  if(B.on&&!ended){ ended=true; $('bRank').textContent='接続が切れました'; $('bRes2').textContent='ホストとの通信が切れちゃった'; $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock(); }
+  else if(!B.on){ lmsg('部屋との接続が切れました'); $('lMenu').style.display='flex'; $('lRoom').style.display='none'; }
+}
 function joinRoom(){
-  if(!needPeer()) return; const code=($('lCode').value||'').trim().toUpperCase(); if(code.length!==4){ lmsg('4文字の部屋コードを入れてね'); return; }
-  initAudio(); NET.mode='client'; NET.code=code; const name=myName();
-  lmsg('つないでいます…');
-  const peer=new Peer(PEER_OPTS); NET.peer=peer;
-  clearTimeout(NET.joinT); NET.joinT=setTimeout(()=>{ if(NET.mode==='client'&&!NET.myId.startsWith('c')) lmsg('つながらない…（コードが合っているか、ホストが部屋を開いているか確認してね。学校などのWi-Fiだとつながりにくいことがあるので、スマホのテザリングも試してみて）'); },14000);
-  peer.on('open',()=>{ const c=peer.connect('hidamari-zaka-'+code,{reliable:true}); NET.conn=c;
-    c.on('open',()=>c.send({t:'hello',name,v:GAME_VER}));
-    c.on('data',onClientMsg);
-    c.on('close',()=>{ if(B.on&&!ended){ ended=true; $('bRank').textContent='接続が切れました'; $('bRes2').textContent='ホストとの通信が切れちゃった'; $('bResult').style.display='flex'; if(document.exitPointerLock) document.exitPointerLock(); } else if(!B.on){ lmsg('部屋との接続が切れました'); $('lMenu').style.display='flex'; $('lRoom').style.display='none'; } }); });
-  peer.on('error',e=>{ lmsg(e.type==='peer-unavailable'?'その部屋が見つかりません（コードを確認してね）':'接続エラー: '+e.type); });
+  if(typeof Peer==='undefined'&&typeof mqtt==='undefined'){ lmsg('通信ライブラリが読み込めませんでした（ネット接続を確認してね）'); return; }
+  const code=($('lCode').value||'').trim().toUpperCase(); if(code.length!==4){ lmsg('4文字の部屋コードを入れてね'); return; }
+  initAudio(); const name=myName();
+  try{ if(NET.conn) NET.conn.close(); }catch(e){} try{ if(NET.peer) NET.peer.destroy(); }catch(e){}
+  NET.mode='client'; NET.code=code; NET.myId='?'; NET.conn=null; NET.joined=false; NET.relayStarted=false; NET.p2pMissing=false;
+  clearTimeout(NET.joinT); clearTimeout(NET.relayT);
+  const useConn=c=>{
+    c.on('data',m=>{ if(m.t==='welcome'){ if(NET.joined&&NET.conn!==c){ try{ c.close(); }catch(e){} return; } NET.joined=true; NET.conn=c; clearTimeout(NET.joinT);
+        if(c.relay) showToast('🛰 サーバー経由でつながったよ'); }
+      if(NET.conn===c||m.t==='old'||m.t==='full') onClientMsg(m); });
+    c.on('close',()=>{ if(NET.conn===c) onClientClose(); });
+  };
+  const startRelay=()=>{ if(NET.joined||NET.relayStarted||NET.code!==code) return; NET.relayStarted=true;
+    lmsg('別の道（サーバー経由）でつないでいます…');
+    relayConnect(ok=>{ if(NET.joined||NET.code!==code) return; if(!ok){ lmsg('サーバーにつながりませんでした…（ネット接続を確認してね）'); return; }
+      const cid='r'+Math.random().toString(36).slice(2,9), c=new RelayConn(cid,relayBase(code)+'/h');
+      relaySub(relayBase(code)+'/'+cid,env=>{ if(!env) return; c.last=performance.now(); if(env.bye){ c.open=false; c.emit('close'); return; } if(env.m&&env.m.t!=='ping') c.emit('data',env.m); });
+      useConn(c);
+      let n=0; const hi=()=>{ if(NET.joined||!c.open||NET.code!==code||n++>5) return; c.send({t:'hello',name,v:GAME_VER}); setTimeout(hi,2500); }; setTimeout(hi,300);
+    }); };
+  if(typeof Peer!=='undefined'&&!FORCE_RELAY){
+    lmsg('① サーバーにつないでいます…');
+    const peer=new Peer(PEER_OPTS); NET.peer=peer;
+    peer.on('open',()=>{ if(NET.joined) return; lmsg('② 部屋をさがしています…');
+      const c=peer.connect('hidamari-zaka-'+code,{reliable:true}); useConn(c);
+      c.on('open',()=>{ if(!NET.joined){ lmsg('③ 部屋に入っています…'); c.send({t:'hello',name,v:GAME_VER}); } }); });
+    peer.on('error',e=>{ if(NET.joined) return; if(e.type==='peer-unavailable') NET.p2pMissing=true; startRelay(); });
+    NET.relayT=setTimeout(startRelay,5000);
+  } else startRelay();
+  NET.joinT=setTimeout(()=>{ if(!NET.joined&&NET.code===code) lmsg(NET.p2pMissing?'その部屋が見つかりません（コードと、ホストが部屋を開いたままか確認してね。ホストも ⌘+Shift+R で最新版にしてね）':'つながらない…（ホストが部屋を開いたままか確認してね。ホストも ⌘+Shift+R で最新版にしてね）'); },22000);
 }
 $('lSolo').addEventListener('click',()=>{ NET.mode='solo'; NET.myId='h'; beginLocal([{id:'h',name:myName(),human:true,col:HCOLS[0]}],true); });
 $('lHost').addEventListener('click',hostRoom);
@@ -1052,6 +1119,9 @@ $('bStart').addEventListener('click',()=>{ lob.style.display='flex'; renderDiff(
 function renderDiff(){ for(const b of document.querySelectorAll('#lDiff .dbtn')) b.classList.toggle('on',b.dataset.d===diff); }
 for(const b of document.querySelectorAll('#lDiff .dbtn')) b.addEventListener('click',()=>{ diff=b.dataset.d; try{ localStorage.setItem('hidamari_diff',diff); }catch(e){} renderDiff(); });
 renderDiff();
+function renderSize(){ for(const b of document.querySelectorAll('#lSize .dbtn')) b.classList.toggle('on',+b.dataset.n===NSIZE); }
+for(const b of document.querySelectorAll('#lSize .dbtn')) b.addEventListener('click',()=>{ NSIZE=+b.dataset.n; try{ localStorage.setItem('hidamari_size',NSIZE); }catch(e){} renderSize(); });
+renderSize();
 // ---- share links ----
 const baseURL=()=>location.origin+location.pathname;
 function copyText(t,label){
@@ -1070,5 +1140,5 @@ $('lInvite').addEventListener('click',()=>{ if(!NET.code) return; if(location.pr
 $('bAgain').addEventListener('click',()=>{ if(NET.mode==='host'&&!winDone&&alive>0&&fighters.some(f=>f.alive&&f.human&&f!==me)){ if(!confirm('まだ戦っている友達がいるよ。今の試合を終わらせて、次の試合を始める？')) return; } rematch(); });
 $('bBack').addEventListener('click',()=>{ if(NET.peer) NET.peer.destroy(); location.href=location.pathname; });
 B.api={NET,send,bcast,me:()=>me,fighters:()=>fighters,hit:(f,d)=>{ if(NET.mode==='client'){ send({t:'hit',id:f.id,d,h:false}); dmgNum(V(f.x,f.y+1.8,f.z),d,false,f.sh>0); hitMark(); hitSound(); } else damage(f,d,me,false); }};
-B.debug={NET,rayWorld,rayFighters,fighters:()=>fighters,me:()=>me,loot:()=>loot,storm:()=>storm,ship:()=>shipPath,finish};
+B.debug={RELAY,NET,rayWorld,rayFighters,fighters:()=>fighters,me:()=>me,loot:()=>loot,storm:()=>storm,ship:()=>shipPath,finish};
 })();
