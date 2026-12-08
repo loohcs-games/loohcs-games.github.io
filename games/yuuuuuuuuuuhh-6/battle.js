@@ -10,7 +10,7 @@ const RR=(a,b)=>a+Math.random()*(b-a);
 const RP=a=>a[Math.floor(Math.random()*a.length)];
 const r2=v=>Math.round(v*100)/100;
 // ---- network (PeerJS, host-authoritative) ----
-const GAME_VER='2026-12-08d';
+const GAME_VER='2026-12-08e';
 // STUN + free public TURN relay (used only when a direct connection is blocked)
 const PEER_OPTS={debug:0,config:{iceServers:[
   {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
@@ -37,20 +37,37 @@ function relayConnect(cb){
   tryUrl(0);
 }
 function relaySub(topic,h){ RELAY.subs.set(topic,h); if(RELAY.ready) RELAY.c.subscribe(topic,{qos:1}); }
+// transport over the public MQTT broker
+const mqttTp=code=>({ ready:()=>RELAY.ready, slow:()=>RELAY.slow, pub:(to,o,q)=>RELAY.c.publish(relayBase(code)+'/'+to,JSON.stringify(o),{qos:q}) });
+// ---- our own relay server (Cloudflare Workers): one WebSocket per player, messages addressed with "to"
+const SRV_URL=(()=>{ const m=location.search.match(/[?&]srv=([^&]+)/); return m?decodeURIComponent(m[1]):'wss://hidamari-relay.hidamari-zaka.workers.dev'; })();
+const SRV_ONLY=/[?&]srvonly=1/.test(location.search);
+function srvOpen(code,id,onEnv,onOpen,onFail){
+  const s={ws:null,open:false,closed:false,ready(){ return this.open; },slow(){ return false; },
+    pub(to,o){ if(this.open) this.ws.send(JSON.stringify(Object.assign({to},o))); }, close(){ this.closed=true; try{ this.ws.close(); }catch(e){} } };
+  let everOpen=false;
+  const conn=()=>{ let ws; try{ ws=new WebSocket(SRV_URL.replace(/\/$/,'')+'/room/'+code+'?id='+id); }catch(e){ if(onFail) onFail(); return; }
+    s.ws=ws;
+    ws.onopen=()=>{ s.open=true; if(!everOpen){ everOpen=true; if(onOpen) onOpen(); } };
+    ws.onmessage=e=>{ let m; try{ m=JSON.parse(e.data); }catch(err){ return; } onEnv(m); };
+    ws.onclose=()=>{ s.open=false; if(s.closed) return; if(!everOpen){ if(onFail) onFail(); return; } setTimeout(conn,1500); };
+    ws.onerror=()=>{}; };
+  conn(); return s;
+}
 class RelayConn{
-  constructor(from,to){ this.from=from; this.to=to; this.open=true; this.relay=true; this.h={}; this.last=performance.now(); this.tick=0; this.q=[]; this.imp=false; RELAY.conns.add(this); }
+  constructor(from,to,tp){ this.from=from; this.to=to; this.tp=tp; this.open=true; this.relay=true; this.h={}; this.last=performance.now(); this.lastFlush=0; this.q=[]; this.imp=false; RELAY.conns.add(this); }
   on(ev,f){ (this.h[ev]=this.h[ev]||[]).push(f); }
   emit(ev,a){ (this.h[ev]||[]).forEach(f=>f(a)); }
   // messages are bundled and sent together a few times per second (fewer, bigger messages = faster and safer on public servers)
   send(m){ if(!this.open) return; this.q.push(m); if(!(m.t==='st'||m.t==='snap'||m.t==='ping'||m.t==='shot')) this.imp=true; if(this.q.length>300) this.q=this.q.filter(x=>x.t!=='snap'&&x.t!=='st'&&x.t!=='shot'); }
-  flush(){ if(!this.q.length||!RELAY.ready) return; const b=this.q, imp=this.imp; this.q=[]; this.imp=false;
+  flush(){ if(!this.q.length||!this.tp.ready()) return; const now=performance.now(); if(this.tp.slow()&&now-this.lastFlush<105) return; this.lastFlush=now; const b=this.q, imp=this.imp; this.q=[]; this.imp=false;
     let ls=-1, lt=-1; b.forEach((m,i)=>{ if(m.t==='snap') ls=i; else if(m.t==='st') lt=i; });
     const out=b.filter((m,i)=>!((m.t==='snap'&&i!==ls)||(m.t==='st'&&i!==lt)||(m.t==='ping'&&b.length>1)));
-    RELAY.c.publish(this.to,JSON.stringify({f:this.from,b:out}),{qos:imp?1:0}); }
-  close(){ if(!this.open) return; this.flush(); this.open=false; RELAY.conns.delete(this); try{ if(RELAY.ready) RELAY.c.publish(this.to,JSON.stringify({f:this.from,bye:1})); }catch(e){} this.emit('close'); }
+    this.tp.pub(this.to,{f:this.from,b:out},imp?1:0); }
+  close(){ if(!this.open) return; this.flush(); this.open=false; RELAY.conns.delete(this); try{ if(this.tp.ready()) this.tp.pub(this.to,{f:this.from,bye:1},1); }catch(e){} this.emit('close'); }
 }
 const envMsgs=env=>env.b||(env.m?[env.m]:[]);
-(function relayFlushLoop(){ setTimeout(relayFlushLoop,RELAY.slow?110:50); for(const c of RELAY.conns) c.flush(); })();
+(function relayFlushLoop(){ setTimeout(relayFlushLoop,50); for(const c of RELAY.conns) c.flush(); })();
 setInterval(()=>{ const now=performance.now();
   if(NET.mode==='host'&&NET.relayConns) for(const [k,c] of NET.relayConns){ if(!c.open){ NET.relayConns.delete(k); continue; } c.send({t:'ping'}); if(now-c.last>12000){ c.open=false; NET.relayConns.delete(k); c.emit('close'); } }
   if(NET.mode==='client'&&NET.conn&&NET.conn.relay&&NET.conn.open){ NET.conn.send({t:'ping'}); if(now-NET.conn.last>12000){ NET.conn.open=false; NET.conn.emit('close'); } }
@@ -1008,12 +1025,14 @@ function hostRoom(){
   const openRoomUI=()=>{ if(NET.roomOpen) return; NET.roomOpen=true; lmsg(''); try{ localStorage.setItem('hidamari_myroom',NET.code); }catch(e){} $('lMenu').style.display='none'; $('lRoom').style.display='flex'; $('lCodeShow').textContent=NET.code; $('lHint').textContent='このコードを友達に教えてね（次からも同じコードだよ）'; lobbyUpdate(); };
   if(!NET.relayConns) NET.relayConns=new Map();
   const code=NET.code;
-  relayConnect(ok=>{ if(!ok) return;
-    relaySub(relayBase(code)+'/h',env=>{ if(!env||!env.f||NET.mode!=='host'||NET.code!==code) return; let c=NET.relayConns.get(env.f);
-      if(env.bye){ if(c){ c.open=false; NET.relayConns.delete(env.f); c.emit('close'); } return; }
+  const onRelayEnv=(env,tp)=>{ if(!env||!env.f||NET.mode!=='host'||NET.code!==code) return; let c=NET.relayConns.get(env.f);
+      if(env.bye){ if(c){ c.open=false; NET.relayConns.delete(env.f); RELAY.conns.delete(c); c.emit('close'); } return; }
       const ms=envMsgs(env);
-      if(!c){ if(!ms.some(m=>m.t==='hello')) return; c=new RelayConn('h',relayBase(code)+'/'+env.f); NET.relayConns.set(env.f,c); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); }
-      c.last=performance.now(); for(const m of ms) if(m.t!=='ping') c.emit('data',m); });
+      if(!c){ if(!ms.some(m=>m.t==='hello')) return; c=new RelayConn('h',env.f,tp); NET.relayConns.set(env.f,c); c.on('data',m=>onHostMsg(c,m)); c.on('close',()=>onHostLeave(c)); }
+      c.last=performance.now(); for(const m of ms) if(m.t!=='ping') c.emit('data',m); };
+  if(SRV_URL){ if(NET.srvHost) NET.srvHost.close(); const sh=srvOpen(code,'h',env=>onRelayEnv(env,sh),()=>openRoomUI(),()=>{}); NET.srvHost=sh; }
+  relayConnect(ok=>{ if(!ok) return; const tp=mqttTp(code);
+    relaySub(relayBase(code)+'/h',env=>onRelayEnv(env,tp));
     setTimeout(()=>{ if(!NET.roomOpen&&NET.code===code) openRoomUI(); },5000); });
   if(typeof Peer==='undefined') return;
   const peer=new Peer('hidamari-zaka-'+NET.code,PEER_OPTS); NET.peer=peer;
@@ -1041,20 +1060,32 @@ function joinRoom(){
   const startRelay=()=>{ if(NET.joined||NET.relayStarted||NET.code!==code) return; NET.relayStarted=true;
     lmsg('別の道（サーバー経由）でつないでいます…');
     relayConnect(ok=>{ if(NET.joined||NET.code!==code) return; if(!ok){ lmsg('サーバーにつながりませんでした…（ネット接続を確認してね）'); return; }
-      const cid='r'+Math.random().toString(36).slice(2,9), c=new RelayConn(cid,relayBase(code)+'/h');
+      const cid='r'+Math.random().toString(36).slice(2,9), c=new RelayConn(cid,'h',mqttTp(code));
       relaySub(relayBase(code)+'/'+cid,env=>{ if(!env) return; c.last=performance.now(); if(env.bye){ c.open=false; RELAY.conns.delete(c); c.emit('close'); return; } for(const m of envMsgs(env)) if(m.t!=='ping') c.emit('data',m); });
       useConn(c);
       let n=0; const hi=()=>{ if(NET.joined||!c.open||NET.code!==code||n++>5) return; c.send({t:'hello',name,v:GAME_VER}); setTimeout(hi,2500); }; setTimeout(hi,300);
     }); };
-  if(typeof Peer!=='undefined'&&!FORCE_RELAY){
+  const startSrv=()=>{ if(NET.joined||NET.srvStarted||NET.code!==code) return; NET.srvStarted=true;
+    if(!SRV_URL||FORCE_RELAY){ startRelay(); return; }
+    lmsg('専用サーバーでつないでいます…'); clearTimeout(NET.relayT);
+    const cid='s'+Math.random().toString(36).slice(2,9); let c=null;
+    const sock=srvOpen(code,cid,env=>{ if(!c) return; c.last=performance.now(); if(env.bye){ c.open=false; RELAY.conns.delete(c); c.emit('close'); return; } for(const m of envMsgs(env)) if(m.t!=='ping') c.emit('data',m); },
+      ()=>{ c=new RelayConn(cid,'h',sock); useConn(c);
+        let n=0; const hi=()=>{ if(NET.joined||!c.open||NET.code!==code||n++>4) return; c.send({t:'hello',name,v:GAME_VER}); setTimeout(hi,1500); }; setTimeout(hi,100);
+        NET.relayT=setTimeout(()=>{ if(!NET.joined) startRelay(); },6000); },
+      ()=>startRelay());
+  };
+  NET.srvStarted=false;
+  if(SRV_ONLY){ startSrv(); }
+  else if(typeof Peer!=='undefined'&&!FORCE_RELAY){
     lmsg('① サーバーにつないでいます…');
     const peer=new Peer(PEER_OPTS); NET.peer=peer;
     peer.on('open',()=>{ if(NET.joined) return; lmsg('② 部屋をさがしています…');
       const c=peer.connect('hidamari-zaka-'+code,{reliable:true}); useConn(c);
       c.on('open',()=>{ if(!NET.joined){ lmsg('③ 部屋に入っています…'); c.send({t:'hello',name,v:GAME_VER}); } }); });
-    peer.on('error',e=>{ if(NET.joined) return; if(e.type==='peer-unavailable') NET.p2pMissing=true; startRelay(); });
-    NET.relayT=setTimeout(startRelay,5000);
-  } else startRelay();
+    peer.on('error',e=>{ if(NET.joined) return; if(e.type==='peer-unavailable') NET.p2pMissing=true; startSrv(); });
+    NET.relayT=setTimeout(startSrv,4500);
+  } else startSrv();
   NET.joinT=setTimeout(()=>{ if(!NET.joined&&NET.code===code) lmsg(NET.p2pMissing?'その部屋が見つかりません（コードと、ホストが部屋を開いたままか確認してね。ホストも ⌘+Shift+R で最新版にしてね）':'つながらない…（ホストが部屋を開いたままか確認してね。ホストも ⌘+Shift+R で最新版にしてね）'); },22000);
 }
 $('lSolo').addEventListener('click',()=>{ NET.mode='solo'; NET.myId='h'; beginLocal([{id:'h',name:myName(),human:true,col:HCOLS[0]}],true); });
