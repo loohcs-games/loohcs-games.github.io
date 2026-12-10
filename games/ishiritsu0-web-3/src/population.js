@@ -24,7 +24,7 @@ function realPop(rid) {
 RK.regionCap = function (s, rid, dev) {
   var C = RK.DATA.config, rd = RK.regionDef(rid), r = s.regions[rid];
   var d = Math.min(1, (dev != null ? dev : (r.dev || 0)) / C.devFull), c0 = rd.cap0 || 100, top = Math.max(c0, realPop(rid) * C.capModernMult);
-  return c0 * Math.pow(top / c0, d) * (1 + C.farmBonus * r.farm) * (1 + RK.polMod(s, r.owner, 'cap')) * (RK.climateMult ? RK.climateMult(s, rid) : 1);   // 気候（小氷期など）
+  return c0 * Math.pow(top / c0, d) * (1 + C.farmBonus * r.farm) * (1 + RK.polMod(s, r.owner, 'cap') + RK.bldFx(r, 'cap')) * (RK.climateMult ? RK.climateMult(s, rid) : 1);   // 気候（小氷期など）
 };
 // 開発度を1刻み（f＝年数÷25）すすめる
 RK.stepDev = function (s, f, wd) {

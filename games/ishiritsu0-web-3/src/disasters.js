@@ -26,7 +26,7 @@ RK.medicineFactor = function (s, nid) {
   if (!nid || !s.nations[nid]) return 1;
   var M = RK.DATA.disasters.plague.medicine, f = 1;
   Object.keys(M).forEach(function (t) { if (RK.hasTech(s, nid, t)) f *= M[t]; });
-  return f;
+  return f * RK.unlockFx(s, nid, 'plague');           // 近代医学（data/unlocks.js の medicine_fx）
 };
 
 // 1つの地域に被害を与える。減った人口（万人）を返す

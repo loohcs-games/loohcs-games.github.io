@@ -106,8 +106,8 @@ RK.previewAction = function (s, act, target) {
   var h = '<b>' + aEsc(def.label) + '</b>：' + aEsc(def.desc);
   var err = RK.checkAction(s, p, act, target);
   if (err) return h + '<hr><span class="muted">' + aEsc(err) + '</span>';
-  if (act === 'invade') {
-    return h + '<hr>' + RK.oddsHtml(RK.battleOdds(s, p, target)) +
+  if (act === 'invade' || act === 'airstrike') {
+    return h + '<hr>' + RK.oddsHtml(RK.battleOdds(s, p, target, act === 'airstrike' ? { air: true } : null)) +
       '<div class="small">結果は5段階：大勝・辛勝（地域を取る）／引き分け・撤退・大敗（取れない）。大敗ほど軍を多く失う。</div>';
   }
   if (act === 'research') {

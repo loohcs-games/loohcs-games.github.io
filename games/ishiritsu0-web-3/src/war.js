@@ -96,6 +96,10 @@ RK.attackSource = function (s, nid, rid) {
     if (!land) d += 1e6;
     if (d < bestD) { best = x; bestD = d; }
   });
+  if (!best && c) RK.ownedRegions(s, nid).forEach(function (x) {   // 届く地域がない（空爆）：いちばん近い自国の地域から
+    var p = RK.centerOf(x), d = Math.hypot(p[0] - c[0], p[1] - c[1]);
+    if (d < bestD) { best = x; bestD = d; }
+  });
   return best;
 };
 
@@ -320,7 +324,7 @@ RK.aiDiplomacy = function (s, n) {
       return;
     }
     if (r.status === 'peace' && !truce && r.brokeTurn !== s.turn && border && mine > theirs * C.aiWarRatio &&
-        Math.random() < chance((n.aiStyle === 'expand' ? C.aiWarChance[0] : C.aiWarChance[1]) * (r.trade ? 0.3 : 1) * busy * (op > 30 ? 0.5 : 1))) {
+        Math.random() < chance((n.aiStyle === 'expand' ? C.aiWarChance[0] : C.aiWarChance[1]) * (r.trade ? 0.3 : 1) * busy * (op > 30 ? 0.5 : 1) * (RK.deterOf(s, m.id) > 0 ? 0.2 : 1))) {   // 核抑止
       RK.declareWar(s, n.id, m.id);
     } else if (r.status === 'war' && (mine < theirs * 0.7 || s.year - (r.sinceYear != null ? r.sinceYear : s.year) >= C.truceYears) && Math.random() < chance(0.4)) {
       // 負けそうなとき、または100年以上続いた戦争は、和平しやすい
@@ -380,7 +384,14 @@ RK.cultureDiplo = function (s, nid) {
 };
 
 // 軍の分散：地域が多い国は、軍をあちこちに置くので、1つの戦い（攻める・守る）に出せる分が減る
+// 倍率 =（spreadBase ÷ (地域の数＋spreadBase−1)）の「薄まりの強さ」乗。強さは鉄道（効果）と道路（建物）で小さくなる（data/unlocks.js）
+RK.spreadExp = function (s, nid) {
+  var C = RK.DATA.config, regs = RK.ownedRegions(s, nid);
+  var e = C.spreadExp - RK.unlockFx(s, nid, 'spread') - RK.bldSpread(s, regs);   // 鉄道（効果）と道路（建物）。data/unlocks.js の fx.spread
+  return Math.max(C.spreadExpMin, e);
+};
 RK.armySpread = function (s, nid) {
   var b = RK.DATA.config.spreadBase, n = Math.max(1, RK.ownedRegions(s, nid).length);
-  return Math.min(1, Math.sqrt(b / (n + b - 1)));
+  if (n <= 1) return 1;
+  return Math.min(1, Math.pow(b / (n + b - 1), RK.spreadExp(s, nid)));
 };

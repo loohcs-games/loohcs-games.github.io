@@ -1,7 +1,9 @@
 // ===== 国庫（お金）と兵器・建物 =====
 // 「軍事力」（s.nations[国].army）は、部隊の数。どんな兵器の部隊か（内訳）は s.nations[国].units に入る。
 //   戦う力 ＝ 部隊の数 × 兵器の平均の攻撃力（守るときは防御力）× 分散 × 安定度
-// 戦いで減るときなどは army だけが変わり、内訳の割合はそのまま（内訳は割合として使う）。
+// 戦い・維持費・軍を置くなどで army が減ると、内訳は「古い（弱い）兵器の部隊」から先に減る。
+// 方針などで army が増えると、その分は徴兵の兵（いちばん新しい歩兵）になる（RK.unitsOf が合わせる）。
+// 古い兵器の部隊は「軍の近代化」（RK.modernize）でお金を払って新しい兵器に入れ替えられる。
 // 国庫 s.nations[国].gold は、25年ごとに「経済 × 税率」入り、兵器の維持費が出ていく。
 var RK = window.RK = window.RK || {};
 
@@ -27,15 +29,40 @@ RK.bestWeapon = function (s, nid, filter) {
 };
 RK.draftWeapon = function (s, nid) { return RK.bestWeapon(s, nid, function (w) { return w.draft; }); };
 
-// 内訳（部隊の数。合計が army になるように直したもの）
+// 兵器の強さの順（弱い＝古いものから）。減るときはこの順に減る
+function weaponStrength(w) { return w ? w.atk + w.def : 0; }
+var weaponOrder = null;
+function oldFirst(keys) {
+  if (!weaponOrder) { weaponOrder = {}; RK.DATA.weapons.forEach(function (w, i) { weaponOrder[w.id] = weaponStrength(w) * 1000 + i; }); }
+  return keys.slice().sort(function (a, b) { return (weaponOrder[a] || 0) - (weaponOrder[b] || 0); });
+}
+// 内訳（部隊の数。合計が army になるように直したもの）。直した内訳は st.units にも入れる
+//   st.uv が 2 でない内訳（古いセーブ・ほかの国から受けついだ内訳）は「割合」として、army に合わせて全体をのばす・ちぢめる
+//   army が減っていたら古い兵器から減らし、増えていたら徴兵の兵として足す
 RK.unitsOf = function (s, nid) {
-  var st = s.nations[nid], u = st.units, sum = 0;
-  if (!u || !Object.keys(u).length) {             // 内訳がない（古いセーブ・新しく現れた国）：持っている技術でいちばん良い歩兵
-    u = st.units = {}; u[RK.draftWeapon(s, nid).id] = st.army;
+  var st = s.nations[nid], u = st.units, sum = 0, army = Math.max(0, st.army);
+  if (!u || !Object.keys(u).length) {             // 内訳がない（新しく現れた国など）：持っている技術でいちばん良い歩兵
+    u = st.units = {}; u[RK.draftWeapon(s, nid).id] = army; st.uv = 2;
   }
-  Object.keys(u).forEach(function (k) { sum += u[k]; });
+  var keys = Object.keys(u);
+  keys.forEach(function (k) { sum += u[k]; });
+  if (st.uv !== 2) {
+    keys.forEach(function (k) { u[k] = sum > 0 ? u[k] / sum * army : 0; });
+    if (!(sum > 0)) u[RK.draftWeapon(s, nid).id] = army;
+    st.uv = 2;
+  } else if (sum > army + 1e-6) {                  // 減った：古い兵器から
+    var cut = sum - army;
+    oldFirst(keys).forEach(function (k) {
+      if (cut <= 0) return;
+      var d = Math.min(u[k], cut); u[k] -= d; cut -= d;
+    });
+  } else if (sum < army - 1e-6) {                  // 増えた：徴兵の兵
+    var dw = RK.draftWeapon(s, nid).id;
+    u[dw] = (u[dw] || 0) + (army - sum);
+  }
   var out = {};
-  Object.keys(u).forEach(function (k) { out[k] = sum > 0 ? u[k] / sum * st.army : 0; });
+  Object.keys(u).forEach(function (k) { if (u[k] < 1e-6) delete u[k]; else out[k] = u[k]; });
+  if (!Object.keys(out).length) { var w0 = RK.draftWeapon(s, nid).id; u[w0] = out[w0] = army; }
   return out;
 };
 // 内訳の平均（key = atk / def / upkeep）
@@ -54,7 +81,7 @@ RK.navalShare = function (s, nid) {
 RK.addUnits = function (s, nid, wid, n) {
   var st = s.nations[nid], u = RK.unitsOf(s, nid);
   u[wid] = (u[wid] || 0) + n;
-  st.units = u;
+  st.units = u; st.uv = 2;
   st.army += n;
 };
 // 別の国と同じ内訳にする（新しく現れた国が、取られた国の兵器を受けつぐ）
@@ -63,6 +90,26 @@ RK.copyUnits = function (s, from, to) {
   var u = RK.unitsOf(s, from), c = {};
   Object.keys(u).forEach(function (k) { c[k] = u[k]; });
   s.nations[to].units = c;
+  s.nations[to].uv = 0;          // 割合として受けつぐ（このあと決まる軍事力に合わせてのばす・ちぢめる）
+};
+
+// ---- 技術の時代 ----
+// 国の技術の時代 ＝ 持っている技術でいちばん新しい時代（data/techs.js の era。技術がなければ1）
+RK.techEra = function (s, nid) {
+  var st = s.nations[nid], e = 1;
+  if (!st) return 1;
+  st.techs.forEach(function (t) { var d = RK.techDef(t); if (d && d.era > e) e = d.era; });
+  return e;
+};
+// 兵器の時代 ＝ 作るのに必要な技術でいちばん新しい時代（いらなければ1）
+RK.weaponEra = function (w) {
+  var need = w.tech == null ? [] : (Array.isArray(w.tech) ? w.tech : [w.tech]), e = 1;
+  need.forEach(function (t) { var d = RK.techDef(t); if (d && d.era > e) e = d.era; });
+  return e;
+};
+// 技術が遅れすぎていて、その兵器を使いこなせない（輸入・傭兵ができない）
+RK.tooAdvanced = function (s, nid, w) {
+  return RK.weaponEra(w) - RK.techEra(s, nid) >= RK.DATA.config.importEraGap;
 };
 
 // ---- お金 ----
@@ -91,6 +138,7 @@ RK.weaponOffer = function (s, nid, wid) {
   var C = RK.DATA.config, w = RK.weaponDef(wid);
   if (w.port && !RK.portCount(s, nid)) return { err: '港（建物）が必要' };
   if (RK.canMake(s, nid, wid)) return { how: 'make', price: w.price };
+  if (RK.tooAdvanced(s, nid, w)) return { err: '技術が遅れすぎていて使いこなせない（' + RK.DATA.eras[RK.weaponEra(w)] + 'の兵器）' };
   var best = null;
   RK.DATA.nations.forEach(function (n) {
     if (n.id === nid || !RK.alive(s, n.id) || !RK.canMake(s, n.id, wid)) return;
@@ -121,7 +169,7 @@ RK.mercOffer = function (s, nid) {
     RK.DATA.regions.forEach(function (o) { var w = s.regions[o.id].owner; if (w && RK.areNeighbors(rid, o.id)) owners[w] = 1; });
   });
   Object.keys(owners).forEach(function (id) {
-    var w = RK.bestWeapon(s, id, function (x) { return x.kind === 'land'; });
+    var w = RK.bestWeapon(s, id, function (x) { return x.kind === 'land' && (RK.canMake(s, nid, x.id) || !RK.tooAdvanced(s, nid, x)); });
     if (!best || w.atk + w.def > best.atk + best.def) best = w;
   });
   var n = Math.max(1, Math.round(RK.recruitAmount(s, nid) / 2));
@@ -132,6 +180,65 @@ RK.draftOffer = function (s, nid) {
   var w = RK.draftWeapon(s, nid), n = RK.recruitAmount(s, nid), C = RK.DATA.config;
   var each = w.price * C.draftPriceMult, can = Math.min(n, Math.floor(RK.goldOf(s, nid) / each));
   return { weapon: w, n: can, want: n, price: each * can, each: each };
+};
+
+// ---- 軍の近代化：古い兵器の部隊を、手に入るいちばん新しい兵器に入れ替える ----
+// 兵の種類ごとに入れ替える（歩兵などの陸の兵 → 陸の兵、攻城兵器 → 攻城兵器、軍船 → 軍船）
+RK.MODERN_GROUPS = [
+  { id: 'land',  name: '陸の兵',   test: function (w) { return w.kind === 'land' && !w.siege; } },
+  { id: 'siege', name: '攻城兵器', test: function (w) { return w.kind === 'land' && w.siege; } },
+  { id: 'sea',   name: '軍船',     test: function (w) { return w.kind === 'sea'; } }
+];
+// その種類で入れ替えられる内容。{ group, target(新しい兵器), offer(買い方), list:[{ w, n, each }]（古い順）, total }。なければ null
+RK.modernizeOffer = function (s, nid, gid) {
+  var C = RK.DATA.config, g = RK.MODERN_GROUPS.filter(function (x) { return x.id === gid; })[0], best = null, bo = null;
+  if (!g) return null;
+  RK.DATA.weapons.forEach(function (w) {
+    if (!g.test(w)) return;
+    var o = RK.weaponOffer(s, nid, w.id);
+    if (o.err) return;
+    if (!best || weaponStrength(w) > weaponStrength(best)) { best = w; bo = o; }
+  });
+  if (!best) return null;
+  var u = RK.unitsOf(s, nid), list = [], total = 0;
+  oldFirst(Object.keys(u)).forEach(function (k) {
+    var w = RK.weaponDef(k);
+    if (!w || !g.test(w) || weaponStrength(w) >= weaponStrength(best) || u[k] < 0.05) return;
+    var each = Math.max(bo.price * C.modernMin, bo.price - w.price * C.modernRefund);
+    list.push({ w: w, n: u[k], each: each });
+    total += u[k];
+  });
+  if (total < 0.5) return null;
+  return { group: g, target: best, offer: bo, list: list, total: total };
+};
+// n 部隊を入れ替えるときの値段（古い順に入れ替える）
+RK.modernizeCost = function (o, n) {
+  var left = Math.min(n, o.total), cost = 0;
+  o.list.forEach(function (x) { var d = Math.min(x.n, left); cost += d * x.each; left -= d; });
+  return cost;
+};
+// n 部隊を入れ替える。メッセージを返す（できなければ null）
+RK.modernize = function (s, nid, gid, n) {
+  var o = RK.modernizeOffer(s, nid, gid);
+  if (!o || !(n > 0)) return null;
+  n = Math.min(n, o.total);
+  var cost = RK.modernizeCost(o, n);
+  if (!RK.spend(s, nid, cost)) return null;
+  if (o.offer.seller) s.nations[o.offer.seller].gold = RK.goldOf(s, o.offer.seller) + cost;
+  var u = RK.unitsOf(s, nid), left = n, from = [];
+  o.list.forEach(function (x) {
+    var d = Math.min(x.n, left);
+    if (d <= 0) return;
+    u[x.w.id] -= d; left -= d;
+    if (u[x.w.id] < 1e-6) delete u[x.w.id];
+    from.push(x.w.icon + x.w.name);
+  });
+  u[o.target.id] = (u[o.target.id] || 0) + n;
+  s.nations[nid].units = u; s.nations[nid].uv = 2;
+  var msg = '軍の近代化：' + from.join('・') + 'の' + Math.round(n) + '部隊を' + o.target.icon + o.target.name + 'に入れ替えた' +
+    (o.offer.seller ? '（' + RK.nName(s, o.offer.seller) + 'から輸入）' : '') + '（' + g1(cost) + '）。';
+  if (nid === s.playerId) RK.addLog(s, msg);
+  return msg;
 };
 
 // ---- 建物 ----
@@ -167,6 +274,7 @@ RK.stepTreasury = function (s, nid, f) {
     stab = -C.upkeepStab * f;
   }
   st.gold = g;
+  if (st.loan && RK.stepLoan) RK.stepLoan(s, nid);       // 借金の返済（src/unlock-actions.js）
   return { income: inc, upkeep: up, desert: desert, stab: stab };
 };
 
@@ -179,6 +287,18 @@ RK.aiSpend = function (s, n) {
   });
   var share = (C.aiSpend[n.aiStyle] || 0.4) * (threat ? C.aiThreatSpend : C.aiCalmSpend);   // 脅威がないときは、兵器より建物にお金を使う
   var budget = gold * Math.min(0.9, share);
+  // 0) 近代化：古い兵器の部隊を入れ替える（維持費が税の収入の upkeepLimit をこえない分だけ）
+  var modBudget = budget * C.aiModernShare, spentMod = 0;
+  RK.MODERN_GROUPS.forEach(function (g) {
+    var o = RK.modernizeOffer(s, id, g.id);
+    if (!o || modBudget - spentMod <= 0) return;
+    var avgEach = RK.modernizeCost(o, o.total) / o.total;
+    var oldUp = o.list.reduce(function (a, x) { return a + x.w.upkeep * x.n; }, 0) / o.total;
+    var room = Math.max(0, inc * C.upkeepLimit - RK.unitUpkeep(s, id)), dUp = Math.max(0.01, o.target.upkeep - oldUp);
+    var k = Math.floor(Math.min((modBudget - spentMod) / avgEach, room / dUp, o.total));
+    if (k >= 1) { var g0 = RK.goldOf(s, id); if (RK.modernize(s, id, g.id, k)) spentMod += g0 - RK.goldOf(s, id); }
+  });
+  budget = Math.max(0, budget - spentMod);
   // 1) 兵器：維持費が税の収入の upkeepLimit をこえない分だけ。いちばん「強さ÷値段」が良いものを選ぶ
   var choices = RK.DATA.weapons.map(function (w) { var o = RK.weaponOffer(s, id, w.id); return o.err ? null : { w: w, o: o }; })
     .filter(function (x) { return x && x.w.kind !== 'sea'; })
@@ -197,6 +317,10 @@ RK.aiSpend = function (s, n) {
   if (gold > inc * 0.5 && st.ap !== 0) {
     var regs = RK.ownedRegions(s, id).sort(function (a, b) { return s.regions[b].pop - s.regions[a].pop; });
     var order = n.aiStyle === 'trade' ? ['market', 'port', 'school'] : (n.aiStyle === 'faith' ? ['school', 'market'] : (n.aiStyle === 'expand' ? ['market', 'wall'] : ['wall', 'market', 'school']));
+    // 技術でアンロックされた建物（用水路・道路・大学・原子力発電所など。data/unlocks.js）も候補にする（半分の確率で先に）
+    var extra = RK.DATA.buildings.filter(function (b) { return b.tech && !RK.techGate(s, id, b); }).map(function (b) { return b.id; })
+      .sort(function () { return Math.random() - 0.5; });
+    order = Math.random() < 0.5 ? extra.concat(order) : order.concat(extra);
     var done = false;
     order.forEach(function (bid) {
       if (done) return;
@@ -208,6 +332,8 @@ RK.aiSpend = function (s, n) {
   }
   // 3) 研究への投資：お金が余っていれば
   if (RK.goldOf(s, id) > inc * 2.5) RK.doAction(s, id, 'invest');
+  // 4) 植民・月面着陸（src/unlock-actions.js）
+  if (RK.aiUnlocks) RK.aiUnlocks(s, n);
 };
 
 // ---- 画面：国庫と軍の内訳（右画面） ----
@@ -225,9 +351,28 @@ RK.renderTreasury = function (s) {
   // 軍の内訳
   var u = RK.unitsOf(s, p), list = Object.keys(u).filter(function (k) { return u[k] >= 0.5; }).sort(function (a, b) { return u[b] - u[a]; });
   h += '<div class="small">軍の内訳（' + g1(st.army) + '部隊・平均の攻撃 ' + g1(RK.avgStat(s, p, 'atk')) + '／防御 ' + g1(RK.avgStat(s, p, 'def')) + '）：' +
-    list.map(function (k) { var w = RK.weaponDef(k); return w.icon + mEsc2(w.name) + ' ' + Math.round(u[k]); }).join('　') + '</div>';
+    list.map(function (k) { var w = RK.weaponDef(k); return w.icon + mEsc2(w.name) + ' ' + Math.round(u[k]); }).join('　') +
+    '<br>技術の時代：<b>' + RK.DATA.eras[RK.techEra(s, p)] + '</b>（相手より新しい時代1つにつき、戦う力 ×' + RK.DATA.battle.techPerEra + '）</div>';
+  // 軍の近代化
+  var mods = RK.MODERN_GROUPS.map(function (g) { return RK.modernizeOffer(s, p, g.id); }).filter(function (o) { return o; });
+  if (mods.length && !s.over) {
+    h += '<div class="modern" data-help="modernize"><div class="small"><b>🔧 軍の近代化</b>（古い兵器の部隊を新しい兵器に入れ替える。古い兵器は下取りに出すので、買うより安い）</div>';
+    mods.forEach(function (o) {
+      var olds = o.list.map(function (x) { return x.w.icon + mEsc2(x.w.name) + ' ' + Math.round(x.n); }).join('・');
+      h += '<div class="small modrow">' + olds + ' → ' + o.target.icon + mEsc2(o.target.name) +
+        (o.offer.seller ? '<span class="muted">（' + mEsc2(RK.nName(s, o.offer.seller)) + 'から輸入）</span>' : '') + '　';
+      var ks = [1, 5, 20].filter(function (k) { return k < o.total; }).concat([Math.ceil(o.total - 1e-6)]);
+      ks.forEach(function (k, i) {
+        var c = RK.modernizeCost(o, k);
+        h += '<button class="mini wmod" data-g="' + o.group.id + '" data-n="' + k + '"' + (c > gold ? ' disabled' : '') + ' title="' + g1(c) + '">' +
+          (i === ks.length - 1 ? '全部 ' + k : '+' + k) + '<small>（💰' + g1(c) + '）</small></button>';
+      });
+      h += '</div>';
+    });
+    h += '</div>';
+  }
   // 兵器を買う
-  h += '<details data-key="weapons"' + '><summary class="small">兵器を買う（技術がなくても、関係の良い国から輸入できる）</summary><table class="wtable">' +
+  h += '<details data-key="weapons"' + '><summary class="small">兵器を買う（技術がなくても、関係の良い国から輸入できる。ただし自分の技術より' + C.importEraGap + '時代以上新しい兵器は使いこなせない）</summary><table class="wtable">' +
     '<tr><th>兵器</th><th>攻/守</th><th>値段</th><th>維持費</th><th></th></tr>';
   RK.DATA.weapons.forEach(function (w) {
     var o = RK.weaponOffer(s, p, w.id);
@@ -242,13 +387,19 @@ RK.renderTreasury = function (s) {
   h += '</table></details>';
   if (!s.over) {
     var mo = RK.mercOffer(s, p);
-    h += '<div class="actions two">' + RK.actionButton(s, RK.actionDef('merc')) + RK.actionButton(s, RK.actionDef('invest')) + '</div>';
+    h += '<div class="actions two">' + RK.actionButton(s, RK.actionDef('merc')) + RK.actionButton(s, RK.actionDef('invest')) +
+      (RK.hasUnlock(s, p, 'loan') ? RK.actionButton(s, RK.actionDef('loan')) : '') +
+      (RK.hasUnlock(s, p, 'moon') ? RK.actionButton(s, RK.actionDef('moon')) : '') + '</div>';
+    if (st.loan) h += '<div class="small">🏦 借金：' + g1(st.loan.owe) + ' を' + RK.fmtYear(st.loan.due) + 'に返す（国庫から自動で）</div>';
   }
   return h + '</div>';
 };
 RK.bindTreasury = function (s) {
   Array.prototype.forEach.call(document.querySelectorAll('.taxbtn'), function (b) {
     b.onclick = function () { s.nations[s.playerId].tax = b.getAttribute('data-tax'); RK.addLog(s, '税率を「' + b.textContent + '」にした。'); RK.render(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.wmod'), function (b) {
+    b.onclick = function () { RK.modernize(s, s.playerId, b.getAttribute('data-g'), parseInt(b.getAttribute('data-n'), 10)); RK.render(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll('.wbuy'), function (b) {
     b.onclick = function () { RK.buyWeapon(s, s.playerId, b.getAttribute('data-w'), parseInt(b.getAttribute('data-n'), 10)); RK.render(); };

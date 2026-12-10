@@ -22,7 +22,7 @@ RK.DATA.disasters = {
     trade: 0.2,         // 交易協定のある国へうつる確率（1段階ごと）。交易の相手が多い国ほど、うつす先が多い
     border: 0.15,       // となりの地域（陸）へうつる確率
     tradeHub: 0.02,     // 交易の相手1国につき、その国から広がる確率がこれだけ上がる（交易が多いほど広がりやすい）
-    medicine: { medicine: 0.5, antibiotics: 0.25, genetics: 0.6 }   // その技術を持つ国では、人口の減り方がこの倍になる（かけ算）
+    medicine: { antibiotics: 0.25, genetics: 0.6 }   // その技術を持つ国では、人口の減り方がこの倍になる（かけ算）。近代医学（×0.5）は data/unlocks.js の medicine_fx
   },
 
   historical: [

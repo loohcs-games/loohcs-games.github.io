@@ -11,6 +11,7 @@ RK.CHRON_KIND = {
   war:      { icon: '⚔', name: '大きな戦争' },
   conquest: { icon: '🏰', name: '本拠地の陥落' },
   indep:    { icon: '✊', name: '独立' },
+  averted:  { icon: '🛡', name: '危機を乗り越えた' },
   dynasty:  { icon: '👑', name: '国名の変化' },
   person:   { icon: '', name: '偉人' },        // 文の先頭に、偉人の種類の印（⚔📜💡🏛）がつく
   tech:     { icon: '💡', name: '発明' },
@@ -164,7 +165,7 @@ RK.renderBook = function (s) {
     if (e.from > s.year) return;
     var list = (s.chron || []).filter(function (x) { return x.y >= e.from && x.y < to; });
     // 大事な出来事から：自分の国 → 滅亡・誕生・独立 → 偉人・戦争 → そのほか
-    var rank = { fall: 1, birth: 1, indep: 1, conquest: 2, war: 2, person: 2, dynasty: 3, disaster: 3, tech: 3, climate: 2, event: 3, start: 0 };
+    var rank = { fall: 1, birth: 1, indep: 1, averted: 2, conquest: 2, war: 2, person: 2, dynasty: 3, disaster: 3, tech: 3, climate: 2, event: 3, start: 0 };
     var pick = list.slice().sort(function (a, b) { return (b.m - a.m) || ((rank[a.k] || 4) - (rank[b.k] || 4)) || (a.y - b.y); }).slice(0, 12)
       .sort(function (a, b) { return a.y - b.y; });
     var sn = snaps[e.name];

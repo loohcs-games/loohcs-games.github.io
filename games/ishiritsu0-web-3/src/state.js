@@ -93,7 +93,7 @@ RK.techMod = function (s, nid, key) {
   if (!nid) return 0;
   return s.nations[nid].techs.reduce(function (sum, tid) {
     var m = RK.techDef(tid).mod; return sum + (m[key] || 0);
-  }, 0);
+  }, 0) + (key === 'income' && RK.unlockFx ? RK.unlockFx(s, nid, 'income') : 0);   // アンロックの効果（人工知能など。data/unlocks.js）
 };
 
 // 研究できない理由（できるなら null）
@@ -131,7 +131,7 @@ RK.techCost = function (s, nid, tid) {
 // 行動1回ぶんの研究ポイント
 RK.researchPoints = function (s, nid) {
   var C = RK.DATA.config;
-  return (C.researchBase + C.researchSqrt * Math.sqrt(Math.max(0, s.nations[nid].econ))) * (1 + RK.polMod(s, nid, 'research') + RK.schoolBonus(s, nid)) * RK.yearFactor(s);   // ターンの年数に合わせる。学校・大学で増える
+  return (C.researchBase + C.researchSqrt * Math.sqrt(Math.max(0, s.nations[nid].econ))) * (1 + RK.polMod(s, nid, 'research') + RK.schoolBonus(s, nid) + RK.bldResearch(s, nid) + RK.unlockFx(s, nid, 'research')) * RK.yearFactor(s);   // ターンの年数に合わせる。学校・大学で増える
 };
 
 // 研究を進める。完成したら技術を手に入れる
@@ -181,6 +181,11 @@ RK.completeTech = function (s, nid, tid) {
   var early = t.histYear < RK.DATA.config.startYear;   // ゲーム開始より前の発明は、早い遅いを比べない
   var cmp = early ? '史実ではゲーム開始前に実現ずみ' : Math.abs(diff) < 13 ? '史実とほぼ同じ時期' : (diff < 0 ? '史実より' + (-diff) + '年早い' : '史実より' + diff + '年遅い');
   RK.addLog(s, RK.nName(s, nid) + 'が「' + t.name + '」を手に入れた。（史実：' + RK.fmtYear(t.histYear) + 'ごろ → ' + cmp + '）');
+  var ul = RK.techUnlocks ? RK.techUnlocks(tid) : [];
+  if (ul.length && nid === s.playerId && !s.aiAll)                       // アンロックされたものを知らせる（data/unlocks.js）
+    s.pending.push({ type: 'notice', title: '🔓 「' + t.name + '」で使えるようになったもの',
+      lines: ul.map(function (u) { return u.icon + ' ' + u.name + '（' + RK.KIND_NAME[u.kind] + '）：' + u.desc; }),
+      hint: ul.map(RK.unlockHint).filter(function (x) { return x; }).join(' ') });
   if (g.tech) RK.addResearch(s, nid, g.tech * RK.DATA.config.techGainPoints);
 };
 
@@ -240,6 +245,7 @@ RK.setPolicy = function (s, nid, slot, pid) {
   var old = st.policies[slot] || null;
   if (old === pid) return null;
   if (pid && st.policies.indexOf(pid) >= 0) return '同じ方針は2つ選べない';
+  if (pid && RK.techGate(s, nid, RK.policyDef(pid))) return RK.techGate(s, nid, RK.policyDef(pid));   // 技術でアンロックされる方針
   st.policies[slot] = pid;
   if (old) {                                     // 切りかえの混乱
     st.stability = Math.max(0, st.stability - RK.DATA.config.policyChangeCost);
@@ -255,7 +261,7 @@ RK.aiPolicies = function (s, n) {
   st.policies = st.policies || [];
   for (var i = 0; i < RK.policySlots(s, n.id); i++) {
     if (st.policies[i]) continue;
-    var pick = order.filter(function (p) { return st.policies.indexOf(p) < 0; })[0];
+    var pick = order.filter(function (p) { return st.policies.indexOf(p) < 0 && !RK.techGate(s, n.id, RK.policyDef(p)); })[0];
     if (pick) RK.setPolicy(s, n.id, i, pick);
   }
 };

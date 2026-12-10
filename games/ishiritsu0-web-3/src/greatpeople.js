@@ -22,7 +22,7 @@ RK.greatEffect = function (s, nid, type, key) {
   var T = RK.DATA.greatTypes[type], list = RK.peopleOf(s, nid).filter(function (d) { return d.type === type; });
   if (!list.length || !T) return 0;
   if (type === 'general') return Math.max.apply(null, list.map(function (d) { return T[key] * (d.power || 1); }));
-  return list.reduce(function (a, d) { return a + T[key] * (d.power || 1); }, 0);
+  return list.reduce(function (a, d) { return a + T[key] * (d.power || 1); }, 0) * (type === 'thinker' ? RK.polMult(s, nid, 'thinkerMult') : 1);   // 方針「宗教改革」
 };
 RK.bestGeneral = function (s, nid) {
   var list = RK.peopleOf(s, nid).filter(function (d) { return d.type === 'general'; });
