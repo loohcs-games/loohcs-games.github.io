@@ -181,6 +181,7 @@ RK.DATA.buildings.forEach(function (b) {
   RK.ACTIONS.push({ id:'b_' + b.id, label:b.icon + ' ' + b.name + 'をつくる', cost:1, target:'own', building:b.id,
     desc:b.desc + '（国庫のお金がかかる）',
     check:function (s, nid, rid) {
+      if (RK.techGate(s, nid, b)) return RK.techGate(s, nid, b);    // 技術でアンロックされる建物（data/unlocks.js）
       var lv = RK.bldLevel(s.regions[rid], b.id);
       if (lv >= b.max) return b.name + 'はもう最高（レベル' + b.max + '）';
       var cost = RK.bldCost(s, rid, b.id);

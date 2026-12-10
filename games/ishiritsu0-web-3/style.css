@@ -309,3 +309,16 @@ h2 small.grp { font-size: 12px; color: #99a; font-weight: normal; }
 /* ---- ゲームサイトの「一覧にもどる」リンク ---- */
 .backlink { display: inline-block; font-size: 13px; color: #9ab; text-decoration: none; margin: 0 8px 6px 0; }
 .backlink:hover { color: #fff; text-decoration: underline; }
+
+/* 危機（src/crisis.js） */
+.rout.crisis { stroke: #ffb300; stroke-width: 3px; stroke-dasharray: 4 3; animation: hitpulse 0.9s ease-in-out infinite alternate; }
+.lbl .warnc { fill: #ffb300; }
+.crisiscard { border-left: 4px solid #ffb300; }
+.crisiscard > div + div { margin-top: 6px; }
+.crisismodal .crisisopt { display: block; width: 100%; text-align: left; margin: 6px 0; }
+.crisismodal .crisisopt small { display: block; font-weight: normal; opacity: .85; margin-top: 2px; }
+
+/* アンロック（src/unlocks.js） */
+.ultable td { vertical-align: top; }
+.ultable tr.ulhave td:first-child { color: #7ddc8a; }
+.intel { background: rgba(80, 160, 255, .12); border-left: 3px solid #5aa0ff; padding: 4px 6px; margin-top: 4px; }

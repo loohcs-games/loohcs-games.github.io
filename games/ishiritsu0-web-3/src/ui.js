@@ -171,6 +171,7 @@ RK.drawMap = function (s, box) {
   // このターンにはじめて見る占領（色が変わる瞬間を見せる）
   var fresh = {};
   (s.turnBattles || []).forEach(function (b) { if (b.win && !RK.seenBattles[b.id]) fresh[b.rid] = b; });
+  var crisisSet = RK.crisisRegionSet(s);
   var dis = {};                                            // このターンの天災・疫病の印
   (s.turnDisasters || []).forEach(function (d) { d.regions.forEach(function (rid) { if (!dis[rid] || dis[rid].indexOf(d.icon) < 0) dis[rid] = (dis[rid] || '') + d.icon; }); });
   // 地域の色：持ち主が変わった地域だけ書きかえる
@@ -191,8 +192,9 @@ RK.drawMap = function (s, box) {
     }
     var capOf = r.owner && RK.isHome(s, rd.id, r.owner);
     var hot = (r.unrest || 0) >= C.unrestWarn;            // 独立運動の兆し
+    var warnC = crisisSet[rd.id];                         // 危機の兆し・独立寸前（src/crisis.js）
     labels += '<text class="lbl" x="' + g.label[0] + '" y="' + g.label[1] + '">' + (capOf ? '<tspan class="star' + (r.owner === s.playerId ? ' mine' : '') + '">★</tspan>' : '') +
-      (hot ? '<tspan class="fist' + (r.owner === s.playerId ? ' mine' : '') + '">✊</tspan>' : '') +
+      (warnC ? '<tspan class="warnc">⚠</tspan>' : '') + (hot ? '<tspan class="fist' + (r.owner === s.playerId ? ' mine' : '') + '">✊</tspan>' : '') +
       (dis[rd.id] ? '<tspan class="dis">' + dis[rd.id] + '</tspan>' : '') +
       esc(rd.name.replace(/（.*）/, '')) + '</text>';
   });
@@ -213,6 +215,7 @@ RK.drawMap = function (s, box) {
     if (RK.sel === rd.id) top += '<path class="rout sel" d="' + g.o + '"/>';
     if (fresh[rd.id]) top += '<path class="rout cap" d="' + g.o + '"/>';
     if (dis[rd.id]) top += '<path class="rout dis" d="' + g.o + '"/>';
+    if (crisisSet[rd.id]) top += '<path class="rout crisis" d="' + g.o + '"/>';
   });
   // 国の名前を、その国の地域の真ん中あたりに大きく出す
   var names = '';
@@ -267,18 +270,28 @@ RK.renderRegionCard = function (s) {
   if (r.owner === s.playerId && !isCap) { h += RK.actionButton(s, RK.actionDef('garrison'), RK.sel); h += RK.actionButton(s, RK.actionDef('appease'), RK.sel); }
   if (r.owner === s.playerId) RK.DATA.buildings.forEach(function (b) {
     var a = RK.actionDef('b_' + b.id), lv = RK.bldLevel(r, b.id);
-    if (lv >= b.max) return;
+    if (lv >= b.max || RK.techGate(s, s.playerId, b)) return;          // 技術がまだの建物は出さない（data/unlocks.js）
     h += '<button class="act" data-act="' + a.id + '" data-target="' + RK.sel + '"' + (RK.checkAction(s, s.playerId, a.id, RK.sel) ? ' disabled' : '') + '>' +
       esc(a.label) + '（Lv' + lv + '→' + (lv + 1) + '）<small>💰' + RK.bldCost(s, RK.sel, b.id) + '　' + esc(RK.checkAction(s, s.playerId, a.id, RK.sel) || b.desc) + '</small></button>';
   });
   if (r.owner && r.owner !== s.playerId && !isCap && !RK.isAlly(s, s.playerId, r.owner)) h += RK.actionButton(s, RK.actionDef('support'), RK.sel);
   if (r.owner === s.playerId && !isCap) h += RK.actionButton(s, RK.actionDef('moveCapital'), RK.sel);
   if (r.owner !== s.playerId && RK.jointPartners(s, s.playerId, RK.sel).length) h += RK.actionButton(s, RK.actionDef('joint'), RK.sel);
+  if (!r.owner && RK.hasUnlock(s, s.playerId, 'colonize') && RK.colonyTargets(s, s.playerId).indexOf(RK.sel) >= 0) h += RK.actionButton(s, RK.actionDef('colonize'), RK.sel);
+  if (r.owner !== s.playerId && RK.hasUnlock(s, s.playerId, 'airstrike')) h += RK.actionButton(s, RK.actionDef('airstrike'), RK.sel);
+  if (r.owner && r.owner !== s.playerId && RK.hasIntel(s, s.playerId, r.owner)) h += RK.intelHtml(s, r.owner);
   if (r.owner && r.owner !== s.playerId && RK.isAlly(s, s.playerId, r.owner)) h += RK.actionButton(s, RK.actionDef('betray'), RK.sel);
   return h + '</div></div>';
 };
 
 // 技術ツリー（研究できるものはボタン、まだのものは「先に必要」を表示）
+// 技術でアンロックされるものの名前（long なら説明つき）
+function ulText(tid, long) {
+  var ul = RK.techUnlocks(tid);
+  if (!ul.length) return '';
+  return long ? '\n🔓 ' + ul.map(function (u) { return u.name + '（' + RK.KIND_NAME[u.kind] + '）：' + u.desc; }).join('\n🔓 ')
+              : ul.map(function (u) { return u.icon + u.name; }).join('・');
+}
 RK.renderTechs = function (s) {
   var me = s.nations[s.playerId], h = '<h3>技術（研究1回 +' + f1(RK.researchPoints(s, s.playerId)) + 'ポイント）</h3><div class="card">';
   h += '<div class="small">習得ずみ：' + (me.techs.length ? me.techs.map(function (id) { return RK.techDef(id).name; }).join('、') : 'まだなし') + '</div>';
@@ -288,16 +301,27 @@ RK.renderTechs = function (s) {
     var err = RK.checkAction(s, s.playerId, 'research', t.id);
     var prog = Math.round((me.progress[t.id] || 0) * 10) / 10;
     h += '<button class="act" data-act="research" data-target="' + t.id + '"' + (err ? ' disabled' : '') +
-      ' title="' + esc('史実：' + RK.fmtYear(t.histYear) + 'ごろ。' + t.histNote) + '">' + esc(t.name) +
-      '<small>' + prog + '/' + RK.techCost(s, s.playerId, t.id) + '（' + RK.DATA.eras[t.era] + '）</small></button>';
+      ' title="' + esc('史実：' + RK.fmtYear(t.histYear) + 'ごろ。' + t.histNote + ulText(t.id, true)) + '">' + esc(t.name) +
+      '<small>' + prog + '/' + RK.techCost(s, s.playerId, t.id) + '（' + RK.DATA.eras[t.era] + '）' + (ulText(t.id) ? '<br>🔓 ' + esc(ulText(t.id)) : '') + '</small></button>';
   });
   h += '</div>';
   var locked = RK.DATA.techs.filter(function (t) { return !me.techs.includes(t.id) && RK.techError(s, s.playerId, t.id); });
   if (locked.length) {
     h += '<details data-key="locked-techs"><summary class="small">まだ研究できない技術（' + locked.length + '）</summary>';
-    locked.forEach(function (t) { h += '<div class="small">' + esc(t.name) + '　<span class="muted">' + esc(RK.techError(s, s.playerId, t.id)) + '</span></div>'; });
+    locked.forEach(function (t) { h += '<div class="small">' + esc(t.name) + (ulText(t.id) ? '　🔓' + esc(ulText(t.id)) : '') + '　<span class="muted">' + esc(RK.techError(s, s.playerId, t.id)) + '</span></div>'; });
     h += '</details>';
   }
+  // アンロックの一覧（data/unlocks.js）
+  h += '<details data-key="unlock-list"><summary class="small">🔓 技術でアンロックされるもの（' + Object.keys(RK.DATA.unlocks).length + '）</summary><table class="cmp ultable">' +
+    '<tr><th>技術</th><th>アンロックされるもの</th><th></th></tr>';
+  RK.DATA.techs.forEach(function (t) {
+    var ul = RK.techUnlocks(t.id);
+    if (!ul.length) return;
+    var have = me.techs.indexOf(t.id) >= 0;
+    h += '<tr class="' + (have ? 'ulhave' : '') + '"><td class="small">' + esc(t.name) + '<br><span class="muted">' + RK.DATA.eras[t.era] + '</span></td><td class="small">' +
+      ul.map(function (u) { return '<b>' + u.icon + ' ' + esc(u.name) + '</b>（' + RK.KIND_NAME[u.kind] + '）' + esc(u.desc); }).join('<br>') + '</td><td class="small">' + (have ? '<b class="up">使える</b>' : '<span class="muted">まだ</span>') + '</td></tr>';
+  });
+  h += '</table></details>';
   return h + '</div>';
 };
 
@@ -339,6 +363,7 @@ RK.renderModal = function (s) {
     (s.pending.length > 1 ? '（あと' + (s.pending.length - 1) + '件）' : '') + '</div><h2>' + esc(p.name) + '</h2>' +
     (p.histText ? '<div class="hist"><b>史実では</b>　' + esc(p.histText) + '</div>' : '') +
     '<div class="world"><b>この世界では</b>　' + esc(p.text) + '</div><button class="choice" data-i="ok">OK</button></div></div>';
+  if (p.type === 'crisis') return '<div class="overlay' + dl + '"><div class="modal alarm crisismodal">' + RK.renderCrisisModal(s, p) + '</div></div>';
   if (p.type === 'summary') return '<div class="overlay' + dl + '"><div class="modal wide">' + RK.renderSummary(s, p) + '</div></div>';
   if (p.type) return '<div class="overlay' + dl + '"><div class="modal' + (p.type === 'attack' ? ' alarm' : '') + '">' + RK.renderBattleModal(s, p) + '</div></div>';
   var h = '<div class="overlay' + dl + '"><div class="modal"><div class="small">' + RK.fmtYear(p.year != null ? p.year : s.year) + '　史実イベント' +
@@ -364,8 +389,8 @@ RK.renderPolicies = function (s) {
     var cur = st.policies[i] || '';
     h += '<div class="polrow"><select class="pol" data-slot="' + i + '"' + (s.over ? ' disabled' : '') + '><option value="">（方針なし）</option>';
     RK.DATA.policies.forEach(function (pd) {
-      var taken = pd.id !== cur && st.policies.indexOf(pd.id) >= 0;
-      h += '<option value="' + pd.id + '"' + (pd.id === cur ? ' selected' : '') + (taken ? ' disabled' : '') + '>' + pd.icon + ' ' + esc(pd.name) + '</option>';
+      var taken = pd.id !== cur && st.policies.indexOf(pd.id) >= 0, need = RK.techGate(s, p, pd);
+      h += '<option value="' + pd.id + '"' + (pd.id === cur ? ' selected' : '') + (taken || need ? ' disabled' : '') + '>' + pd.icon + ' ' + esc(pd.name) + (need ? '（' + esc(need) + '）' : '') + '</option>';
     });
     h += '</select><span class="small">' + (cur ? esc(RK.policyDef(cur).desc) : '空いている枠') + '</span></div>';
   }
@@ -413,8 +438,10 @@ RK.renderDiplomacy = function (s) {
       '　評判 ' + rep + '/100' + (rel.status === 'ally' && rel.allyYear != null ? '　同盟 ' + RK.fmtYear(rel.allyYear) + 'から' : '') + '</div>' +
       (warn ? '<div class="small down">⚠ 関係が悪くなっています。' + (stronger ? 'あなたより強いので、' : '') + '裏切られるかもしれません。交易や共同侵攻で関係を良くしましょう。</div>' : '') +
       '<div class="actions two">';
-    (rel.status === 'ally' ? ['breakAlly', 'trade', 'gift'] : ['declare', 'peace', 'alliance', 'trade', 'gift']).forEach(function (id) { h += RK.actionButton(s, RK.actionDef(id), n.id); });
-    h += '</div></div>';
+    var acts = rel.status === 'ally' ? ['breakAlly', 'trade', 'gift'] : ['declare', 'peace', 'alliance', 'trade', 'gift'];
+    if (RK.hasUnlock(s, s.playerId, 'spy') && !RK.hasIntel(s, s.playerId, n.id)) acts.push('spy');
+    acts.forEach(function (id) { h += RK.actionButton(s, RK.actionDef(id), n.id); });
+    h += '</div>' + (RK.hasIntel(s, s.playerId, n.id) ? RK.intelHtml(s, n.id) : '') + '</div>';
   });
   return any ? h : '';
 };
@@ -492,7 +519,7 @@ RK.render = function () {
   } else {
     right += '<p><b>ゲーム終了</b></p><button id="btn-report" class="next">2026年の世界レポートを見る</button> <button id="btn-read-book">📖 この世界の歴史書</button>';
   }
-  right += RK.renderTreasury(s) + RK.renderPeople(s) + RK.renderPolicies(s) + RK.renderWars(s) + RK.renderRegionCard(s) + RK.renderMultiPanel(s) + RK.renderTechs(s) + RK.renderDiplomacy(s);
+  right += RK.renderCrisisCard(s) + RK.renderTreasury(s) + RK.renderPeople(s) + RK.renderPolicies(s) + RK.renderWars(s) + RK.renderRegionCard(s) + RK.renderMultiPanel(s) + RK.renderTechs(s) + RK.renderDiplomacy(s);
   if (!s.over) right += '<button id="btn-next" class="next">次のターン ▶</button>';
   right += '<div class="sub">' + RK.backLink() + '<button id="btn-save">保存</button> <button id="btn-new">最初から</button>' +
     (s.lastSummary ? ' <button id="btn-summary">前のターンの変化</button>' : '') +
@@ -522,12 +549,14 @@ RK.render = function () {
     (RK.showLinks ? RK.renderLinksModal() : '') + (RK.betrayConfirm ? RK.renderBetrayConfirm(s, RK.betrayConfirm) : '') +
     (RK.batchConfirm ? RK.renderBatchConfirm(s, RK.batchConfirm) : '') +
     (RK.autoTest && RK.autoTest.show ? RK.renderAutoResult() : '') +
-    (RK.autoTest && RK.autoTest.showBattle ? RK.renderBattleTest() : ''));
+    (RK.autoTest && RK.autoTest.showBattle ? RK.renderBattleTest() : '') +
+    (RK.autoTest && RK.autoTest.showStab ? RK.renderStabilityTest() : ''));
 
   Array.prototype.forEach.call(document.querySelectorAll('.choice'), function (b) {
     b.onclick = function () {
       var i = b.getAttribute('data-i'), v = b.getAttribute('data-view');
       if (i === 'ok') s.pending.shift();
+      else if (i && i.indexOf('crisis:') === 0) RK.chooseCrisis(s, i.slice(7));
       else if (i === 'acc' || i === 'dec') { var req = s.pending.shift(); RK.answerRequest(s, req, i === 'acc'); }
       else RK.chooseEvent(s, parseInt(i, 10));
       if (v != null) { RK.viewIdx = parseInt(v, 10); RK.vb = RK.clampVB(RK.viewBox(RK.DATA.mapViews[RK.viewIdx])); }
@@ -569,7 +598,7 @@ RK.render = function () {
     if (!b.getAttribute('data-act')) return;
     b.onclick = function () {
       var act = b.getAttribute('data-act'), target = b.getAttribute('data-target') || null;
-      if (act === 'invade' || act === 'joint') { RK.attack(s, target, act); return; }
+      if (act === 'invade' || act === 'joint' || act === 'airstrike') { RK.attack(s, target, act); return; }
       if (act === 'betray') { RK.betrayConfirm = target; RK.render(); return; }
       RK.doAction(s, s.playerId, act, target);
       RK.render();
@@ -588,6 +617,8 @@ RK.render = function () {
   if (cs) cs.onchange = function () { s.settings = s.settings || {}; s.settings.summary = cs.checked; };
   var btc = $('btn-btest-close');
   if (btc) btc.onclick = function () { RK.autoTest.showBattle = false; RK.render(); };
+  var stc = $('btn-stab-close');
+  if (stc) stc.onclick = function () { RK.autoTest.showStab = false; RK.render(); };
   var ac = $('btn-auto-close');
   if (ac) ac.onclick = function () { RK.autoTest.show = false; RK.render(); };
   var cd = $('chk-dyn');

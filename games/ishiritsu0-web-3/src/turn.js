@@ -34,7 +34,7 @@ RK.aiTurn = function (s) {
         RK.invadeTargets(s, n.id).forEach(function (id) {
           var p = RK.battleOdds(s, n.id, id).p;
           var pref = p + (RK.cultureAt(id, s.year) === myCult ? 0.1 : 0);   // 同じ文化の地域を優先して攻める（統一しようとする）
-          if (p >= minP && (!best || pref > best.d)) best = { id: id, d: pref };
+          if (p >= Math.max(minP, RK.deterOf(s, s.regions[id].owner)) && (!best || pref > best.d)) best = { id: id, d: pref };   // 核抑止のある国は、勝率がとても高いときだけ
         });
         if (best) target = best.id; else pick = 'farm';
       }
@@ -128,7 +128,8 @@ RK.resolveStep = function (s, f, acc) {
     var regs = RK.ownedRegions(s, n.id);
     regs.forEach(function (id) {
       var r = s.regions[id], b = (r.pop * C.incomePerPop + C.incomePerRegion) * (RK.isHome(s, id, n.id) ? 1 + C.capitalIncome : 1);   // 本拠地は収入+20%
-      base += b; cityPart += b * (C.cityBonus * r.city + C.marketIncome * RK.bldLevel(r, 'market'));   // 都市と市場
+      if (r.autonomyUntil != null && r.autonomyUntil > s.year) b *= 1 - C.autonomyIncome;   // 自治を認めた地域は収入が減る（src/crisis.js）
+      base += b; cityPart += b * (C.cityBonus * r.city + C.marketIncome * RK.bldLevel(r, 'market') + RK.bldFx(r, 'income'));   // 都市と市場（と原子力発電所など）
     });
     RK.DATA.nations.forEach(function (m) {                    // 外交の効果
       if (m.id === n.id || !RK.alive(s, m.id)) return;
@@ -152,7 +153,7 @@ RK.resolveStep = function (s, f, acc) {
     var tTo = RK.addResearch(s, n.id, tPass + tPol);
     var cBase = 0.05 * Math.sqrt(Math.max(0, st.econ)) * f, cPol = st.econ * RK.polMod(s, n.id, 'culture') * f;
     var cGreat = RK.greatEffect(s, n.id, 'thinker', 'culture') * f;   // 偉人（思想家）
-    st.culture += cBase + cPol + cGreat;
+    st.culture += (cBase + cPol + cGreat) * RK.polMult(s, n.id, 'cultureMult');   // 方針「宗教改革」で ×1.5
 
     // 国庫：税が入り、兵器の維持費を払う。払えないと兵が逃げ、安定度が下がる（src/military.js）
     var tr = RK.stepTreasury(s, n.id, f), aDesert = tr.desert, sUpkeep = tr.stab;

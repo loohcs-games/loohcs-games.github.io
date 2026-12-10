@@ -57,7 +57,9 @@ RK.debugRefresh = function () {
       '<div class="small" id="dbg-auto-prog">' + RK.autoTest.progress + '</div>' +
       (RK.autoTest.result && !RK.autoTest.running ? '<button id="dbg-auto-show">結果を見る</button>' : '') +
       '<hr><div class="small">兵力の差ごとに、表示される勝率と、本当に地域を取れた割合をくらべます（1000回ずつ。すぐ終わる）。</div>' +
-      '<button id="dbg-btest">戦闘の勝率テスト</button>';
+      '<button id="dbg-btest">戦闘の勝率テスト</button>' +
+      '<hr><div class="small">1つの国の安定度を4〜9に固定して2026年まで進め、独立・内乱などが何回起きたかを数えます（' + RK.STAB_NATIONS.length * RK.STAB_LEVELS.length + '試合。30秒ほど）。</div>' +
+      '<button id="dbg-stab"' + (RK.autoTest.running ? ' disabled' : '') + '>安定度ごとの独立テスト</button>';
   } else if (RK.debugTab === 'config') {
     var C = RK.DATA.config;
     Object.keys(C).forEach(function (k) {
@@ -118,6 +120,8 @@ RK.debugRefresh = function () {
     RK.startAutoTest(parseInt(document.getElementById('dbg-auto-n').value, 10) || 3);
     RK.debugRefresh();
   };
+  var sb = document.getElementById('dbg-stab');
+  if (sb) sb.onclick = function () { RK.startStabilityTest(1); RK.debugRefresh(); };
   var bt = document.getElementById('dbg-btest');
   if (bt) bt.onclick = function () { RK.battleTest(1000); };
   var as = document.getElementById('dbg-auto-show');

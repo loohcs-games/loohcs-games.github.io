@@ -154,6 +154,7 @@ RK.renderBattleModal = function (s, p) {
     var b = p.battle, place = RK.regionDef(b.rid).name;
     h += '<div class="small">' + RK.fmtYear(b.year) + '　戦いの結果</div>' +
       (b.kind === 'surprise' ? '<div class="big down">⚡ 同盟国への奇襲（攻撃力' + RK.DATA.config.surpriseMult + '倍）</div>' : '') +
+      (b.kind === 'air' ? '<div class="big">✈ 空爆（都市・城壁の守りは効かない）</div>' : '') +
       (b.kind === 'joint' ? '<div class="big up">🤝 ' + wEsc(nName(b.ally)) + 'との共同侵攻</div>' : '') +
       (b.kind === 'jointAI' ? '<div class="big up">🤝 ' + wEsc(nName(b.attacker)) + 'に協力した共同侵攻</div>' : '') +
       (b.upset ? '<div class="upset">⚡ 番狂わせ！ ⚡<small>勝てる確率 ' + Math.round(b.chance * 100) + '% の戦いに勝った！ 士気が上がり（' + RK.DATA.battle.upsetYears + '年）、安定度 +' + RK.DATA.battle.upsetStab + '、評判 +' + RK.DATA.battle.upsetRep + '</small></div>' : '') +

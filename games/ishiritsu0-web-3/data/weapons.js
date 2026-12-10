@@ -41,6 +41,6 @@ RK.DATA.buildings = [
     desc:'交易の収入が増える（港1つにつき +3%、最大 +30%）。軍船を買えるようになる。' },
   { id:'market', name:'市場',       icon:'🏪', max:3, price:8,
     desc:'この地域の収入 +15%（レベル1ごと）。' },
-  { id:'school', name:'学校・大学', icon:'🎓', max:3, price:10,
+  { id:'school', name:'学校', icon:'🎓', max:3, price:10,
     desc:'研究ポイント +3%（レベル1ごと。国全体で最大 +60%）。' }
 ];

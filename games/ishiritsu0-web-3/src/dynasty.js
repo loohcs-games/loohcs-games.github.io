@@ -76,22 +76,13 @@ function needOk(s, id, need) {
   if (need.fn && !need.fn(s)) return false;
   return true;
 }
-// その地域を、いまの持ち主がしっかり治めているか（新しい国が現れない）
-RK.holdStrong = function (s, rid) {
-  var C = RK.DATA.config, r = s.regions[rid], o = r.owner;
-  if (!o || !s.nations[o]) return false;
-  var st = s.nations[o].stability;
-  if (RK.isHome(s, rid, o)) return true;          // 本拠地（首都）は取られない（反乱だけで国が消えないように）
-  var since = r.since != null ? r.since : C.startYear - 200;
-  return st >= C.emergeHoldStab && s.year - since >= C.emergeRecentYears;
-};
-// 滅んでいる勢力が現れる地域（だめなら null。block に止めた国を入れる）
+// 滅んでいる勢力が現れる地域（だめなら null。block に、その地域を治めている国を入れる）
+// 新しい国がいきなり現れるのは、無主の地域だけ。国が治めている地域では、かわりに独立の気運が上がる（checkDynasties）
 function reviveSpot(s, step, block) {
   var list = step.reviveIn || [];
   for (var i = 0; i < list.length; i++) {
     var rid = list[i], o = s.regions[rid].owner;
     if (!o) return rid;
-    if (!RK.holdStrong(s, rid)) return rid;
     if (block && block.indexOf(o) < 0) block.push(o);
   }
   return null;
@@ -126,7 +117,7 @@ function techDonor(s, rid, old) {
   });
   return best;
 }
-// 勢力 id を地域 rid に登場させる（そこの持ち主とは戦争になる）。opts: { name, alsoTake }
+// 勢力 id を地域 rid に登場させる（そこの持ち主とは戦争になる）。opts: { name, alsoTake, peaceful（戦争にしない） }
 RK.spawnNation = function (s, id, rid, opts) {
   opts = opts || {};
   var C = RK.DATA.config, old = s.regions[rid].owner, oldName = old ? RK.nName(s, old) : null;
@@ -143,8 +134,11 @@ RK.spawnNation = function (s, id, rid, opts) {
   });
   if (old && RK.alive(s, old)) {
     var rw = RK.rel(s, id, old);
-    rw.status = 'war'; rw.since = s.turn; rw.sinceYear = s.year;
-    if (old === s.playerId) (s.turnWarsOnMe = s.turnWarsOnMe || []).push(id);
+    if (opts.peaceful) { rw.status = 'peace'; rw.truceYear = s.year; }       // 独立を認めた：戦争にならない
+    else {
+      rw.status = 'war'; rw.since = s.turn; rw.sinceYear = s.year;
+      if (old === s.playerId) (s.turnWarsOnMe = s.turnWarsOnMe || []).push(id);
+    }
   }
   return { old: old, oldName: oldName };
 };
@@ -160,7 +154,21 @@ function lose(s, id, chance, max) {
   return lost;
 }
 
-RK.fireDynasty = function (s, id, step, year) {
+// opts（危機から呼ぶとき）: { regions: 離れていく地域（危機の兆しで決めたもの）, peaceful: 独立を認めた（戦争にならず、軍も失わない） }
+// 決めておいた地域を離す（危機の兆しで地図に出した地域）。peaceful なら休戦にする
+function loseList(s, id, regs, peaceful) {
+  var lost = [];
+  regs.forEach(function (rid) {
+    if (s.regions[rid].owner !== id || RK.isHome(s, rid, id)) return;
+    var place = RK.regionDef(rid).name, heir = RK.breakAway(s, id, rid);
+    if (heir && peaceful) { var rw = RK.rel(s, id, heir); rw.status = 'peace'; rw.truceYear = s.year; }
+    lost.push(place + (heir ? '（' + RK.nName(s, heir) + 'として独立）' : '（どの国にも属さなくなった）'));
+  });
+  return lost;
+}
+
+RK.fireDynasty = function (s, id, step, year, opts) {
+  opts = opts || {};
   var C = RK.DATA.config, rec = dynRec(s, id), key = RK.dynKey(id, step);
   var alive = RK.alive(s, id), me = id === s.playerId, fixed = me && s.settings && s.settings.dynasty === 'fixed';
   var oldName = RK.nName(s, id), kind = RK.DYN_KIND[step.kind] || '', text, hist = true, involvesMe = me;
@@ -194,9 +202,9 @@ RK.fireDynasty = function (s, id, step, year) {
     }
     if (CRISIS[step.kind]) {
       var fall = step.kind === 'fall';
-      st.army = Math.max(1, st.army * (1 - (fall ? 0.5 : C.dynArmyLoss)));
-      if (step.kind !== 'split') lost = lost.concat(lose(s, id, fall ? C.fallLoseChance : C.dynLoseChance, fall ? C.fallLoseMax : C.dynLoseMax));
-      st.stability = Math.max(st.stability, fall ? 4 : C.dynNewStab);
+      if (!opts.peaceful) st.army = Math.max(1, st.army * (1 - (fall ? 0.5 : C.dynArmyLoss)));
+      if (step.kind !== 'split') lost = lost.concat(opts.regions ? loseList(s, id, opts.regions, opts.peaceful) : lose(s, id, fall ? C.fallLoseChance : C.dynLoseChance, fall ? C.fallLoseMax : C.dynLoseMax));
+      st.stability = Math.max(st.stability, opts.peaceful ? C.acceptStab : (fall ? 4 : C.dynNewStab));
     } else {
       st.stability = Math.min(10, st.stability + (step.kind === 'unify' ? 1 : 0.5));
     }
@@ -214,6 +222,7 @@ RK.fireDynasty = function (s, id, step, year) {
     }
     var renamed = step.name && !fixed;
     if (renamed) st.name = step.name;
+    if (opts.peaceful) lost.push('独立を認めたので、戦争にはならなかった');
     var what = { civil: '内乱が起き、', revolution: '革命が起き、', split: '国が分かれ、', fall: '国が大きく崩れ、',
                  unify: '国がまとまり、', reform: '国の仕組みが変わり、', appear: '' }[step.kind] || '';
     text = oldName + 'で' + what + (renamed ? '「' + step.name + '」になった。' : (step.name ? '国名はそのまま（「' + oldName + '」のまま）。' : '国名はそのまま。'));
@@ -237,26 +246,34 @@ RK.fireDynasty = function (s, id, step, year) {
 };
 
 // ---- 毎ターンの判定（endTurn から呼ぶ。このターンの期間 fromYear〜toYear） ----
+// 内乱・革命・分裂・崩壊の起きやすさ（0〜1）。安定度5以下で1、6で2/3、7で1/3、8以上で0
+// dynasties.js の stabBelow は、config の dynStabBelow より低いときだけ効く（その出来事を起きにくくする）
+RK.crisisK = function (s, id, step) {
+  var C = RK.DATA.config, st = s.nations[id].stability;
+  function k(sb) { return st <= sb ? 1 : Math.max(0, 1 - (st - sb) / C.dynStabRange); }
+  return Math.min(k(C.dynStabBelow), step && step.stabBelow != null ? k(step.stabBelow) : 1);
+};
+
 function stepChance(s, id, step, years, toYear, alive) {
   var C = RK.DATA.config, near = toYear >= step.year ? 1 : C.dynEarlyMult, base;
   if (!alive) base = C.emergeChance;
-  else if (CRISIS[step.kind]) {
-    var sb = step.stabBelow != null ? step.stabBelow : C.dynStabBelow, st = s.nations[id].stability;
-    var k = st <= sb ? 1 : Math.max(0, 1 - (st - sb) / C.dynStabRange);
-    base = C.dynCrisisChance * k;
-  } else base = C.dynReformChance;
+  else if (CRISIS[step.kind]) base = C.dynCrisisChance * RK.crisisK(s, id, step);
+  else base = C.dynReformChance;
   return 1 - Math.pow(1 - Math.min(0.99, base * near), Math.max(1, years) / 25);
 }
 
 RK.checkDynasties = function (s, fromYear, toYear) {
   var C = RK.DATA.config, years = toYear - fromYear;
   s.dynHist = s.dynHist || {};
+  s.crises = s.crises || {};
+  RK.resolveCrises(s);
   Object.keys(RK.DATA.dynasties).forEach(function (id) {
     var def = RK.nationDef(id), D = RK.DATA.dynasties[id];
     if (!def || !s.nations[id]) return;
     var rec = dynRec(s, id), fired = false;
+    var busy = Object.keys(s.crises).some(function (k) { return s.crises[k].nation === id && s.crises[k].kind === 'dyn'; });   // 危機の最中は、ほかの段階を起こさない
     D.steps.forEach(function (step) {
-      if (fired || rec.done[step.id] != null) return;
+      if (fired || busy || rec.done[step.id] != null) return;
       var lo = step.year - (step.early != null ? step.early : C.dynEarly);
       var hi = step.year + (step.late != null ? step.late : C.dynLate);
       if (toYear < lo) return;
@@ -267,8 +284,9 @@ RK.checkDynasties = function (s, fromYear, toYear) {
         // 支配が固くて現れない：かわりに、その地域で独立運動が起きる（気運が上がる。100になると独立）
         var mr = (step.reviveIn || []).filter(function (x) { var o = s.regions[x].owner; return o && !RK.isHome(s, x, o); })[0];
         if (mr) {
-          var rr = s.regions[mr];
-          rr.unrest = Math.min(100, (rr.unrest || 0) + C.emergeUnrest * Math.max(1, years) / 25);
+          var rr = s.regions[mr], ost = s.nations[rr.owner].stability;
+          var um = Math.max(C.emergeUnrestMin, 1 + (C.unrestStabCenter - ost) * C.emergeUnrestStab);   // 治める国の安定度が低いほど大きく上がる
+          rr.unrest = Math.min(100, (rr.unrest || 0) + C.emergeUnrest * um * Math.max(1, years) / 25);
           rr.movement = id;
         }
       }
@@ -280,13 +298,14 @@ RK.checkDynasties = function (s, fromYear, toYear) {
           s.dynHist[RK.dynKey(id, step)] = { year: y, status: 'different', text: 'すでにあった勢力が「' + RK.nName(s, id) + '」を名のった。' };
           return;
         }
+        if (alive && CRISIS[step.kind]) { fired = RK.startCrisis(s, id, step, y); return; }   // 内乱・革命・分裂・崩壊は、まず「危機の兆し」
         fired = RK.fireDynasty(s, id, step, y);
         return;
       }
       if (toYear >= hi) {                                 // 待っても起きなかった
         rec.done[step.id] = hi;
         var t;
-        if (!alive && block.length) t = block.map(function (o) { return RK.nName(s, o); }).join('・') + 'の支配が固く、' + (step.name || '新しい国') + 'は現れなかった（独立運動として残ることがある）。';
+        if (!alive && block.length) t = block.map(function (o) { return RK.nName(s, o); }).join('・') + 'が治めていて、' + (step.name || '新しい国') + 'は現れなかった（独立運動として残ることがある）。';
         else if (!alive) t = 'この勢力はもうなく、' + (step.name || 'その出来事') + 'は起きなかった。';
         else if (!ok) t = '条件がそろわず、' + (step.name ? '「' + step.name + '」にはならなかった' : 'その出来事は起きなかった') + '。';
         else t = '国が安定していて、' + (step.name ? '「' + step.name + '」は生まれなかった' : '崩れなかった') + '。';
