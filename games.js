@@ -38,6 +38,7 @@ window.GAMES = [
   { id: "mochi-bowling", title: "モチモチボーリング", author: "ishiritsu0-web", date: "2026-11-14 02:51", description: "もちもちのボールを指ではじいて10フレーム。1人・2人で交代、カーブもできる3Dボーリング" },
   { id: "ishiritsu0-web-2", title: "もちもちアーチェリー", author: "ishiritsu0-web", date: "2026-11-12 15:15", description: "押しっぱなしで弓をひいて、はなして撃つ。風を読んで的の真ん中をねらう。全10本、100点満点。音あり" },
   { id: "ishiritsu0-web-3", title: "もしもの世界史", date: "2026-12-10 14:43", description: "紀元前500年から2026年まで、ローマや中国など実在の国（または地図の好きな地域）を導いて、史実とちがう世界史をつくる歴史シミュレーション。地図をクリックして農業・研究・兵器の購入・侵攻・外交の指示を出し、「次のターン ▶」で進める。音なし" },
+  { id: "ishiritsu0-web-4", title: "さわってきもちいい", author: "ishiritsu0-web", date: "2026-12-10 15:07", description: "スライム・プチプチ・低反発・ポップイットを指でぷにぷに。スコアなしの、触って気持ちいいだけのおもちゃ。スマホ・PC 両対応。音あり" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   

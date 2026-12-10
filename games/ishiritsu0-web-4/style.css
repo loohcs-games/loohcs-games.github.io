@@ -1,0 +1,62 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+button, input { touch-action: manipulation; }
+body {
+  background: radial-gradient(ellipse at 50% 40%, #2a3344 0%, #1a2030 60%, #121722 100%);
+  color: #cfd8e6; font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+#c { position: fixed; inset: 0; touch-action: none; display: block; }
+
+#volbox {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 14px;
+  display: flex; align-items: center; gap: 8px; opacity: 0.45; transition: opacity .2s;
+}
+#volbox:hover, #volbox:focus-within { opacity: 0.9; }
+.ico { font-size: 16px; }
+#vol { width: 96px; accent-color: #8fd3c0; }
+
+#tabs {
+  position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex; justify-content: center; gap: 8px; padding: 0 12px;
+}
+.tab {
+  font: inherit; font-size: 13px; color: #cfd8e6; background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 10px 14px; cursor: pointer;
+}
+.tab.on { background: rgba(143,211,192,0.25); border-color: rgba(143,211,192,0.6); color: #fff; }
+.tab.off { opacity: 0.3; cursor: default; }
+@media (max-width: 420px) { .tab { font-size: 12px; padding: 10px 10px; } }
+
+#again {
+  position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  font: inherit; font-size: 14px; color: #fff; background: rgba(143,180,230,0.35);
+  border: 1px solid rgba(190,215,255,0.7); border-radius: 999px; padding: 12px 22px; cursor: pointer;
+  transition: opacity .4s; 
+}
+#again.hide { opacity: 0; pointer-events: none; }
+
+/* はじめの画面 */
+#start {
+  position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; background: rgba(14,18,28,0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  cursor: pointer; transition: opacity .35s; text-align: center; padding: 24px;
+}
+#start.gone { opacity: 0; pointer-events: none; }
+#start h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: .06em; color: #eaf3f0; }
+#start .go {
+  font-size: 17px; color: #fff; padding: 14px 30px; border-radius: 999px;
+  background: rgba(143,211,192,0.28); border: 1px solid rgba(143,211,192,0.7);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+#start small { font-size: 12px; color: #9aa7b8; line-height: 1.7; }
+@keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+/* ゲーム一覧にもどるリンク */
+#back {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 14px; z-index: 5;
+  font-size: 13px; color: #cfd8e6; text-decoration: none; opacity: 0.5;
+  padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,0.06);
+}
+#back:hover { opacity: 0.9; }
+#start .back2 { font-size: 13px; color: #9aa7b8; }
