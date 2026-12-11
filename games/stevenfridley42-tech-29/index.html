@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>偽物はひとり</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@400;700;900&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 吹雪の研究所に閉じ込められた五人。冷たい緊張と、ときどき漏れる笑い。
+   IDEA: 封鎖された施設の非常灯と監視モニター。選択肢は投票用紙、時間切れは死。
+   PICTURE: 場所ごとの一枚絵（談話室・廊下・食堂・自室・研究室・地下スキャン室・夜明け）と表情の変わる立ち絵。
+   COLOUR and TYPE: 夜の鋼色 #0c1117、非常灯の赤 #e5383b、AIのシアン #5ce1e6、雪の白。本文 Zen Old Mincho、UI Zen Kaku Gothic New。
+   LAYOUT: 16:9 の舞台、左上に酸素計、右上に操作列、下にテキスト窓。700px 以下は 3:4。 */
+:root{color-scheme:dark;--bg:#06090d;--ink:#eef0f2;--red:#e5383b;--cy:#5ce1e6;--pale:#9aa7b4;--box:rgba(8,11,16,.9)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1a2430 0%,var(--bg) 70%);color:var(--ink);font:16px/1.7 "Zen Kaku Gothic New",system-ui,sans-serif;display:grid;place-items:center;overflow-x:clip;padding:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+#stage{position:relative;width:min(100%,1200px,calc((100vh - 24px)*16/9));aspect-ratio:16/9;overflow:hidden;border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.06);background:#000;user-select:none;-webkit-user-select:none}
+#scene{position:absolute;inset:0}
+#scene.shake{animation:shake .45s}
+@keyframes shake{20%{transform:translate(-10px,4px)}40%{transform:translate(9px,-5px)}60%{transform:translate(-6px,3px)}80%{transform:translate(4px,-2px)}}
+#bg,#bg svg{position:absolute;inset:0;width:100%;height:100%}
+#bg{transition:opacity .5s}#bg.fade{opacity:0}
+#red{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 40%,rgba(229,56,59,.45));opacity:0;transition:opacity .6s}
+#stage.alert #red{animation:pulse 2.2s infinite}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:.8}}
+#chars{position:absolute;inset:0;pointer-events:none}
+.slot{position:absolute;bottom:0;width:36%;height:88%;display:flex;justify-content:center;align-items:flex-end;transition:filter .3s,transform .3s}
+.slot.l{left:1%}.slot.c{left:32%}.slot.r{right:1%}
+.slot svg{height:100%;width:auto;max-width:100%;filter:drop-shadow(0 12px 20px rgba(0,0,0,.55))}
+.slot.new svg{animation:pop .4s ease-out}
+.slot.dim{filter:brightness(.45) saturate(.6)}
+.slot.talk{transform:translateY(-6px)}
+@keyframes pop{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+#flash,#black{position:absolute;inset:0;pointer-events:none;opacity:0}
+#flash{background:#fff}#flash.on{animation:fl .5s}
+@keyframes fl{0%{opacity:.95}100%{opacity:0}}
+#hud{position:absolute;top:10px;left:12px;display:none;align-items:center;gap:8px;background:rgba(8,11,16,.75);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:4px 12px;font-size:13px;font-weight:700;letter-spacing:.05em;z-index:2}
+#hud.on{display:flex}
+#hud i{display:inline-block;width:22px;height:10px;border-radius:3px;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+#hud i.off{background:#3a1416;box-shadow:none}
+#hud.low i:not(.off){background:var(--red);box-shadow:0 0 10px var(--red);animation:pulse 1s infinite}
+#box{position:absolute;left:3%;right:3%;bottom:3.5%;min-height:29%;background:var(--box);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:clamp(14px,2.2vw,26px) clamp(16px,2.6vw,32px);cursor:pointer;z-index:2}
+#name{position:absolute;top:-16px;left:20px;padding:2px 16px;border-radius:5px;font-weight:700;font-size:clamp(13px,1.5vw,16px);background:#2a3442;color:#fff;letter-spacing:.06em;display:none}
+#name.on{display:block}
+#text{font-family:"Zen Old Mincho",serif;font-size:clamp(15px,1.85vw,21px);line-height:1.85;white-space:pre-wrap}
+#text.nar{color:#c9d0d6}
+#text.ai{color:var(--cy);font-family:"Zen Kaku Gothic New",sans-serif;letter-spacing:.04em;text-shadow:1px 0 rgba(229,56,59,.5),-1px 0 rgba(92,225,230,.5)}
+#text.mono{color:#e8e3d3;font-style:italic}
+#next{position:absolute;right:18px;bottom:10px;color:var(--red);font-size:14px;opacity:0;animation:blink 1s infinite}
+#next.on{opacity:1}
+@keyframes blink{50%{transform:translateY(3px);opacity:.4}}
+#menu{position:absolute;top:10px;right:10px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;z-index:3;max-width:70%}
+#menu button{background:rgba(8,11,16,.75);border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:4px 10px;font-size:13px;min-height:32px}
+#menu button.on{background:var(--red);border-color:var(--red)}
+#choices{position:absolute;inset:0 0 34% 0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:clamp(7px,1.2vw,12px);background:rgba(0,0,0,.55);padding:12px;z-index:3}
+#choices.on{display:flex}
+.tbar{width:min(560px,90%);height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;margin-bottom:4px}
+.tbar b{display:block;height:100%;background:var(--red);width:100%}
+.tlabel{font-size:13px;color:var(--red);font-weight:700;letter-spacing:.2em}
+.bal{position:relative;width:min(560px,90%);min-height:46px;padding:11px 24px 11px 58px;text-align:left;font-family:"Zen Old Mincho",serif;font-size:clamp(15px,1.7vw,19px);font-weight:700;color:#111;background:#f3f1ea;border:0;border-left:6px solid var(--red);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.5);transition:transform .15s,background .15s}
+.bal::before{content:attr(data-n);position:absolute;left:14px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:2px solid #111;border-radius:50%;display:grid;place-items:center;font:700 13px "Zen Kaku Gothic New"}
+.bal:hover,.bal:focus-visible{transform:translateX(6px);background:#fff}
+.bal.hub{border-left-color:var(--cy)}
+#cut{position:absolute;left:0;right:0;top:38%;padding:18px 6%;background:linear-gradient(90deg,transparent,rgba(8,11,16,.94) 15%,rgba(8,11,16,.94) 85%,transparent);border-block:2px solid var(--red);text-align:center;font:900 clamp(22px,4vw,44px)/1.2 "Zen Old Mincho",serif;letter-spacing:.12em;opacity:0;pointer-events:none;z-index:4;transform:scaleY(0)}
+#cut.on{animation:cut 1.5s forwards}
+@keyframes cut{0%{opacity:0;transform:scaleY(0)}12%{opacity:1;transform:scaleY(1)}85%{opacity:1;transform:scaleY(1)}100%{opacity:0;transform:scaleY(1)}}
+.screen{position:absolute;inset:0;display:none;z-index:6}
+.screen.on{display:flex}
+#stage.off #box,#stage.off #menu,#stage.off #chars,#stage.off #hud{display:none}
+#title{flex-direction:column;justify-content:center;align-items:flex-start;padding:0 8%;background:linear-gradient(90deg,rgba(4,6,9,.94) 0%,rgba(4,6,9,.65) 55%,rgba(4,6,9,.15) 100%)}
+#title small{color:var(--red);font-weight:700;letter-spacing:.3em;font-size:13px}
+#title h1{font:900 clamp(38px,7vw,84px)/1.05 "Zen Old Mincho",serif;margin:.1em 0 .25em;letter-spacing:.1em;text-shadow:3px 0 rgba(229,56,59,.35),-3px 0 rgba(92,225,230,.25)}
+#title p{margin:0 0 1.6em;color:var(--pale);font-family:"Zen Old Mincho",serif;font-size:clamp(14px,1.6vw,18px)}
+.tb{display:flex;flex-direction:column;gap:10px;width:min(280px,80%)}
+.tb button{min-height:44px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.28);border-radius:6px;font-weight:700;letter-spacing:.1em;transition:background .2s}
+.tb button:hover{background:var(--red);border-color:var(--red)}
+.tb button:disabled{opacity:.3;pointer-events:none}
+.panel{position:absolute;inset:6%;background:rgba(8,11,16,.96);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:22px 26px;overflow:auto;flex-direction:column;z-index:7}
+.panel h2{font:700 20px "Zen Old Mincho",serif;margin:0 0 12px}
+.x{position:absolute;top:12px;right:12px;min-width:44px;min-height:36px;background:none;border:1px solid rgba(255,255,255,.3);border-radius:6px}
+#gal ul,#note ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
+#gal li,#note li{padding:12px 14px;border-radius:6px;background:#f3f1ea;color:#111;font-family:"Zen Old Mincho",serif;border-left:5px solid var(--red)}
+#note li{border-left-color:var(--cy)}
+#gal li.lock{background:rgba(255,255,255,.06);color:var(--pale);border-left-color:#333}
+#gal b{display:block;font-size:17px}#gal small,#note small{font-size:13px}
+#logp .lg{font-family:"Zen Old Mincho",serif;font-size:15px}
+#logp .lg div{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+#logp .lg em{font-style:normal;color:var(--red);font-weight:700;margin-right:.6em}
+#ending{flex-direction:column;justify-content:center;align-items:center;text-align:center;background:rgba(3,4,6,.88);padding:6%;animation:fin 1.4s}
+@keyframes fin{from{opacity:0}}
+#ending .no{color:var(--red);letter-spacing:.3em;font-weight:700}
+#ending h2{font:900 clamp(30px,5vw,60px)/1.1 "Zen Old Mincho",serif;margin:.2em 0 .4em}
+#ending p{max-width:34em;color:var(--pale);font-family:"Zen Old Mincho",serif;margin:0 0 1.2em}
+#ending .tb{flex-direction:row;flex-wrap:wrap;justify-content:center;width:auto}
+#ending .tb button{padding:0 22px}
+#toast{position:absolute;top:50px;left:50%;transform:translateX(-50%);background:#0e2a2c;border:1px solid var(--cy);color:var(--cy);padding:4px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+#toast.on{opacity:1}
+@media(max-width:700px){
+ #stage{aspect-ratio:3/4;width:100%}
+ .slot{width:58%;height:68%;bottom:24%}.slot.l{left:-10%}.slot.c{left:21%}.slot.r{right:-10%}
+ #box{min-height:34%}#choices{inset:0 0 38% 0}
+ #menu{max-width:62%}#menu button{padding:3px 7px;font-size:12px}
+ #title{background:linear-gradient(0deg,rgba(4,6,9,.96) 35%,rgba(4,6,9,.35))}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#back{position:fixed;left:12px;bottom:8px;font-size:13px;color:#9aa7b4;text-decoration:none;z-index:20}#back:hover{color:#fff}
+</style></head><body>
+<a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="stage">
+ <div id="scene"><div id="bg"></div><div id="red"></div><div id="chars"><div class="slot l"></div><div class="slot c"></div><div class="slot r"></div></div></div>
+ <div id="flash"></div>
+ <div id="hud">O₂ <span id="pips"></span></div>
+ <div id="box" aria-live="polite"><div id="name"></div><div id="text"></div><div id="next">▼</div></div>
+ <div id="menu"><button data-a="note">手帳</button><button data-a="log">ログ</button><button data-a="auto">オート</button><button data-a="skip">スキップ</button><button data-a="save">セーブ</button><button data-a="load">ロード</button><button data-a="snd">音:入</button><button data-a="title">タイトル</button></div>
+ <div id="choices"></div>
+ <div id="cut"></div>
+ <div id="title" class="screen on">
+  <small>雪山研究所・第一級封鎖</small>
+  <h1>偽物はひとり</h1>
+  <p>目覚めた五人のうち、一人は昨夜つくられた「複製」。<br>夜明けまでに見つけ出さなければ、全員が窒息する。</p>
+  <div class="tb"><button id="bNew">はじめから</button><button id="bCont">つづきから</button><button id="bGal">エンディング一覧</button></div>
+ </div>
+ <div id="gal" class="screen panel"><button class="x" data-close="gal">閉じる</button><h2>エンディング</h2><ul></ul></div>
+ <div id="note" class="screen panel"><button class="x" data-close="note">閉じる</button><h2>手帳（集めた手がかり）</h2><ul></ul></div>
+ <div id="logp" class="screen panel"><button class="x" data-close="logp">閉じる</button><h2>ログ</h2><div class="lg"></div></div>
+ <div id="ending" class="screen"></div>
+ <div id="toast"></div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+
+/* ---------- 立ち絵（表情つき） ---------- */
+const st4=(d,c='#231c28',w=4.5)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const eye=x=>`<ellipse cx="${x}" cy="172" rx="6" ry="9" fill="#231c28"/><circle cx="${x+2}" cy="168" r="2.2" fill="#fff"/>`;
+function face(m){const B='#2a1a14',M='#7a3b33';switch(m){
+ case 'a':return st4('M112 150L140 160M188 150L160 160',B,5.5)+eye(128)+eye(172)+st4('M137 211Q150 202 163 211',M);
+ case 's':return st4('M114 144Q128 136 142 144M158 144Q172 136 186 144',B)+`<circle cx="128" cy="172" r="10" fill="#fff"/><circle cx="128" cy="172" r="5" fill="#231c28"/><circle cx="172" cy="172" r="10" fill="#fff"/><circle cx="172" cy="172" r="5" fill="#231c28"/><ellipse cx="150" cy="208" rx="7" ry="9" fill="${M}"/>`;
+ case 'h':return st4('M116 150Q128 145 140 150M160 150Q172 145 184 150',B)+st4('M120 175Q128 165 136 175M164 175Q172 165 180 175')+`<path d="M136 200Q150 216 164 200Z" fill="#b85a50" stroke="${M}" stroke-width="3"/>`;
+ case 'd':return st4('M114 158L140 148M186 158L160 148',B)+eye(128)+eye(172)+st4('M140 210Q150 204 160 210',M);
+ case 'c':return st4('M116 152Q128 148 140 152M160 152Q172 148 184 152',B,4)+st4('M120 174Q128 180 136 174M164 174Q172 180 180 174')+st4('M143 206H157',M,3.5);
+ case 'e':return st4('M114 152L140 154M160 154L186 150',B)+`<ellipse cx="128" cy="174" rx="7" ry="5" fill="#231c28"/><ellipse cx="172" cy="174" rx="7" ry="5" fill="#231c28"/>`+st4('M136 204Q152 212 166 198',M,4);
+ default:return st4('M116 152Q128 148 140 152M160 152Q172 148 184 152',B,4)+eye(128)+eye(172)+st4('M141 205Q150 210 159 205',M,3.5)}}
+const P=(o,m)=>`<svg viewBox="0 0 300 600">${o.back||''}<rect x="131" y="205" width="38" height="80" fill="${o.skin}"/>${o.body}<ellipse cx="150" cy="160" rx="${o.fw||58}" ry="68" fill="${o.skin}"/>${o.top||''}${face(m)}${o.acc||''}</svg>`;
+const CHD={
+takano:{skin:'#e6c6ac',top:`<path d="M94 142Q90 86 150 82Q210 86 206 142Q200 110 172 106Q138 102 110 122Q100 130 94 142Z" fill="#8d8f96"/><path d="M100 150V176M200 150V176" stroke="#8d8f96" stroke-width="8"/>`,
+ body:`<path d="M54 600Q58 300 150 286Q242 300 246 600Z" fill="#eef1f2"/><path d="M122 290L150 384L178 290Z" fill="#30405a"/><path d="M146 296H154L158 360L150 372L142 360Z" fill="#7a2230"/><path d="M122 290L104 420M178 290L196 420" stroke="#c9d0d4" stroke-width="4"/><rect x="186" y="380" width="34" height="8" fill="#2a3a8a"/>`,
+ acc:`<circle cx="128" cy="172" r="16" stroke="#2b2b30" stroke-width="3.5" fill="rgba(200,230,255,.14)"/><circle cx="172" cy="172" r="16" stroke="#2b2b30" stroke-width="3.5" fill="rgba(200,230,255,.14)"/><path d="M144 170H156" stroke="#2b2b30" stroke-width="3.5"/>`+st4('M118 196Q122 204 120 212M182 196Q178 204 180 212','#c9a890',2.5)},
+gonda:{skin:'#c99a78',fw:64,top:`<path d="M84 134Q86 76 150 72Q214 76 216 134Z" fill="#1f2a44"/><path d="M82 130Q150 150 218 130L222 144Q150 166 78 144Z" fill="#0f1626"/><circle cx="150" cy="104" r="10" fill="#d9b54a"/>`,
+ body:`<path d="M22 600Q24 290 150 274Q276 290 278 600Z" fill="#1f2a44"/><path d="M110 282L150 330L190 282" stroke="#111a2c" stroke-width="10" fill="none"/><path d="M200 360l14 8 14-8v20l-14 10-14-10z" fill="#d9b54a"/><rect x="60" y="440" width="180" height="14" fill="#111a2c"/>`,
+ acc:`<path d="M100 196Q150 252 200 196Q194 232 150 238Q106 232 100 196Z" fill="#3a2f2a" opacity=".28"/>`},
+misaki:{skin:'#f3d6c4',back:`<path d="M196 116Q268 140 252 262Q240 304 212 292Q236 220 194 168Z" fill="#3a2418"/><path d="M92 150Q88 90 150 84Q212 90 208 150L204 196Q150 210 96 196Z" fill="#3a2418"/>`,
+ top:`<path d="M90 150Q90 80 150 76Q210 80 210 150Q196 114 176 110Q160 128 140 108Q116 116 90 150Z" fill="#3a2418"/><circle cx="198" cy="112" r="9" fill="#e5383b"/>`,
+ body:`<path d="M56 600Q58 300 150 286Q242 300 244 600Z" fill="#d99a32"/><path d="M104 292Q150 336 196 292" stroke="#b47d22" stroke-width="12" fill="none"/><path d="M134 318V380M166 318V380" stroke="#f3efe4" stroke-width="4"/><path d="M122 300L150 440L178 300" stroke="#2a6f8a" stroke-width="4" fill="none"/><rect x="132" y="436" width="36" height="46" rx="4" fill="#f3efe4"/><rect x="138" y="444" width="24" height="16" fill="#9fc3dc"/>`},
+hanae:{skin:'#ecd0bb',top:`<path d="M80 176Q74 78 150 72Q226 78 220 176Q214 122 150 118Q86 122 80 176Z" fill="#6a3d7a"/>${[0,1,2,3,4].map(i=>`<circle cx="${104+i*24}" cy="${98+(i%2)*10}" r="5" fill="#e9c3ef"/>`).join('')}<path d="M86 170Q84 196 96 214M214 170Q216 196 204 214" stroke="#cfcfd4" stroke-width="7" fill="none"/>`,
+ body:`<path d="M66 600Q70 304 150 290Q230 304 234 600Z" fill="#7a5a4c"/><path d="M98 352H202L214 600H86Z" fill="#e9a0a8"/><path d="M98 352Q150 372 202 352" stroke="#c97c86" stroke-width="5" fill="none"/>`,
+ acc:st4('M108 182L114 186M192 182L186 186M126 214Q150 224 174 214','#c9a890',2.5)},
+orig:{skin:'#edd2bf',top:`<path d="M86 160Q70 68 150 62Q232 68 214 160L202 118L188 142L172 106L150 132L130 104L114 142L100 116Z" fill="#141214"/>`,
+ body:`<path d="M58 600Q60 300 150 286Q240 300 242 600Z" fill="#bcd6e0"/>${[0,1,2,3,4,5].map(i=>`<circle cx="${90+(i%3)*60}" cy="${380+Math.floor(i/3)*90}" r="5" fill="#8fb2c2"/>`).join('')}<path d="M246 320Q276 200 262 0" stroke="#e6f2f6" stroke-width="3" fill="none"/><ellipse cx="86" cy="560" rx="28" ry="22" fill="#edd2bf"/><rect x="62" y="548" width="50" height="18" rx="4" fill="#fff"/><path d="M68 556H106" stroke="#d24" stroke-width="2" opacity=".6"/>`}
+};
+const WHO={'鷹野':'takano','権田':'gonda','ミサキ':'misaki','ハナエ':'hanae','もう一人の僕':'orig'};
+const NC={takano:'#33507a',gonda:'#3b3f52',misaki:'#a8641a',hanae:'#6a3d7a',orig:'#4c6a78','テセウス':'#0f5c60'};
+const MOOD={'怒':'a','驚':'s','笑':'h','悲':'d','眠':'c','冷':'e','普':'n'};
+
+/* ---------- 背景 ---------- */
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const SV=b=>`<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">${b}</svg>`;
+const snow=(x,y,w,h,n)=>{seed=5;let f='';for(let i=0;i<n;i++)f+=`<circle cx="${(rnd()*w).toFixed(0)}" cy="${(rnd()*h).toFixed(0)}" r="${(rnd()*3+1).toFixed(1)}" fill="#fff" opacity="${(rnd()*.6+.3).toFixed(2)}"/>`;
+ return `<clipPath id="sc"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#sc)"><g><animateTransform attributeName="transform" type="translate" from="${x} ${y-h}" to="${x-120} ${y}" dur="5s" repeatCount="indefinite"/>${f}<g transform="translate(0 ${h})">${f}</g></g></g>`};
+const BG={
+lounge:()=>SV(`<rect width="1600" height="900" fill="#1a2028"/><rect y="0" width="1600" height="60" fill="#10151b"/><rect x="960" y="90" width="540" height="470" fill="#0a1220"/>${snow(960,90,540,470,70)}<rect x="960" y="90" width="540" height="470" fill="none" stroke="#3a4552" stroke-width="16"/><path d="M1230 90V560M960 325H1500" stroke="#3a4552" stroke-width="8"/><rect x="110" y="110" width="380" height="230" rx="8" fill="#0b0f14" stroke="#3a4552" stroke-width="10"/><circle cx="300" cy="225" r="60" fill="none" stroke="#5ce1e6" stroke-width="4" opacity=".5"/><circle cx="300" cy="225" r="26" fill="#5ce1e6"><animate attributeName="r" values="22;30;22" dur="2.4s" repeatCount="indefinite"/></circle><circle cx="300" cy="225" r="10" fill="#e8ffff"/><rect y="600" width="1600" height="300" fill="#12161c"/><rect x="200" y="540" width="700" height="180" rx="28" fill="#3d4a5a"/><rect x="200" y="540" width="700" height="34" rx="16" fill="#4c5b6d"/><rect x="1100" y="640" width="320" height="30" rx="6" fill="#2a323d"/>`),
+corridor:()=>SV(`<rect width="1600" height="900" fill="#14181e"/><path d="M0 0L620 330V570L0 900Z" fill="#20262e"/><path d="M1600 0L980 330V570L1600 900Z" fill="#1c2129"/><path d="M0 900L620 570H980L1600 900Z" fill="#2a2f36"/><path d="M0 0L620 330H980L1600 0Z" fill="#0e1116"/><rect x="620" y="330" width="360" height="240" fill="#05070a"/><rect x="760" y="410" width="80" height="160" fill="#3b1416"/><circle cx="800" cy="400" r="6" fill="#e5383b"><animate attributeName="opacity" values="1;.2;1" dur="1.2s" repeatCount="indefinite"/></circle>${[0,1,2].map(i=>`<rect x="${700-i*190}" y="${120-i*50}" width="${200+i*130}" height="${14+i*6}" fill="#dfe8ee" opacity=".7"><animate attributeName="opacity" values=".7;.7;.1;.7;.2;.7" dur="${3+i}s" repeatCount="indefinite"/></rect>`).join('')}<path d="M160 230L400 330V690L160 800Z" fill="#2c343e"/><path d="M1440 230L1200 330V690L1440 800Z" fill="#2c343e"/>`),
+kitchen:()=>SV(`<rect width="1600" height="900" fill="#20262b"/><rect x="0" y="120" width="1600" height="40" fill="#2c343b"/>${[0,1,2,3,4].map(i=>`<rect x="${120+i*280}" y="180" width="240" height="160" fill="#2a3238" stroke="#3a444c" stroke-width="6"/>`).join('')}<rect y="460" width="1600" height="440" fill="#161a1e"/><rect x="200" y="470" width="1200" height="40" rx="8" fill="#8a9aa4"/><rect x="230" y="510" width="1140" height="300" fill="#5c6b74"/>${[0,1,2,3,4,5].map(i=>`<ellipse cx="${330+i*190}" cy="488" rx="62" ry="14" fill="#f2efe6"/><ellipse cx="${330+i*190}" cy="485" rx="38" ry="7" fill="#c98a2c"/>`).join('')}<rect x="1180" y="380" width="200" height="80" rx="8" fill="#9aa8b0"/><path d="M1240 440l20-30 14 26 10-20 18 28z" fill="#cfe6f2" opacity=".8"/><circle cx="1270" cy="446" r="5" fill="#8a1c1c"/><circle cx="1290" cy="440" r="3" fill="#8a1c1c"/>`),
+room:()=>SV(`<rect width="1600" height="900" fill="#262326"/><rect x="980" y="120" width="360" height="300" fill="#0a1220"/>${snow(980,120,360,300,30)}<rect x="980" y="120" width="360" height="300" fill="none" stroke="#3e3a3e" stroke-width="14"/><rect y="620" width="1600" height="280" fill="#1a171a"/><rect x="120" y="520" width="720" height="180" rx="16" fill="#d8d4cc"/><rect x="120" y="480" width="200" height="80" rx="20" fill="#f0ece4"/><rect x="980" y="560" width="300" height="160" rx="24" fill="#4a3424"/><path d="M1040 560Q1130 500 1220 560" stroke="#2a1c12" stroke-width="12" fill="none"/><rect x="1110" y="590" width="40" height="14" fill="#c9a24a"/>`),
+lab:()=>SV(`<rect width="1600" height="900" fill="#151a20"/>${[0,1,2].map(i=>`<rect x="${300+i*360}" y="180" width="320" height="200" rx="8" fill="#0a0f14" stroke="#36414c" stroke-width="8"/>${[0,1,2,3,4,5].map(j=>`<rect x="${325+i*360}" y="${205+j*26}" width="${80+((i+j)*53)%180}" height="8" fill="${j%3?'#3a6a7a':'#5ce1e6'}" opacity=".6"/>`).join('')}`).join('')}<rect y="520" width="1600" height="380" fill="#0f1317"/><rect x="200" y="480" width="1200" height="40" fill="#5a4a3c"/><rect x="230" y="520" width="40" height="300" fill="#3c3128"/><rect x="1330" y="520" width="40" height="300" fill="#3c3128"/>${[0,1,2,3].map(i=>`<rect x="${500+i*70}" y="${450-i*4}" width="120" height="30" fill="#e8e4d8" transform="rotate(${i*7-10} ${560+i*70} 460)"/>`).join('')}<path d="M1420 700h90l-12 140h-66z" fill="#3a444c"/><path d="M1440 700l14-26 20 22 18-30 10 34z" fill="#e8e4d8"/>`),
+scan:()=>SV(`<defs><radialGradient id="cold" cx=".5" cy=".3"><stop offset="0" stop-color="#2a6f8a" stop-opacity=".6"/><stop offset="1" stop-color="#2a6f8a" stop-opacity="0"/></radialGradient></defs><rect width="1600" height="900" fill="#070c12"/><circle cx="800" cy="250" r="700" fill="url(#cold)"/>${[0,1].map(i=>`<rect x="${180+i*720}" y="470" width="520" height="180" rx="90" fill="#c8d6de"/><rect x="${210+i*720}" y="490" width="460" height="140" rx="70" fill="${i?'#e8eef2':'#0e1820'}"/>`).join('')}<path d="M950 560Q1100 480 1260 540Q1320 570 1240 620H960Z" fill="#f4f7f9"/><rect y="760" width="1600" height="140" fill="#0b1117"/>${[0,1,2,3,4].map(i=>`<rect x="${120+i*320}" y="60" width="200" height="12" fill="#9fd8ec" opacity=".6"/>`).join('')}<path d="M1300 300V520" stroke="#9fd8ec" stroke-width="3"/><rect x="1280" y="280" width="40" height="40" rx="6" fill="#9fd8ec" opacity=".5"/>`),
+dawn:()=>SV(`<defs><linearGradient id="ds" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a6a"/><stop offset=".55" stop-color="#e98a6a"/><stop offset="1" stop-color="#ffd8a0"/></linearGradient></defs><rect width="1600" height="900" fill="url(#ds)"/><circle cx="800" cy="600" r="120" fill="#fff4d8"/><path d="M0 640L300 380L520 560L800 300L1080 540L1300 400L1600 620V900H0Z" fill="#e8eef4"/><path d="M0 640L300 380L360 440L250 520ZM800 300L860 360L760 420ZM1300 400L1360 450L1260 500Z" fill="#b8c8d8"/><rect y="760" width="1600" height="140" fill="#f4f7fa"/>`),
+black:()=>SV(`<rect width="1600" height="900" fill="#000"/>`)
+};
+
+/* ---------- シナリオ ---------- */
+const S={
+start:{bg:'lounge',txt:`
+@alert on
+@sfx alarm
+警報で目が覚めた。
+赤い非常灯。冷たい床。窓の外は、吹雪。
+僕：……ここ、は。
+@ch l=gonda c=misaki r=takano
+権田〈怒〉：起きたか。お前で最後だ。
+大柄な警備服の男が、僕を見下ろしていた。
+ミサキ〈驚〉：大丈夫？　頭、打ってない？
+鷹野：無理に動かないほうがいい。我々も、ついさっき目が覚めたところだ。
+@ch l=gonda c=hanae r=takano
+ハナエ〈笑〉：あらまあ、お兄さん。お茶でも飲むかい。……お湯、出ないんだけどね。
+僕：ここは……どこですか。
+鷹野：テセウス研究所。雪山の上の、小さな研究施設だ。君は昨日、被験者として来ただろう？
+被験者。そうだった気がする。昨日の夕方、雪の中をここに着いて……
+@fx glitch
+……そこから先が、思い出せない。
+@sfx chime
+テセウス：おはようございます、皆さま。当施設の管理AI、テセウスです。
+テセウス：現在、当施設は「第一級封鎖」状態にあります。出入口と通信は、すべて遮断されています。
+権田〈怒〉：だから、なんでだって聞いてんだよ！
+テセウス：お答えします。昨夜二十三時、地下のスキャン装置が無許可で作動しました。
+テセウス：その結果、この部屋の中に——人間の「複製」が一体、存在しています。
+@ch l=gonda c=misaki r=takano
+@fx shake
+空気が、凍った。
+テセウス：複製は、原本と同じ身体と記憶を持ちます。ただし記憶は、スキャンが行われた昨日十八時までのもの。
+テセウス：複製自身は、自分が複製であることを知りません。
+テセウス：規定により、複製は廃棄されなければなりません。皆さまの投票で一体を選び、「廃棄室」へ送ってください。
+ミサキ〈驚〉：……廃棄って。
+テセウス：正しい個体が廃棄されれば、封鎖は解除されます。誤った場合、その方は通常どおり廃棄され、酸素供給が三分の一停止します。
+@set hud=1
+テセウス：酸素残量は、現在３。ゼロになれば、全員が窒息します。
+テセウス：最初の投票は一時間後です。それでは、ご健闘をお祈りいたします。
+@cut 第一回投票まで　60分
+@ch l=gonda c=hanae r=takano
+ハナエ〈驚〉：……あたし、耳が遠くてねえ。今、なんて？
+権田〈怒〉：この中に偽物がいる。そいつを殺さなきゃ、全員死ぬ。そう言ったんだよ、ばあさん。
+ハナエ〈驚〉：あらやだ。物騒だねえ。
+僕は、自分の手を見た。
+十八時以降の記憶がない人間が、複製。
+@sfx heart
+……昨日の夜のこと、思い出せるか？
+思い出せない。
+（いや、ガスか何かで、みんな記憶がぼんやりしているだけかもしれない）
+（……そうであってくれ）`,next:'talk1'},
+talk1:{txt:`
+@ch l=gonda c=misaki r=takano
+鷹野：落ち着こう。手がかりは明確だ。昨日十八時以降の記憶があるかどうか。
+鷹野：一人ずつ、昨夜何をしていたか話そう。私は研究室で、夜中まで論文を書いていた。
+権田：俺は二十時から夜勤の巡回だ。異常なし……のはずだった。
+ミサキ：わたしは十九時に食堂で晩ごはん。カレーだったよね？　権田さんもいた。
+権田：ああ。辛すぎた。
+@ch l=gonda c=hanae r=takano
+ハナエ：あたしゃ夕飯の後片付けして、寝たよ。カレーの鍋がこびりついて大変だったよ。
+@ch l=gonda c=misaki r=takano
+全員が、僕を見る。
+鷹野〈冷〉：君は？`,time:12,timeout:'t1_to',
+choices:[{t:'「僕もカレーを食べた」（嘘をつく）',go:'t1_a',set:'lie=1'},{t:'「……覚えていない」',go:'t1_b',set:'trust+1 gonda-1'},{t:'「その前に。鷹野さん、論文を書いていた証拠は？」',go:'t1_c',set:'labkey=1 sus+1 lie=1'}]},
+t1_a:{txt:`
+僕：僕も……カレーを。食堂で。
+ミサキ〈笑〉：だよね。隅っこで食べてた気がする。
+ミサキは笑った。……本当に、僕はそこにいたのだろうか。
+権田：ふん。
+鷹野〈冷〉：…………。
+鷹野は何も言わずに、眼鏡を押し上げた。`,next:'hub1'},
+t1_b:{txt:`
+僕：……覚えていない。十八時から先が。
+@fx shake
+権田〈怒〉：決まりじゃねえか！
+ミサキ〈怒〉：待って！　寝起きでぼーっとしてるだけかもしれないでしょ。わたしだって、カレーの味しか覚えてないもん。
+鷹野：そうだな。封鎖のときに撒かれた鎮静ガスのせいかもしれない。結論を急ぐのはよそう。
+意外だった。鷹野は、僕をかばった。
+権田〈怒〉：……チッ。`,next:'hub1'},
+t1_c:{txt:`
+僕：その前に。鷹野さん、研究室にいた証拠は？
+鷹野〈笑〉：……鋭いね。証拠はない。ただ、研究室の鍵を持っているのは私だけだ。
+鷹野：調べたければ、どうぞ。
+鷹野は、鍵を机の上に置いた。
+@clue labkey 鷹野の研究室の鍵を受け取った。
+権田：で。お前はどうなんだ。
+僕：……カレー、でした。たぶん。
+@sfx heart
+嘘だった。何を食べたのか、何一つ覚えていない。`,next:'hub1'},
+t1_to:{txt:`
+喉が詰まって、声が出なかった。
+@fx shake
+権田〈怒〉：なんで黙る。
+ミサキ〈悲〉：……ちょっと、権田さん。
+鷹野〈冷〉：…………。
+@set gonda-1`,next:'hub1'},
+
+hub1:{bg:'lounge',txt:`
+@ch c=misaki
+?act==0 テセウス：投票まで、あと四十分です。
+?act==0 ミサキ：手分けして調べよう。どこかに、絶対手がかりがある。
+?act==1 テセウス：投票まで、あと二十分です。
+?act==0 調べられるのは、あと二か所。
+?act==1 調べられるのは、あと一か所。`,hub:1,
+choices:[{t:'食堂',go:'kitchen',if:'v_kitchen==0',set:'act+1 v_kitchen=1'},{t:'廊下（ハナエが掃除している）',go:'corr',if:'v_corr==0',set:'act+1 v_corr=1'},{t:'自分にあてがわれた部屋',go:'bag',if:'v_bag==0',set:'act+1 v_bag=1'},{t:'鷹野の研究室（鍵がある）',go:'lab',if:'v_lab==0&labkey>=1',set:'act+1 v_lab=1'}]},
+hubr:{branch:f=>f.round==1?(f.act>=2?'vote1':'hub1'):(f.act>=4?'final':'hub2')},
+
+kitchen:{bg:'kitchen',txt:`
+@ch
+食堂。テーブルに、食べかけのカレーの皿が並んでいる。
+五つ……いや。
+@sfx heart
+僕：……六つ？
+皿は、六枚あった。この施設にいるのは、五人のはずなのに。
+流しの中に、割れたグラス。破片に、乾いた血がこびりついている。
+@clue glass 六枚目のカレー皿。血のついた割れたグラス。
+談話室に戻って、さりげなく全員の手を見た。
+誰の手にも、傷はなかった。僕の手にも。
+（……六人目が、いる？）`,next:'hubr'},
+corr:{bg:'corridor',txt:`
+@ch c=hanae
+廊下で、ハナエがモップをかけていた。この状況で、掃除をしている。
+ハナエ〈笑〉：汚れてると落ち着かなくてねえ。死ぬにしても、床はきれいなほうがいいだろ。
+僕：……昨日の夜、何か見ませんでしたか。
+ハナエ：見たよ。
+僕：え。
+ハナエ：二十時ごろかねえ。お兄さん、あんたが走ってたよ。この廊下を、血相変えて。
+ハナエ：左手にタオル巻いてさ。地下の階段のほうから来たね。
+ハナエ〈怒〉：あたし声かけたのに、無視されちゃってさ。年寄りには冷たいねえ、最近の若い人は。
+@sfx heart
+僕：……僕が？
+覚えていない。何一つ。
+ハナエ〈笑〉：おや。もしかして、あんたもボケたかい？　仲間だねえ。
+@clue hanae ハナエの証言：20時、「僕」が左手にタオルを巻いて地下から走ってきた。`,next:'hubr'},
+bag:{bg:'room',txt:`
+@ch
+僕にあてがわれた部屋。ボストンバッグが一つ。
+着替えの下から、手帳が出てきた。表紙に名前がある。
+「真壁　直（まかべ・なお）」。……そうだ。僕の名前だ。
+間に挟まっていたのは、被験者の同意書ではなく——週刊誌の記者証だった。
+（僕は、被験者のふりをして、取材に来ていた……？）
+最後のページに、走り書きがあった。
+@fx shake
+@sfx thud
+『鷹野を信じるな。20時、地下で見た。あれは人間の』
+文字は、そこで途切れていた。
+僕の字だ。
+間違いなく、僕の字だ。
+なのに、こんなものを書いた記憶は、どこにもない。
+@clue note 自分の筆跡のメモ「鷹野を信じるな。20時、地下で見た」。書いた記憶がない。
+@sfx heart
+@fx red
+（十八時以降の記憶がない。書いた覚えのない、自分の字）
+（——複製は、僕だ）
+@set know=1`,next:'hubr'},
+lab:{bg:'lab',txt:`
+@ch
+?labkey==0 ミサキ〈笑〉：じゃーん。助手の特権、合鍵。先生には内緒ね。
+鷹野の研究室。整頓されすぎている。
+パソコンはロックされていた。だが、ゴミ箱の底に、細かく破られた紙。
+床に広げて、つなぎ合わせる。
+@fx shake
+『被験者Ｍ（記者）：スキャン完了 18:02。複製体の起動 23:00。複製は帰宅させる。原本は地下にて処理』
+僕：……処理。
+（被験者Ｍ。真壁の、Ｍ）
+@clue log 鷹野の破られたメモ「複製は帰宅させる。原本は地下にて処理」
+（鷹野は、知っている。誰が複製なのかを、最初から）`,next:'hubr'},
+
+vote1:{bg:'lounge',txt:`
+@ch l=gonda c=misaki r=takano
+@sfx alarm
+テセウス：一時間が経過しました。第一回の投票を行います。
+@cut 第一回投票
+権田〈怒〉：俺は、ばあさんに入れる。ずっとボケたふりしてやがる。偽物が演技してんだよ。
+@ch l=gonda c=hanae r=takano
+ハナエ〈驚〉：ちょいと！　あたしゃ本物のボケだよ！
+鷹野〈冷〉：……私も、ハナエさんだと思う。昨夜の記憶が一番曖昧なのは、彼女だ。
+?know==1 （違う。複製は僕だ。……でも、言えば、僕が廃棄される）
+?know==0 （本当にハナエさんなのか？　何か、引っかかる）
+?log==1 （鷹野は知っていて、わざとハナエさんに票を集めている）
+三票がハナエに集まれば、僕一人の票では止められない。
+@ch l=gonda c=misaki r=takano
+ミサキ〈悲〉：……あなたは、どうする？`,time:15,timeout:'v1_to',
+choices:[{t:'流れに従う（ハナエに入れる）',go:'v1_hanae',set:'o2-1'},{t:'「待ってくれ。証拠がある」',go:'v1_save',if:'glass>=1|hanae>=1',set:'o2-1 sus+1'},{t:'「投票を延ばしてくれ。まだ何もわかってない」',go:'v1_fail',if:'glass==0&hanae==0',set:'o2-2'},{t:'「……僕に入れてくれ」',go:'end_sac',if:'know>=1'}]},
+v1_to:{txt:`
+決められなかった。
+権田〈怒〉：決まりだ。三票。ばあさんだ。`,next:'v1_hanae',set:'o2-1'},
+v1_fail:{txt:`
+僕：投票を延ばしてくれ。まだ何もわかってない！
+テセウス：延期を受理します。延期には酸素を消費します。
+権田〈怒〉：ふざけんな！　何の根拠もなく、酸素を捨てる気か！
+鷹野〈冷〉：テセウス、延期の取り消しを。投票を続行してくれ。
+テセウス：……取り消しを受理します。消費した酸素は戻りません。`,next:'v1_hanae'},
+v1_hanae:{txt:`
+@ch c=hanae
+@cut 投票結果：ハナエ
+ハナエ〈悲〉：……そうかい。
+ハナエは、モップを壁に立てかけた。
+ハナエ：あたしゃね、本当に、ただのボケた婆さんだよ。
+ハナエ〈笑〉：……お兄さん。あんたは、ちゃんと思い出すんだよ。
+@ch
+扉が閉まる。
+@sfx thud
+@fx red
+テセウス：廃棄完了。……ハナエ様は、複製ではありませんでした。
+テセウス：酸素供給を停止します。
+@set a_hanae=0 round=2
+@ch l=gonda r=takano
+権田〈悲〉：……くそっ。
+鷹野は目を閉じて、首を振った。
+@fx glitch
+その口元が、ほんの少しだけ——笑っているように見えた。`,next:'mid1'},
+v1_save:{txt:`
+僕：待ってくれ！　証拠がある。
+?glass>=1 僕：食堂に、皿が六枚あった。血のついたグラスも。でも、ここにいる誰も怪我をしていない。
+?hanae>=1 僕：ハナエさんは昨夜、廊下で人を見たと言ってる。ボケた人間に、あそこまで具体的な証言はできない。
+僕：この施設には、六人目がいる。それを確かめるまで、投票は待つべきだ。
+権田〈驚〉：……六人目、だと？
+テセウス：投票の延期を受理します。ただし延期には酸素を消費します。
+@ch l=gonda c=hanae r=takano
+ハナエ〈笑〉：お兄さん、いい男だねえ。飴ちゃんあげよう。
+鷹野〈冷〉：…………。
+鷹野は、黙って僕を見ていた。初めて、笑っていない目で。
+@set round=2`,next:'mid1'},
+
+mid1:{bg:'corridor',txt:`
+@cut 第二回投票まで　40分
+@ch c=misaki
+廊下の隅で、ミサキが僕の袖を引いた。
+ミサキ：ねえ。ちょっといい？
+ミサキ〈冷〉：……あなた、昨日カレー食べてないよね。
+?lie==1 ミサキ：「隅っこで食べてた」って言ったの、あれカマかけたの。あなた、食堂にいなかった。わたし、ずっと入口の席だったから。
+?lie==0 ミサキ：わたし、ずっと入口の席だった。あなたは、食堂に来なかった。
+ミサキ〈悲〉：あなたが……複製なの？`,time:10,timeout:'m_b',
+choices:[{t:'打ち明ける',go:'m_a',set:'trust+2'},{t:'ごまかす',go:'m_b',set:'trust-1'},{t:'「なんで、一人で僕に聞く？」',go:'m_c',set:'trust+1'}]},
+m_a:{txt:`
+僕：……たぶん、そうだ。
+?know==1 僕：自分の字で書かれたメモを見つけた。書いた覚えがない。
+?know==0 僕：十八時から先が、本当に何もないんだ。
+ミサキは、長いこと黙っていた。
+ミサキ〈悲〉：……そっか。
+ミサキ：でもさ。今ここで怖がってるのも、わたしに打ち明けたのも、あなたでしょ。
+ミサキ〈笑〉：それが偽物なら、わたしの「怖い」も偽物かもね。おあいこ。
+ミサキ：……わたし、鷹野先生の助手なの。先生、最近ずっと地下に一人で籠もってた。
+ミサキ：地下のスキャン室の鍵は、権田さんが持ってる。研究室なら、わたしが合鍵で開けられる。`,next:'deal'},
+m_b:{txt:`
+僕：食堂にはいたよ。目立たなかっただけだ。
+ミサキ〈冷〉：……そう。
+ミサキはそれ以上、何も言わなかった。
+でも、その目は笑っていなかった。`,next:'deal'},
+m_c:{txt:`
+ミサキ〈悲〉：……先生に聞かれたくないから。
+ミサキ：わたし、鷹野先生の助手なの。先生、最近ずっと地下に一人で籠もってた。何か、おかしいの。
+ミサキ：地下のスキャン室の鍵は、権田さんが持ってる。`,next:'deal'},
+deal:{bg:'corridor',txt:`
+@ch c=takano
+ミサキが去ったあと、背後から声がした。
+鷹野：少し、いいかな。
+鷹野は周りを確かめてから、声を落とした。
+@sfx heart
+鷹野〈冷〉：君が複製だ。私にはわかる。
+?know==0 @fx shake
+?know==0 僕：……僕が？
+?know==0&v_bag==0 鷹野：信じられないなら、自分の荷物を調べるといい。君の字で、面白いものが書いてある。
+鷹野〈笑〉：安心したまえ。責める気はない。むしろ、君には生きてほしいんだ。
+鷹野：次の投票、権田に入れてくれ。私も入れる。誤った投票のあと、私が管理者権限で封鎖を解く。
+鷹野：君は無事に山を下りて、「真壁直」として家に帰れる。
+鷹野：誰も、君が複製だなんて気づかない。君自身ですら、一週間もすれば気にしなくなる。
+鷹野：……返事は、投票で聞かせてもらうよ。
+@set know=1`,choices:[{t:'「……わかった」',go:'deal_y',set:'deal=1'},{t:'「断る」',go:'deal_n',set:'sus+1'},{t:'黙って立ち去る',go:'deal_q'}]},
+deal_y:{txt:`
+鷹野〈笑〉：賢明だ。
+鷹野は、僕の肩を軽く叩いて去っていった。
+その手は、驚くほど冷たかった。`,next:'hub2'},
+deal_n:{txt:`
+鷹野〈冷〉：……そうか。残念だ。
+鷹野〈笑〉：では、気をつけたまえ。この施設は、夜になると色々と物騒だからね。`,next:'hub2'},
+deal_q:{txt:`
+僕は何も答えずに、背を向けた。
+背中に、鷹野の視線が刺さっているのがわかった。`,next:'hub2'},
+
+hub2:{bg:'lounge',txt:`
+@ch
+?act==2 テセウス：第二回投票まで、あと三十分です。
+?act==3 テセウス：第二回投票まで、あと十分です。
+?act==2 調べられるのは、あと二か所。
+?act==3 調べられるのは、あと一か所。`,hub:1,
+choices:[{t:'権田に、地下の鍵を借りにいく',go:'keyev',if:'key==0',set:'act+1 key=1'},{t:'地下のスキャン室',go:'scan',if:'key>=1&v_scan==0',set:'act+1 v_scan=1'},{t:'鷹野の研究室',go:'lab',if:'v_lab==0&labkey>=1|trust>=2',set:'act+1 v_lab=1'},{t:'自分にあてがわれた部屋',go:'bag',if:'v_bag==0',set:'act+1 v_bag=1'},{t:'食堂',go:'kitchen',if:'v_kitchen==0',set:'act+1 v_kitchen=1'},{t:'廊下（ハナエ）',go:'corr',if:'v_corr==0&a_hanae==1',set:'act+1 v_corr=1'}]},
+keyev:{bg:'lounge',txt:`
+@ch c=gonda
+権田は、壁にもたれて腕を組んでいた。
+?a_hanae==0 権田〈悲〉：……ばあさんを殺したのは、俺だ。俺が最初に名前を出した。
+?a_hanae==0 権田：昔、刑事だった。証拠もなしに犯人を決めつけて、クビになった。……何も変わっちゃいねえ。
+僕：地下の鍵を、貸してほしい。
+権田〈怒〉：なんでだ。`,
+choices:[{t:'すべて話す（自分が複製かもしれないことも）',go:'key_a',set:'gondaAlly=1'},{t:'「六人目がいるかもしれない」',go:'key_b',if:'glass>=1|hanae>=1',set:'gondaAlly=1'},{t:'「いいから貸してくれ」',go:'key_c'}]},
+key_a:{txt:`
+僕は、全部話した。記憶のないこと。メモのこと。鷹野の取引のこと。
+権田〈驚〉：……お前が、複製？
+権田は長いこと僕を睨んでいた。そして、鍵を放り投げた。
+権田：自分から首を差し出す偽物は、初めて見た。
+権田：俺も行く。証拠のねえ処刑は、もうごめんだ。`,next:'hubr'},
+key_b:{txt:`
+僕：六人目がいるかもしれない。地下に。
+権田〈驚〉：……巡回のとき、地下だけは「鷹野の許可がいる」って入れなかった。
+権田：俺も行く。`,next:'hubr'},
+key_c:{txt:`
+権田〈怒〉：……勝手にしろ。
+権田は、鍵を床に放り投げた。拾う僕を、見ようともしなかった。`,next:'hubr'},
+scan:{bg:'scan',txt:`
+@ch
+?gondaAlly==1 @ch l=gonda
+地下。吐く息が白い。スキャン室。
+?gondaAlly==1 権田〈驚〉：……なんだ、ここは。
+部屋の中央に、棺のような装置が二つ並んでいた。
+片方は、空。
+もう片方には、白いシーツがかけられている。
+@sfx heart
+シーツの下で、何かが、かすかに上下していた。
+僕は、シーツをめくった。
+@fx flash
+@sfx thud
+@ch c=orig
+僕の顔があった。
+目を閉じ、点滴につながれ、左手に包帯を巻いた——僕。
+@clue orig 地下に「もう一人の僕」。左手に包帯。眠らされているが、生きている。
+?glass>=1 （左手の包帯。食堂の、割れたグラス）
+（二十時に走っていたのも、メモを書いたのも、こっちの僕だ）
+（じゃあ、ここに立っている僕は——）
+@set orig=1`,branchAfter:f=>f.sus>=2?'caught':'hubr'},
+caught:{txt:`
+@sfx door
+背後で、扉の閉まる音がした。
+@ch l=takano c=orig
+鷹野〈冷〉：……困るね。見てしまったか。
+鷹野の手に、注射器が光っている。
+?gondaAlly==1 権田は、階段の上で見張りをしている。ここからでは遠い。
+鷹野が、一歩近づいた。`,time:6,timeout:'end_silent',
+choices:[{t:'装置の陰に隠れる',go:'end_silent'},{t:'大声で権田を呼ぶ',go:'c_yell'},{t:'注射器をはたき落とす',go:'c_hit'}]},
+c_yell:{branch:f=>f.gondaAlly>=1?'c_ok1':'end_silent'},
+c_ok1:{txt:`
+僕：権田さん！！
+@sfx thud
+@fx shake
+@ch l=takano c=gonda
+権田〈怒〉：鷹野ォ！
+階段を駆け下りてきた権田に、鷹野は注射器を背中に隠した。
+鷹野〈笑〉：……やあ。巡回ご苦労さま。
+鷹野は、何事もなかったように階段を上がっていった。`,next:'hubr'},
+c_hit:{txt:`
+@fx shake
+@sfx thud
+僕は、鷹野の手首を思いきり払った。
+注射器が床を転がり、装置の下に消える。
+鷹野〈怒〉：……っ。
+鷹野〈冷〉：……まあいい。どうせ、最後に選ぶのは君だ。
+鷹野は、何事もなかったように階段を上がっていった。`,next:'hubr'},
+
+final:{bg:'lounge',txt:`
+@ch l=gonda c=misaki r=takano
+@sfx alarm
+テセウス：第二回の投票を行います。
+@cut 最終投票
+?o2<=1 テセウス：酸素残量、１。誤りは、許されません。
+?deal==1 鷹野：私は権田君に入れる。昨夜の巡回記録、彼だけ空白の時間がある。
+?deal==1 権田〈怒〉：てめえ……！
+?deal==1 鷹野は僕を見て、ほんの少しうなずいた。
+?deal==0 鷹野〈冷〉：もう、はっきりさせよう。複製は、彼だ。
+?deal==0 鷹野：彼の荷物に、本人の筆跡で、本人が書いた覚えのないメモがある。……そうだろう、真壁君？
+?deal==0 @sfx heart
+?deal==0 権田〈驚〉：……本当か。
+?deal==0 全員の目が、僕に向いた。
+?orig>=1 （地下には、眠らされた「僕」がいる）
+?log>=1 （鷹野のメモ。「原本は地下にて処理」）
+ミサキ〈悲〉：……決めて。`,time:20,timeout:'final_to',
+choices:[{t:'「待ってくれ。……僕たちは、もう別人だ」',go:'true_route',if:'orig>=1'},{t:'「……僕が、複製だ」',go:'end_sac'},{t:'権田に入れる',go:'fv_g',set:'vt=1'},{t:'ミサキに入れる',go:'fv_m',set:'vt=2'},{t:'鷹野に入れる',go:'fv_t',set:'vt=3'}]},
+final_to:{branch:f=>f.deal>=1?'end_swap':'end_major'},
+fv_g:{branch:f=>f.deal>=1?'end_swap':'fwrong'},
+fv_m:{branch:f=>f.deal>=1?'end_swap':'fwrong'},
+fv_t:{branch:()=>'fwrong'},
+fwrong:{txt:`
+?vt==1 @ch c=gonda
+?vt==1 権田〈驚〉：……そうかよ。
+?vt==2 @ch c=misaki
+?vt==2 ミサキ〈悲〉：……そっか。わたし、なんだ。
+?vt==3 @ch c=takano
+?vt==3 鷹野〈怒〉：待て、私は——
+@ch
+扉が閉まる。
+@sfx thud
+@fx red
+テセウス：廃棄完了。複製ではありませんでした。酸素供給を停止します。
+@set o2-1`,branchAfter:f=>f.o2<=0?'end_choke':'end_major'},
+
+true_route:{txt:`
+僕：待ってくれ。……複製は、僕だ。
+@fx shake
+権田〈驚〉：……！
+僕：でも、話はまだ終わってない。地下に、原本の僕がいる。眠らされて。
+?log>=1 僕は、つなぎ合わせたメモを机に叩きつけた。
+?log>=1 僕：「原本は地下にて処理」。鷹野さん、あんたの字だ。
+?log>=1 鷹野〈怒〉：…………。
+?log>=1 権田〈怒〉：……先生よ。説明してもらおうか。
+?log>=1 権田が、鷹野の腕をねじり上げた。
+?log==0 鷹野〈冷〉：……何を言っているのか、わからないね。
+?trust>=2 ミサキ〈怒〉：わたし、地下から連れてくる！　点滴の中身、先生のノートで見たことある。起こせる！
+?trust<2 権田：……俺が担いでくる。待ってろ。
+@bg lounge
+@ch l=misaki c=orig r=gonda
+地下から運ばれてきた「僕」が、ゆっくりと目を開けた。
+もう一人の僕〈驚〉：……なんだ、これ。夢か。
+もう一人の僕と、目が合った。鏡じゃない鏡。
+もう一人の僕〈冷〉：お前……俺か。
+僕：たぶん。半分くらいは。
+@sfx chime
+テセウス：原本と複製を確認しました。規定に従い、複製を廃棄してください。
+僕：テセウス。一つだけ、聞いてくれ。
+僕：昨日の十八時まで、僕たちは同じだった。でも、それから一晩。こいつは地下で眠っていて、僕はここで——
+?a_hanae==0 僕：ハナエさんを、見殺しにした。
+?a_hanae==1 僕：ハナエさんを、かばった。
+?lie==1 僕：怖くて、嘘をついた。
+?trust>=2 僕：ミサキに、打ち明けた。
+?deal==1 僕：鷹野の取引に、一度はうなずいた。
+?gondaAlly==1 僕：権田さんに、全部話した。
+僕：……迷って、怖がって、選んできた。こいつの知らない一晩だ。
+僕：それでも僕は、こいつの「複製」か？
+テセウス：…………。
+テセウス：照合を開始します。
+@sfx scan
+@fx glitch
+テセウス：記憶一致率、{rate}％。同一個体と判定するための規定値、95％を下回っています。
+テセウス：……結論。当施設に「複製」は存在しません。存在するのは、よく似た二名の人間です。
+テセウス：封鎖を解除します。
+@alert off
+@set hud=0
+@sfx door
+@fx flash`,branchAfter:f=>f.log>=1?'end_true':'end_escape'},
+
+end_true:{bg:'dawn',end:'true',txt:`
+@ch
+朝。吹雪が止んでいた。
+麓から来た警察の車に、鷹野が乗せられていく。
+?a_hanae==0 廊下には、ハナエさんのモップが立てかけられたままだった。忘れないと、決めた。
+?a_hanae==1 @ch c=hanae
+?a_hanae==1 ハナエ〈笑〉：あんたたち、双子みたいだねえ。飴ちゃん、どっちにあげようか。
+@ch l=misaki c=orig
+もう一人の僕：で。お前、これからどうすんの。名前とか。
+僕：考えてなかった。
+もう一人の僕〈笑〉：「真壁直」は、俺が使ってるからな。
+ミサキ〈笑〉：「ナナシ」は？
+僕：ひどいな。
+僕：……いや。自分で決めるよ。今度は、全部覚えておける名前を。
+同じ場所から歩き出して、別々の道を行く。
+それを、人は「他人」と呼ぶのかもしれない。`},
+end_escape:{bg:'black',end:'escape',txt:`
+@ch
+@fx shake
+封鎖が解けた瞬間、照明が落ちた。
+暗闇の中で、誰かが走り去る足音。
+権田：鷹野！　どこへ行った！
+……夜が明けたとき、鷹野の姿はどこにもなかった。スノーモービルが一台、消えていた。
+@bg dawn
+もう一人の僕と、僕は、生き延びた。
+でも、ときどき考える。
+あの男は、どこかでまた、誰かを「スキャン」しているんじゃないか。
+そして、そこで目覚めた誰かは、今ごろ、自分が誰だと思っているんだろう。`},
+end_sac:{bg:'lounge',end:'sac',txt:`
+@ch l=gonda c=misaki r=takano
+僕：……僕が、複製だ。
+@fx shake
+ミサキ〈驚〉：待って——
+?orig>=1 僕：地下に、本物の僕がいる。助けてやってくれ。……鷹野に、気をつけろ。
+?orig==0&log>=1 僕：鷹野の研究室のメモを見てくれ。地下に、本物がいるはずだ。
+鷹野〈冷〉：…………。
+@ch
+僕は、自分の足で廃棄室に入った。
+扉が閉まる。
+@sfx thud
+@bg black
+@alert off
+@set hud=0
+——数日後。病院のベッドで、真壁直は目を覚ました。
+?orig>=1|log>=1 地下で眠らされていたところを、警備員が担ぎ出してくれたらしい。
+?orig==0&log==0 吹雪が止んだあと、地下で冷たくなりかけているところを見つかったらしい。
+研究助手だという女性が、一冊の手帳を持ってきた。
+最後のページ。自分の字の走り書きの下に、もう一行。
+見覚えのない、でも間違いなく自分の字で。
+『あとは頼んだ。　——俺より、ちょっとだけ勇気のあった方の俺より』`},
+end_swap:{bg:'lounge',end:'swap',txt:`
+?vt==2 @ch c=misaki
+?vt==2 ミサキ〈悲〉：……そっか。わたし、なんだ。
+?vt!=2 @ch c=gonda
+?vt!=2 権田〈驚〉：……お前。
+@ch
+@sfx thud
+テセウス：廃棄完了。複製ではありませんでした。酸素残量——
+@fx glitch
+テセウス：……管理者権限によるオーバーライドを確認。封鎖を解除します。
+@ch c=takano
+鷹野〈笑〉：ご苦労さま。
+@alert off
+@set hud=0
+@bg dawn
+@ch
+三日後。僕は「真壁直」として、自分の部屋に帰った。
+母から電話が来た。「声、元気そうね」
+冷蔵庫には、買った覚えのない牛乳が入っていた。賞味期限は、まだ切れていない。
+地下の僕がどうなったのか、鷹野は教えてくれなかった。
+僕も、聞かなかった。
+……牛乳は、少しだけ苦かった。`},
+end_major:{end:'major',txt:`
+@ch l=gonda c=misaki r=takano
+?vt>=1 テセウス：酸素残量、１。
+鷹野〈冷〉：……もう、十分だろう。複製は、彼だ。
+権田の大きな手が、僕の肩をつかんだ。
+僕：待って、話を——
+@ch
+@fx shake
+扉が閉まる。
+最後に見たのは、目をそらすミサキの横顔だった。
+@sfx thud
+@bg black
+@alert off
+@set hud=0
+テセウス：廃棄完了。封鎖を解除します。
+……地下の「僕」がどうなったのか、知る者はいない。`},
+end_choke:{end:'choke',txt:`
+テセウス：酸素残量、０。
+@alert off
+警報が止んだ。換気扇の音も、止んだ。
+権田が何か叫んでいる。声が、遠い。
+ミサキが、僕の手を握った。
+@bg black
+@ch
+……静かだ。
+僕は最後まで、自分が誰なのか、誰にも言えなかった。`},
+end_silent:{end:'silent',txt:`
+@fx shake
+首筋に、冷たい痛み。
+@sfx thud
+床が、ゆっくりと近づいてくる。
+@bg black
+@ch
+鷹野：大丈夫だよ。
+鷹野：君がいなくても、もう一人いる。`}
+};
+const END={
+true:{n:1,t:'ふたつの名前',q:'同じ場所から歩き出して、別々の道を行く。',h:'地下の真実と、鷹野の証拠。両方を手に、最後の投票へ。'},
+escape:{n:2,t:'逃げた男',q:'あの男は、どこかでまた誰かを複製している。',h:'地下の真実だけを手に、最後の投票へ。'},
+sac:{n:3,t:'勇気のあった方',q:'あとは頼んだ。',h:'自分が何者かを知り、名乗り出る。'},
+swap:{n:4,t:'すり替わり',q:'牛乳は、少しだけ苦かった。',h:'鷹野の取引に乗る。'},
+major:{n:5,t:'多数決',q:'最後に見たのは、目をそらす横顔だった。',h:'最後の投票を誤る。あるいは、決められない。'},
+choke:{n:6,t:'窒息',q:'最後まで、誰にも言えなかった。',h:'酸素を無駄にしたまま、投票を誤る。'},
+silent:{n:7,t:'沈黙',q:'君がいなくても、もう一人いる。',h:'鷹野を警戒させたまま、地下へ。'}
+};
+
+/* ---------- 解析 ---------- */
+const parse=t=>t.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{let cond=null;const m=x.match(/^\?(\S+)\s+(.*)$/);if(m){cond=m[1];x=m[2]}
+ if(x.startsWith('@')){const p=x.slice(1).split(/\s+/);return {k:p[0],a:p.slice(1),cond}}
+ if(x.startsWith('（'))return {k:'say',s:'',t:x,mono:1,cond};
+ const n=x.match(/^([^：〈]{1,12})(?:〈(.)〉)?：(.*)$/);return n?{k:'say',s:n[1],m:n[2]?MOOD[n[2]]:null,t:n[3],cond}:{k:'say',s:'',t:x,cond}});
+for(const id in S)S[id].L=parse(S[id].txt||'');
+const atom=(c,f)=>{const m=c.match(/^(\w+)(>=|<=|==|!=|>|<)(-?\d+)$/);if(!m)return true;const v=f[m[1]]||0,n=+m[3];return {'>=':v>=n,'<=':v<=n,'==':v==n,'!=':v!=n,'>':v>n,'<':v<n}[m[2]]};
+const test=(c,f)=>!c||c.split('&').every(p=>p.split('|').some(q=>atom(q,f)));
+const apply=(s,f)=>{for(const p of (s||'').split(/\s+/).filter(Boolean)){const m=p.match(/^(\w+)([+=-])(-?\d+)$/);if(!m)continue;const n=+m[3];f[m[1]]=m[2]=='='?n:(f[m[1]]||0)+(m[2]=='+'?n:-n)}};
+const rate=f=>(91.8-1.7*((f.lie||0)+(f.trust>0?f.trust:0)+(f.a_hanae?0:2)+(f.deal||0)+(f.gondaAlly||0)+(f.sus||0))).toFixed(1);
+
+/* ---------- 音 ---------- */
+let AC=null,snd=true,drone=null;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){snd=false}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{});return AC}
+function tone(f,d,type='sine',g=.08,t0=0,f2){const a=ac();if(!a||!snd)return;try{const o=a.createOscillator(),v=a.createGain(),t=a.currentTime+t0;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(v).connect(a.destination);o.start(t);o.stop(t+d+.05)}catch(e){}}
+function noise(d,g=.25,lp=600){const a=ac();if(!a||!snd)return;try{const b=a.createBuffer(1,a.sampleRate*d,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=a.createBufferSource(),fl=a.createBiquadFilter(),v=a.createGain();s.buffer=b;fl.type='lowpass';fl.frequency.value=lp;v.gain.value=g;s.connect(fl).connect(v).connect(a.destination);s.start()}catch(e){}}
+const SFX={alarm:()=>{for(let i=0;i<3;i++){tone(660,.32,'square',.035,i*.7,880);tone(880,.32,'square',.035,i*.7+.35,660)}},heart:()=>{tone(55,.18,'sine',.5);tone(50,.2,'sine',.4,.28)},thud:()=>{tone(70,.5,'sine',.5,0,30);noise(.4,.3,300)},door:()=>noise(.9,.18,900),chime:()=>{tone(784,.6,'sine',.06);tone(988,.6,'sine',.05,.15);tone(1319,.9,'sine',.05,.3)},scan:()=>tone(200,1.6,'sawtooth',.03,0,1800)};
+function startDrone(){const a=ac();if(!a||drone)return;try{const g=a.createGain();g.gain.value=snd?.035:0;const fl=a.createBiquadFilter();fl.type='lowpass';fl.frequency.value=220;[55,55.6,82.4].forEach(f=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(fl);o.start()});fl.connect(g).connect(a.destination);drone=g}catch(e){}}
+const blip=()=>tone(1100+Math.random()*200,.025,'square',.012);
+
+/* ---------- エンジン ---------- */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let st=null,log=[],typing=false,tmr=null,full='',auto=false,skip=false,aT=null,busy=false,curBg='',curCh={},timerI=null;
+const F0=()=>({o2:3,a_hanae:1,round:1,act:0});
+const stage=$('#stage'),box=$('#box'),tx=$('#text'),nm=$('#name'),nx=$('#next'),chs=$('#choices');
+function setBg(k){if(k===curBg)return;curBg=k;const b=$('#bg');if(skip){b.innerHTML=BG[k]();return}b.classList.add('fade');setTimeout(()=>{if(curBg===k){b.innerHTML=BG[k]();b.classList.remove('fade')}},220)}
+function setCh(a){const nc={};for(const p of a){const [pos,c]=p.split('=');if(c)nc[pos]={c,m:c==='orig'?'c':'n'}}
+ for(const pos of ['l','c','r']){const el=$('.slot.'+pos),n=nc[pos],o=curCh[pos];if(n&&o&&o.c===n.c){nc[pos]=o;continue}el.classList.remove('new');if(n){el.innerHTML=P(CHD[n.c],n.m);void el.offsetWidth;el.classList.add('new')}else el.innerHTML=''}curCh=nc}
+function mood(k,m){for(const pos in curCh)if(curCh[pos].c===k&&curCh[pos].m!==m){curCh[pos].m=m;const el=$('.slot.'+pos);el.classList.remove('new');el.innerHTML=P(CHD[k],m)}}
+function hl(s){const k=WHO[s],on=Object.values(curCh).some(x=>x.c===k)&&Object.keys(curCh).length>1;for(const pos of ['l','c','r']){const el=$('.slot.'+pos),c=curCh[pos]?.c;el.classList.toggle('dim',on&&!!c&&c!==k);el.classList.toggle('talk',!!c&&c===k)}}
+function hud(){const h=$('#hud');h.classList.toggle('on',!!st?.f.hud);const o=Math.max(0,st?.f.o2??3);$('#pips').innerHTML=[0,1,2].map(i=>`<i class="${i<o?'':'off'}"></i>`).join('');h.classList.toggle('low',o<=1)}
+function fx(k){if(skip&&k!=='red')return;
+ if(k==='shake'){const s=$('#scene');s.classList.remove('shake');void s.offsetWidth;s.classList.add('shake')}
+ if(k==='flash'){const f=$('#flash');f.classList.remove('on');void f.offsetWidth;f.classList.add('on')}
+ if(k==='red'){const r=$('#red');r.style.transition='none';r.style.opacity=1;setTimeout(()=>{r.style.transition='';r.style.opacity=''},60)}
+ if(k==='glitch'){$('#scene').animate?.([{filter:'none'},{filter:'hue-rotate(90deg) contrast(1.6)',transform:'translateX(6px)'},{filter:'invert(.15)',transform:'translateX(-6px)'},{filter:'none'}],{duration:380})}}
+function screen(id){stage.classList.toggle('off',id==='title'||id==='ending');for(const e of document.querySelectorAll('.screen'))e.classList.toggle('on',e.id===id)}
+function go(id){const n=S[id];if(n.set)apply(n.set,st.f);hud();if(n.branch)return go(n.branch(st.f));st.node=id;st.i=0;if(n.bg&&n.bg!==curBg){setCh([]);setBg(n.bg)}step()}
+function step(){const n=S[st.node];while(st.i<n.L.length){const it=n.L[st.i];if(!test(it.cond,st.f)){st.i++;continue}
+ const a=it.a;switch(it.k){
+ case 'set':apply(a.join(' '),st.f);hud();st.i++;continue;
+ case 'bg':setBg(a[0]);st.i++;continue;
+ case 'ch':setCh(a);st.i++;continue;
+ case 'fx':fx(a[0]);st.i++;continue;
+ case 'sfx':if(!skip)SFX[a[0]]?.();st.i++;continue;
+ case 'alert':stage.classList.toggle('alert',a[0]==='on');st.alert=a[0]==='on';st.i++;continue;
+ case 'clue':st.clues=st.clues||[];if(!st.clues.some(c=>c.k===a[0])){st.clues.push({k:a[0],t:a.slice(1).join(' ')});st.f[a[0]]=1;toast('手帳に記録：'+a.slice(1).join(' '))}st.i++;continue;
+ case 'cut':{const c=$('#cut');c.textContent=a.join('　');c.classList.remove('on');void c.offsetWidth;c.classList.add('on');busy=true;nx.classList.remove('on');setTimeout(()=>{busy=false;if(!st)return;st.i++;step()},skip?250:1500);return}
+ default:return show(it)}}
+ if(n.end)return ending(n.end);
+ if(n.branchAfter)return go(n.branchAfter(st.f));
+ if(n.choices)return choose(n);
+ if(n.next)return go(n.next)}
+function show(it){full=it.t.replace('{rate}',rate(st.f));if(it.m&&WHO[it.s])mood(WHO[it.s],it.m);
+ log.push({s:it.s,t:full});if(log.length>400)log.shift();
+ nm.textContent=it.s;nm.classList.toggle('on',!!it.s);nm.style.background=NC[WHO[it.s]]||NC[it.s]||'#2a3442';
+ tx.className=it.s==='テセウス'?'ai':it.mono?'mono':!it.s?'nar':'';hl(it.s);
+ nx.classList.remove('on');clearInterval(tmr);clearTimeout(aT);
+ if(skip){tx.textContent=full;done();return}
+ typing=true;let k=0;tx.textContent='';tmr=setInterval(()=>{k++;tx.textContent=full.slice(0,k);if(k%3===0&&it.s)blip();if(k>=full.length)done()},28)}
+function done(){clearInterval(tmr);typing=false;tx.textContent=full;nx.classList.add('on');
+ if(skip)aT=setTimeout(adv,70);else if(auto)aT=setTimeout(adv,1100+full.length*55)}
+function adv(){if(busy||chs.classList.contains('on')||!st||document.querySelector('.panel.on'))return;if(typing)return done();st.i++;step()}
+function choose(n){skip=false;syncMenu();clearTimeout(aT);nx.classList.remove('on');chs.innerHTML='';
+ const list=n.choices.filter(c=>test(c.if,st.f));
+ if(n.time){chs.insertAdjacentHTML('beforeend',`<div class="tlabel">残り時間</div><div class="tbar"><b></b></div>`)}
+ list.forEach((c,i)=>{const b=document.createElement('button');b.className='bal'+(n.hub?' hub':'');b.dataset.n=n.hub?'調':String(i+1);b.textContent=c.t;
+ b.onclick=e=>{e.stopPropagation();pick(c)};chs.appendChild(b)});
+ chs.classList.add('on');chs.querySelector('button')?.focus({preventScroll:true});
+ if(n.time){let left=n.time*1000;const bar=chs.querySelector('.tbar b');let last=performance.now(),beat=0;clearInterval(timerI);
+  timerI=setInterval(()=>{const now=performance.now(),dt=now-last;last=now;if(document.querySelector('.panel.on'))return;left-=dt;bar.style.width=Math.max(0,left/(n.time*10))+'%';beat+=dt;if(beat>(left<3000?450:900)){beat=0;SFX.heart()}
+  if(left<=0){clearInterval(timerI);chs.classList.remove('on');log.push({s:'▶',t:'（時間切れ）'});go(n.timeout)}},50)}}
+function pick(c){clearInterval(timerI);chs.classList.remove('on');log.push({s:'▶',t:c.t});apply(c.set,st.f);hud();go(c.go)}
+function ending(id){const e=END[id];auto=skip=false;syncMenu();const got=store.get('fake-end',[]);if(!got.includes(id)){got.push(id);store.set('fake-end',got)}
+ const el=$('#ending');el.innerHTML=`<div class="no">END ${e.n} / 7</div><h2>${e.t}</h2><p>${e.q}</p><p style="font-size:14px">到達したエンディング　${got.length} / 7</p><div class="tb"><button data-a="restart">最初から</button><button data-a="gal">一覧</button><button data-a="title">タイトルへ</button></div>`;
+ st=null;store.set('fake-save',null);stage.classList.remove('alert');screen('ending')}
+function newGame(){ac();startDrone();clearInterval(timerI);busy=false;st={node:'',i:0,f:F0(),clues:[]};log=[];curBg='';setCh([]);chs.classList.remove('on');stage.classList.remove('alert');screen('');hud();go('start')}
+function save(){if(!st||busy)return;store.set('fake-save',{node:st.node,i:st.i,f:st.f,clues:st.clues,log:log.slice(-80),bg:curBg,ch:Object.entries(curCh).map(([p,v])=>p+'='+v.c),alert:!!st.alert,ch2:chs.classList.contains('on')});toast('セーブしました')}
+function load(){const d=store.get('fake-save',null);if(!d){toast('セーブデータがありません');return}ac();startDrone();clearInterval(timerI);busy=false;
+ st={node:d.node,i:d.i,f:d.f,clues:d.clues||[],alert:d.alert};log=d.log||[];chs.classList.remove('on');screen('');curBg='';setCh([]);setBg(d.bg||'lounge');setCh(d.ch||[]);stage.classList.toggle('alert',!!d.alert);hud();if(!d.ch2)log.pop();step()}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
+function syncMenu(){for(const b of document.querySelectorAll('#menu button')){b.classList.toggle('on',(b.dataset.a==='auto'&&auto)||(b.dataset.a==='skip'&&skip))}$('[data-a=snd]').textContent=snd?'音:入':'音:切'}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function openLog(){$('#logp .lg').innerHTML=log.map(l=>`<div>${l.s?`<em>${esc(l.s)}</em>`:''}${esc(l.t)}</div>`).join('')||'<div>まだ何もありません</div>';$('#logp').classList.add('on');const p=$('#logp');p.scrollTop=p.scrollHeight}
+function openNote(){const c=st?.clues||[];$('#note ul').innerHTML=c.length?c.map(x=>`<li><small>手がかり</small><br>${esc(x.t)}</li>`).join(''):'<li>まだ何も書かれていない。</li>';$('#note').classList.add('on')}
+function gallery(){const got=store.get('fake-end',[]);$('#gal ul').innerHTML=Object.entries(END).map(([k,e])=>got.includes(k)?`<li><small>END ${e.n}</small><b>${e.t}</b><small>${e.q}</small></li>`:`<li class="lock"><small>END ${e.n}</small><b>？？？</b><small>${e.h}</small></li>`).join('');$('#gal').classList.add('on')}
+function toTitle(){st=null;auto=skip=false;syncMenu();clearTimeout(aT);clearInterval(tmr);clearInterval(timerI);busy=false;chs.classList.remove('on');setCh([]);curBg='';setBg('lounge');stage.classList.add('alert');screen('title');$('#bCont').disabled=!store.get('fake-save',null)}
+function act(a){({log:openLog,note:openNote,gal:gallery,auto:()=>{auto=!auto;skip=false;syncMenu();if(auto&&!typing)adv()},skip:()=>{skip=!skip;auto=false;syncMenu();if(skip)adv()},save,load,title:toTitle,restart:newGame,
+ snd:()=>{snd=!snd;if(drone)drone.gain.value=snd?.035:0;syncMenu()}})[a]?.()}
+
+box.addEventListener('click',adv);
+stage.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){e.stopPropagation();act(b.dataset.a);return}const c=e.target.closest('[data-close]');if(c){$('#'+c.dataset.close).classList.remove('on');return}if(e.target.closest('#scene'))adv()});
+$('#bNew').onclick=newGame;$('#bCont').onclick=load;$('#bGal').onclick=gallery;
+document.addEventListener('keydown',e=>{if(document.querySelector('.panel.on')){if(e.key==='Escape')document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));return}
+ if(!st)return;if((e.key===' '||e.key==='Enter')&&!e.target.closest('button')){e.preventDefault();adv()}
+ if(chs.classList.contains('on')&&/^[1-9]$/.test(e.key)){chs.querySelectorAll('button')[+e.key-1]?.click()}
+ if(e.key==='Control'&&!skip){skip=true;syncMenu();adv()}});
+document.addEventListener('keyup',e=>{if(e.key==='Control'){skip=false;syncMenu()}});
+toTitle();
+}
+</script></body></html>
