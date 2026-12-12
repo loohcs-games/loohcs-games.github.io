@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>縄文ムラ物語</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b130c;--pan:rgba(30,20,12,.86);--line:#7a5a36;--txt:#f3e6c8;--dim:#b9a27c;--ok:#8fd16a;--ng:#ff7a5c;--gold:#ffd166}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:'DotGothic16',monospace;color:var(--txt);user-select:none}
+#c{position:absolute;left:0;top:0;image-rendering:pixelated;image-rendering:crisp-edges}
+.panel{position:absolute;background:var(--pan);border:2px solid var(--line);border-radius:4px;padding:8px 10px;box-shadow:0 0 0 2px #000 inset;font-size:14px}
+#hudL{left:8px;top:8px;min-width:230px}
+#hudL .era{font-size:18px;color:var(--gold)}
+#hudL .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:3px}
+#hearts{color:#ff6b6b;letter-spacing:1px}
+#res{left:8px;bottom:8px;display:flex;gap:4px 12px;flex-wrap:wrap;max-width:min(760px,calc(100vw - 16px))}
+#res span b{color:var(--gold);font-weight:normal}
+#goal{right:8px;top:118px;width:240px}
+#goal h3{margin:0 0 4px;font-size:15px;color:var(--gold);font-weight:normal}
+#goal .g{font-size:13px}
+#goal .g.ok{color:var(--ok)}
+#mm{position:absolute;right:8px;top:8px;width:128px;height:128px;border:2px solid var(--line);image-rendering:pixelated;background:#000}
+#log{position:absolute;left:50%;transform:translateX(-50%);top:10px;text-align:center;pointer-events:none;font-size:15px}
+#log div{background:rgba(0,0,0,.6);padding:3px 10px;margin:2px auto;border-radius:3px;width:fit-content;transition:opacity 1s}
+#keys{right:8px;bottom:8px;font-size:12px;color:var(--dim);line-height:1.5}
+.menu{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:84vh;overflow:auto;display:none}
+.menu h2{margin:0 0 6px;font-weight:normal;color:var(--gold);font-size:20px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+button{font-family:inherit;font-size:14px;background:#4a3520;color:var(--txt);border:2px solid var(--line);border-radius:3px;padding:4px 10px;cursor:pointer}
+button:hover{background:#6a4b2c}
+button.on{background:#8a5f30;border-color:var(--gold)}
+button:disabled{opacity:.45;cursor:default}
+.item{display:flex;align-items:center;gap:10px;padding:6px;border-bottom:1px dashed #5a4228}
+.item .nm{font-size:16px}
+.item .ds{font-size:12px;color:var(--dim)}
+.item .cs{font-size:12px}
+.item .cs .ng{color:var(--ng)}
+.item .cs .ok{color:var(--ok)}
+.item .grow{flex:1}
+.item canvas{image-rendering:pixelated;width:48px;height:48px;background:rgba(0,0,0,.25);border-radius:3px}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:10}
+.modal .box{background:#24180e;border:3px solid var(--line);padding:22px 26px;width:min(600px,92vw);text-align:center;line-height:1.8}
+.modal h1{font-weight:normal;color:var(--gold);margin:0 0 8px;font-size:30px;letter-spacing:4px}
+.modal p{margin:6px 0;font-size:15px}
+.modal button{margin:10px 6px 0;font-size:17px;padding:6px 18px}
+#title{display:flex;background:radial-gradient(#3a2614,#0d0805)}
+#title h1{font-size:44px}
+.small{font-size:13px;color:var(--dim)}
+#jobs .item{padding:4px 6px}
+#talk{left:50%;bottom:58px;transform:translateX(-50%);width:min(640px,94vw);display:none;gap:12px;align-items:flex-start;z-index:5}
+#talkFace{width:56px;height:56px;flex:none;background:#3a2a1a;border:2px solid var(--line)}
+#talkName{color:var(--gold);font-size:15px}
+#talkText{font-size:15px;line-height:1.6;margin-top:2px}
+#talkBtns button{margin:6px 6px 0 0;font-size:13px;padding:2px 10px}
+#hudL .row span{white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hudL" class="panel">
+  <div class="era" id="eraName">縄文時代</div>
+  <div id="dateTxt"></div>
+  <div class="row"><span id="hearts"></span></div>
+  <div class="row"><span id="popTxt"></span><span id="foodTxt"></span></div>
+  <div class="row"><span id="bagTxt"></span></div>
+</div>
+<canvas id="mm" width="64" height="64"></canvas>
+<div id="goal" class="panel"><h3 id="goalH"></h3><div id="goalList"></div></div>
+<div id="res" class="panel"></div>
+<div id="log"></div>
+<div id="keys" class="panel">
+WASD/矢印：移動　Space/クリック：採る・狩る<br>
+F：弓　B：建てる・道具　V：村人の仕事<br>
+人や長老の前でSpace：話す　H：遊び方　M：音楽
+</div>
+<div id="talk" class="panel"><div id="talkFace"></div><div style="flex:1"><div id="talkName"></div><div id="talkText"></div><div id="talkBtns"></div></div></div>
+
+<div id="build" class="panel menu">
+  <h2>つくる</h2>
+  <div class="tabs"><button id="tabB" class="on">建物</button><button id="tabT">道具</button><button id="closeB" style="margin-left:auto">とじる (Esc)</button></div>
+  <div id="buildList"></div>
+  <div class="small">建物は材料が<b>村の蓄え</b>から使われます。手持ちは炉(村の中心)に近づくと自動で蓄えに入ります。</div>
+</div>
+
+<div id="jobs" class="panel menu">
+  <h2>村人の仕事</h2>
+  <div id="jobList"></div>
+  <div style="text-align:right;margin-top:8px"><button id="closeJ">とじる (Esc)</button></div>
+</div>
+
+<div id="modal" class="modal"><div class="box" id="modalBox"></div></div>
+
+<div id="title" class="modal">
+  <div class="box">
+    <h1>縄文ムラ物語</h1>
+    <p>一万年の森と海のほとりで、<br>小さなムラから「クニ」をつくろう。</p>
+    <p class="small">狩り・採集で食べ物を集め、竪穴住居を建て、仲間を増やす。<br>やがて海の向こうから稲がやってきて――弥生時代へ。</p>
+    <button id="btnNew">はじめから</button><button id="btnCont">つづきから</button>
+    <p style="margin-top:14px"><a href="../../" style="color:#b9a27c">← ゲーム一覧にもどる</a></p>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
