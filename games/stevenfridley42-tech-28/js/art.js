@@ -462,6 +462,27 @@ const Art = (() => {
       if (rain) { c.fillStyle = 'rgba(40,50,70,.25)'; c.fillRect(0, 0, W, H); const rr = srand(131); for (let i = 0; i < 260; i++) { const rx = rr() * W, ry = rr() * H; line(c, rx, ry, rx - 3, ry + 9, 'rgba(220,230,255,.55)', 1); } }
     },
 
+    // 河原（夕暮れ）：タイマンの舞台
+    riverbank(c) {
+      bands(c, 0, 0, W, 120, ['#4a3a7a', '#c8607a', '#f09868', '#fcd090'], 12);
+      circ(c, 300, 96, 22, '#fde8a0'); circ(c, 300, 96, 16, '#fff4c8');
+      // 向こう岸の町
+      const r = srand(77); let x = -6;
+      while (x < W) { const w = 18 + (r() * 22 | 0), h = 10 + (r() * 26 | 0); rect(c, x, 118 - h, w, h, '#5a3a5a'); if (r() < .6) rect(c, x + 4, 122 - h, 3, 3, '#f8d070'); x += w + 2; }
+      // 鉄橋
+      rect(c, 0, 70, W, 6, '#3a2a3a');
+      for (let i = 0; i < W; i += 26) { line(c, i, 76, i + 13, 70, '#3a2a3a', 2); line(c, i + 13, 70, i + 26, 76, '#3a2a3a', 2); }
+      [60, 200, 340].forEach(px => rect(c, px, 76, 10, 44, '#3a2a3a'));
+      // 川
+      bands(c, 0, 118, W, 34, ['#e08868', '#7a5a8a', '#4a4a7a'], 5);
+      for (let i = 0; i < 18; i++) rect(c, (r() * W) | 0, 122 + ((r() * 26) | 0), 10 + ((r() * 14) | 0), 1, 'rgba(255,230,180,.6)');
+      // 土手と草
+      bands(c, 0, 152, W, 84, ['#7a8a3a', '#5a6a2a', '#4a5622'], 6);
+      for (let i = 0; i < 140; i++) { const gx = r() * W, gy = 154 + r() * 80; line(c, gx, gy, gx + 1, gy - 4, '#9aaa4a', 1); }
+      bands(c, 0, 176, W, 22, ['#b8946a', '#a08058'], 3);
+      c.fillStyle = 'rgba(255,120,60,.14)'; c.fillRect(0, 0, W, H);
+    },
+
     cafe(c) {
       bands(c, 0, 0, W, 150, ['#7a5034', '#5a3a24'], 4);
       for (let x = 0; x < W; x += 26) rect(c, x, 0, 2, 150, 'rgba(0,0,0,.15)');
@@ -616,21 +637,29 @@ const Art = (() => {
       // ブラウス
       c.beginPath(); c.moveTo(86, 170); c.lineTo(110, 216); c.lineTo(134, 170); c.lineTo(122, 166); c.lineTo(110, 182); c.lineTo(98, 166); c.closePath(); P('#f6f6fa', '#8890a8', 1.2);
       // ブレザー
-      const B = '#2e3e72', BO = '#141c3a', BL = '#40549a', BD = '#232f58';
+      const GK = s.gakuran, B = GK ? '#1c1c24' : '#2e3e72', BO = GK ? '#060608' : '#141c3a', BL = GK ? '#2a2a34' : '#40549a', BD = GK ? '#121218' : '#232f58';
       c.beginPath(); c.moveTo(110, 216); c.lineTo(90, 172); shoulders(); c.closePath(); P(B, BO, 1.6);
       // 襟
       const lapel = () => { c.beginPath(); c.moveTo(90, 172); c.lineTo(82, 188); c.lineTo(95, 198); c.lineTo(88, 205); c.lineTo(110, 246); c.lineTo(110, 216); c.closePath(); P(BL, BO, 1.1); };
-      lapel(); mirror(lapel);
+      if (!GK) { lapel(); mirror(lapel); }
       // しわ・影
       c.beginPath(); c.moveTo(48, 210); c.quadraticCurveTo(60, 250, 54, 300); c.lineTo(34, 300); c.quadraticCurveTo(38, 250, 46, 200); c.closePath(); P(BD);
       mirror(() => { c.beginPath(); c.moveTo(48, 210); c.quadraticCurveTo(60, 250, 54, 300); c.lineTo(34, 300); c.quadraticCurveTo(38, 250, 46, 200); c.closePath(); P(BD); });
+      if (GK) {
+        // 学ラン：詰め襟と金ボタン
+        c.beginPath(); c.moveTo(92, 166); c.lineTo(128, 166); c.lineTo(126, 182); c.lineTo(94, 182); c.closePath(); P(B, BO, 1.4);
+        line(c, 94, 168, 126, 168, '#e8e8e8', 2);
+        line(c, 110, 182, 110, 300, BO, 1.6);
+        [196, 222, 248, 274].forEach(y => circ(c, 110, y, 3, '#e8c050'));
+      } else {
       line(c, 110, 246, 110, 300, BO, 1.4); circ(c, 104, 262, 2.6, '#e8c050'); circ(c, 104, 286, 2.6, '#e8c050');
       // エンブレム
       c.beginPath(); c.moveTo(140, 226); c.lineTo(152, 226); c.lineTo(152, 236); c.lineTo(146, 241); c.lineTo(140, 236); c.closePath(); P('#e8c050', '#8a6a20', 1);
+      }
       // リボン
       const RB = s.ribbon || '#d43a4a', RO = shade(RB, .45), RL = shade(RB, 1.3);
       const bow = () => { c.beginPath(); c.moveTo(110, 186); c.lineTo(92, 176); c.quadraticCurveTo(88, 186, 91, 197); c.closePath(); P(RB, RO, 1.2); c.beginPath(); c.moveTo(108, 186); c.lineTo(94, 180); c.lineTo(94, 186); c.closePath(); P(RL); c.beginPath(); c.moveTo(108, 189); c.lineTo(100, 214); c.lineTo(104, 210); c.lineTo(107, 215); c.lineTo(111, 191); c.closePath(); P(RB, RO, 1); };
-      if (s.male) {
+      if (GK) { /* 学ランはネクタイなし */ } else if (s.male) {
         c.beginPath(); c.moveTo(105, 178); c.lineTo(115, 178); c.lineTo(113, 188); c.lineTo(107, 188); c.closePath(); P(RB, RO, 1.2);
         c.beginPath(); c.moveTo(107, 188); c.lineTo(113, 188); c.lineTo(117, 236); c.lineTo(110, 244); c.lineTo(103, 236); c.closePath(); P(RB, RO, 1.2);
         line(c, 106, 200, 114, 196, RL, 2); line(c, 105, 214, 115, 210, RL, 2); line(c, 104, 228, 116, 224, RL, 2);
@@ -824,6 +853,15 @@ const Art = (() => {
         for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 4 : 10; c.lineTo(76 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); }
         c.closePath(); P(A, AO, 1.2);
         break;
+      }
+      case 'bandage': {
+        c.save(); c.translate(132, 134); c.rotate(-.45);
+        c.beginPath(); c.rect(-9, -3, 18, 6); P('#f2d2ac', '#a07850', 1);
+        c.beginPath(); c.rect(-3, -3, 6, 6); P('#e8c49c', '#a07850', .8);
+        c.restore();
+        c.save(); c.translate(132, 134); c.rotate(.6);
+        c.beginPath(); c.rect(-8, -2.5, 16, 5); P('#f2d2ac', '#a07850', 1);
+        c.restore(); break;
       }
       case 'scrunchie':
         c.beginPath(); c.ellipse(146, 62, 7, 9, .4, 0, 7); P(A, AO, 1.2); break;

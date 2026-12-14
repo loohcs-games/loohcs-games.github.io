@@ -388,7 +388,7 @@ async function doActivity(id, act, outfit) {
 async function miniGameMenu() {
   const k = await UI.choose([
     { label: '100m走（連打）', value: 'race' }, { label: '金魚すくい', value: 'fish' }, { label: '射的', value: 'shoot' },
-    { label: 'クレーンゲーム', value: 'crane' }, { label: '神経衰弱', value: 'memory' },
+    { label: 'クレーンゲーム', value: 'crane' }, { label: '神経衰弱', value: 'memory' }, { label: 'タイマン（vs 鬼塚）', value: 'fight' },
   ], { title: 'どのミニゲームで遊ぶ？', cancel: 'もどる' });
   if (k === -1) return;
   UI.setBg('room', {});
@@ -397,6 +397,7 @@ async function miniGameMenu() {
   if (k === 'shoot') await shootingGame(0);
   if (k === 'crane') await craneGame(3);
   if (k === 'memory') await memoryGame('健太', 0.45);
+  if (k === 'fight') await fightGame('onizuka');
   return miniGameMenu();
 }
 
