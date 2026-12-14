@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>空気のつぶ 部屋の温度シミュレーター</title>
+<meta name="claude:search" content="部屋の空気を色つきの粒子で表し、エアコンやストーブで部屋が温まったり冷えたりする様子と対流を見せる理科シミュレーター。部屋の中の人がリモコンでエアコンの設定温度を上げ下げし、暑い寒いと話す。外の気温、サーキュレーター、温度マップ、高さ別の温度を切り替えて観察できる。熱の移動、対流、暖房冷房の仕組みの学習教材。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#0e131a);--ink:light-dark(#18202b,#e8edf3);--mute:light-dark(#5b6676,#9aa6b6);--panel:light-dark(#fff,#18202b);--line:light-dark(#d9dee6,#2a3441);--hot:#ff5a36;--cold:#2f7bff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+header,main,section{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding-top:22px;padding-bottom:12px}
+h1{font-size:clamp(28px,4.4vw,44px);line-height:1.1;margin:0 0 6px;font-weight:800}
+.back{display:inline-block;font-size:14px;color:var(--mute);margin-bottom:6px;text-decoration:none}.back:hover{text-decoration:underline}
+header p{margin:0;color:var(--mute);max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;aspect-ratio:1040/540;border-radius:14px;background:#d8cfbd;touch-action:pan-y}
+.scale{display:flex;align-items:center;gap:10px;margin:10px 0 4px;font-size:14px;color:var(--mute)}
+.scale i{flex:1;height:12px;border-radius:6px;background:linear-gradient(90deg,#2f6bff,#6ec8ff 30%,#ebeef0 52%,#ffb046 72%,#ff3c2d)}
+.note{font-size:13px;color:var(--mute);margin:4px 0 0}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:14px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stats div{background:var(--panel);border-radius:12px;padding:10px 12px}
+.stats span{display:block;font-size:13px;color:var(--mute)}
+.stats b{font-size:24px;font-weight:800;line-height:1.2}
+.lab{font-size:13px;color:var(--mute);margin:8px 0 4px}
+.seg button{flex:1 1 0;padding:8px 4px;font-size:14px}
+.clock{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.clock b{font-size:26px;font-weight:800}.clock span{font-size:13px;color:var(--mute)}
+.gr{padding:8px 0;border-top:1px solid var(--line)}.gr:first-child{border-top:0;padding-top:0}
+.gh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.gh b{font-size:15px}.gh span{font-size:13px;color:var(--mute)}
+.gd{font-size:13px;color:var(--mute);margin:2px 0 6px}
+.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lv button{background:var(--bg);color:var(--ink);font-size:14px;padding:6px}
+.lv button.on{background:var(--hot);color:#fff;font-weight:800}
+.stage{position:relative}
+.over{position:absolute;inset:0;display:grid;place-items:center;background:#0b1020c0;border-radius:14px;color:#fff;text-align:center;padding:16px}
+.over[hidden]{display:none}
+.over h2{font-size:clamp(24px,4vw,38px);margin:0 0 6px;line-height:1.15}
+.over p{margin:0 0 6px}
+.over button{background:var(--hot);color:#fff;font-weight:800;font-size:18px;margin-top:10px;padding:10px 26px}
+.life{background:var(--panel);border-radius:16px;padding:14px;margin-bottom:14px}
+.life h2{font-size:16px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px}
+.life h2 span{font-size:13px;color:var(--mute);font-weight:500}
+.meter{display:grid;grid-template-columns:4.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.meter i{display:block;height:14px;border-radius:7px;background:var(--bg);overflow:hidden}
+.meter i b{display:block;height:100%;border-radius:7px;transition:width .3s}
+.meter em{font-style:normal;font-weight:800;text-align:right}
+#state{font-weight:800;margin:6px 0 8px}
+#feed{width:100%;background:#f2b33d;color:#3a2600;font-weight:800}
+.remote{background:linear-gradient(#fbfcfd,#e7eaee);color:#1c2430;border-radius:30px;padding:18px;box-shadow:0 10px 30px #0003,inset 0 -3px 0 #0001}
+.lcd{background:#c8d4b4;border-radius:12px;padding:10px 14px;display:flex;align-items:baseline;gap:6px;box-shadow:inset 0 2px 6px #0003;font-weight:800;color:#26301d}
+.lcd span{flex:1;font-size:16px}
+.lcd b{font-size:46px;line-height:1}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:8px 12px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cold);outline-offset:2px}
+.btns button{font-size:24px;color:#fff;font-weight:800;min-height:58px}
+#up{background:var(--hot)}#down{background:var(--cold)}
+#power{width:100%;background:#2a3340;color:#fff;font-weight:800}
+#power.off{background:#9aa3ad}
+.box{background:var(--panel);border-radius:16px;padding:14px;margin-top:14px}
+.box h2{font-size:16px;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button,.tg{background:var(--bg);color:var(--ink);font-size:15px;flex:1 1 auto}
+.tg[aria-pressed=true],.row button.on{background:var(--ink);color:var(--bg)}
+input[type=range]{width:100%;accent-color:var(--hot);height:32px}
+.out{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.out b{color:var(--ink);font-size:18px}
+.bars div{display:grid;grid-template-columns:3.2em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.bars i{display:block;height:14px;border-radius:7px}
+.bars em{font-style:normal;font-weight:800;text-align:right}
+.bars small{color:var(--mute)}
+.explain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-top:28px;padding-bottom:20px}
+@media(max-width:800px){.explain{grid-template-columns:minmax(0,1fr)}}
+.explain h3{font-size:19px;margin:0 0 6px;line-height:1.3}
+.explain p{margin:0}
+.try{padding-bottom:40px}
+.try h3{font-size:19px;margin:0 0 6px}
+.try ol{margin:0;padding-left:1.4em}
+</style>
+</head>
+<body>
+<header>
+<a class="back" href="../../">← ゲーム一覧にもどる</a>
+<h1>部屋の空気を、つぶで見る</h1>
+<p>色つきの点は空気のかたまり。青いほど冷たく、赤いほど暖かい。リモコンを押すと、部屋の人がエアコンの温度を変えます。寒すぎ・暑すぎ・空腹が続くと、人は弱って倒れてしまいます。</p>
+</header>
+<main>
+<div>
+<div class="stage"><canvas id="room" aria-label="部屋の断面。エアコン、窓、人、空気のつぶが見える"></canvas>
+<div class="over" id="over" hidden><div><h2 id="ovT">倒れてしまった…</h2><p id="ovC"></p><p id="ovA"></p><p id="ovB" style="opacity:.75"></p><button id="again">もう一度はじめる</button></div></div></div>
+<div class="scale"><span>10°C</span><i></i><span>35°C</span></div>
+<p class="note">人はドラッグで左右に動かせます。つぶの速さは見やすく大げさにしています（本物の空気の分子はもっと速く、温度による速さの差はもっと小さい）。</p>
+<div class="stats">
+<div><span>人が感じる温度</span><b id="sFeel">–</b></div>
+<div><span>部屋の平均</span><b id="sMean">–</b></div>
+<div><span>エアコンのセンサー</span><b id="sAc">–</b></div>
+<div><span>外の気温（いま）</span><b id="sOut">–</b></div>
+<div><span>今日の光熱費（目安）</span><b id="sYen">–</b></div>
+</div>
+</div>
+<aside>
+<div class="life">
+<h2>人のようす<span id="age">0日と0時間</span></h2>
+<div class="meter"><span>体力</span><i><b id="hpB" style="background:#ff4d5e"></b></i><em id="hpV">100</em></div>
+<div class="meter"><span>おなか</span><i><b id="fdB" style="background:#f2b33d"></b></i><em id="fdV">80</em></div>
+<div id="state">元気</div>
+<button id="feed">ごはんをあげる</button>
+</div>
+<div class="remote">
+<div class="lcd"><span id="mode">暖房</span><b id="setv">25</b><small>°C</small></div>
+<div class="btns"><button id="up" aria-label="温度を上げる">▲</button><button id="down" aria-label="温度を下げる">▼</button></div>
+<button id="power">運転 / 停止</button>
+</div>
+<div class="box">
+<h2>季節</h2>
+<div class="row" id="season"><button data-o="0" class="on">真冬</button><button data-o="16">春・秋</button><button data-o="35">真夏</button></div>
+<div class="out" style="margin-top:10px"><span>1日の平均気温</span><b id="outv">0°C</b></div>
+<input type="range" id="out" min="-5" max="40" value="0" aria-label="1日の平均気温">
+</div>
+<div class="box">
+<h2>時間の流れ</h2>
+<div class="clock"><b id="clk">1日目 8:00</b><span id="clkSub">昼</span></div>
+<div class="row seg" id="dayl"><button data-d="0">止める</button><button data-d="90" class="on">90秒で1日</button><button data-d="180">3分</button><button data-d="360">6分</button></div>
+<p class="gd" style="margin-top:8px">外の気温は朝5時ごろが一番低く、昼2時ごろが一番高くなります。</p>
+</div>
+<div class="box">
+<h2>風の向き</h2>
+<div class="lab">エアコンの風向き</div>
+<div class="row seg" id="louv"><button data-v="auto" class="on">自動</button><button data-v="up">上</button><button data-v="mid">水平</button><button data-v="down">下</button><button data-v="swing">スイング</button></div>
+<div class="lab">サーキュレーターの向き</div>
+<div class="row seg" id="fdir"><button data-v="left">左上</button><button data-v="up" class="on">真上</button><button data-v="right">右上</button></div>
+<div class="row" style="margin-top:8px"><button class="tg" id="tArrow" aria-pressed="true">風の矢印を表示</button></div>
+</div>
+<div class="box">
+<h2>グレードアップ</h2>
+<div id="grades"></div>
+</div>
+<div class="box">
+<h2>部屋の道具</h2>
+<div class="row">
+<button class="tg" id="tStove" aria-pressed="false">ストーブ</button>
+<button class="tg" id="tFan" aria-pressed="false">サーキュレーター</button>
+<button class="tg" id="tCurt" aria-pressed="false">カーテンを閉める</button>
+<button class="tg" id="tWin" aria-pressed="false">窓を開ける</button>
+<button class="tg" id="tAuto" aria-pressed="false">人におまかせ</button>
+<button class="tg" id="tMap" aria-pressed="false">温度マップ</button>
+</div>
+<div class="row" style="margin-top:8px" id="spd"><button data-s="1" class="on">1倍速</button><button data-s="3">3倍速</button><button data-s="6">6倍速</button></div>
+<div class="row" style="margin-top:8px"><button id="reset">空気を最初に戻す</button></div>
+</div>
+<div class="box">
+<h2>高さ別の温度</h2>
+<div class="bars" id="bars"></div>
+</div>
+</aside>
+</main>
+<section class="explain">
+<div><h3>温度は、つぶの動きの激しさ</h3><p>暖かい空気ほど分子が激しく動き回ります。エアコンから出た熱い空気のつぶは、まわりのつぶとぶつかり合いながら熱を分け、部屋に温度が広がっていきます。</p></div>
+<div><h3>暖かい空気は上へ、冷たい空気は下へ</h3><p>温まった空気はふくらんで軽くなり浮かび、冷えた空気は沈みます。この空気の流れが対流です。暖房では天井に熱がたまり、冷房では床に冷気がたまります。</p></div>
+<div><h3>エアコンは天井近くで温度を測る</h3><p>エアコンは自分が吸い込む空気の温度を見て強さを決めます。天井付近が設定温度になると弱まるので、人の足元はまだ寒いままのことがあります。AIセンサーのエアコンは人のいる場所の温度を測り、そこへ風を向けます。</p></div>
+</section>
+<section class="try">
+<h3>試してみよう</h3>
+<ol>
+<li>真冬に暖房をつけ、「高さ別の温度」で天井と床の差を見る。</li>
+<li>サーキュレーターをつけて、上下の差が小さくなるか確かめる。</li>
+<li>真夏に切り替えて冷房にし、冷たい空気が床を流れる様子を見る。</li>
+<li>人を窓のそばに動かして、感じる温度がどう変わるか見る。</li>
+<li>暖房の風向きを「上」と「下」で比べて、足元の温度の違いを見る。</li>
+<li>窓と壁をLv1とLv3で比べて、1日の光熱費がどれだけ変わるか見る。</li>
+<li>時間を流して、夜明け前の冷え込みにエアコンがどう追いつくか見る。</li>
+<li>真冬の夜にカーテンを閉めて、窓際の冷え方がどう変わるか見る。</li>
+<li>春や夏の夜に窓を開けて、外の空気が入ってくる様子を見る。</li>
+<li>ごはんをあげながら、人が倒れないように何日生きのびられるか挑戦する。</li>
+</ol>
+</section>
+<script>
+{
+const W=1000,H=500,CS=50,NX=20,NY=10,NC=200,N=1200,OX=20,OY=20,CW=1040,CH=540;
+const $=id=>document.getElementById(id);
+const cv=$('room');let cx=cv.getContext('2d');
+const S={set:25,on:true,out:0,base:0,stove:false,fan:false,auto:false,map:false,arrows:true,speed:1,g:{ac:2,win:1,fan:2,stove:2},louver:'auto',fdir:'up',day:90,clock:8/24,dayN:1,yen:0,yenY:null,kw:0,age:0,curtain:false,open:false};
+let sun=0;
+const GA=[0,.8,1.2,1.55],FD={up:[0,-1],left:[-.6,-.8],right:[.6,-.8]};
+const px=new Float32Array(N),py=new Float32Array(N),vx=new Float32Array(N),vy=new Float32Array(N),pt=new Float32Array(N),ja=new Float32Array(N),ox=new Float32Array(N),oy=new Float32Array(N);
+const cnt=new Float32Array(NC),sT=new Float32Array(NC),rT=new Float32Array(NC),cT=new Float32Array(NC),rR=new Float32Array(NC),rho=new Float32Array(NC),gx=new Float32Array(NC),gy=new Float32Array(NC);
+let mean=10,simT=0;
+const ac={mode:'heat',power:0,intake:10,ang:1.2};
+const man={hp:100,food:80,dead:false,cause:'',deadT:0,eat:0,x:600,press:0,act:'',fired:true,beam:0,q:[],feel:10,head:10,feet:10,mood:0,lastAuto:0,say:'',sayT:0,drag:false};
+
+const startT=o=>o<15?Math.min(o+7,14):o>27?o+2:o;
+function reset(T){for(let i=0;i<N;i++){px[i]=Math.random()*W;py[i]=Math.random()*H;vx[i]=vy[i]=0;pt[i]=T+Math.random()-.5;ja[i]=Math.random()*6.283}cT.fill(T);mean=T}
+
+function blur(a,b){for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const c=j*NX+i;let s=a[c]*4,w=4;
+if(i>0){s+=a[c-1];w++}if(i<NX-1){s+=a[c+1];w++}if(j>0){s+=a[c-NX];w++}if(j<NY-1){s+=a[c+NX];w++}b[c]=s/w}}
+function samp(a,x,y){let fx=x/CS-.5,fy=y/CS-.5;fx=fx<0?0:fx>NX-1.001?NX-1.001:fx;fy=fy<0?0:fy>NY-1.001?NY-1.001:fy;
+const i=fx|0,j=fy|0,u=fx-i,v=fy-j,c=j*NX+i;return (a[c]*(1-u)+a[c+1]*u)*(1-v)+(a[c+NX]*(1-u)+a[c+NX+1]*u)*v}
+
+function grid(){cnt.fill(0);sT.fill(0);let m=0;
+for(let i=0;i<N;i++){const c=Math.min(NY-1,py[i]/CS|0)*NX+Math.min(NX-1,px[i]/CS|0);cnt[c]++;sT[c]+=pt[i];m+=pt[i]}
+mean=m/N;const avg=N/NC;
+for(let c=0;c<NC;c++){rT[c]=cnt[c]>0?sT[c]/cnt[c]:cT[c];rR[c]=cnt[c]/avg}
+blur(rT,cT);blur(rR,rho);
+for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const c=j*NX+i,l=i>0?c-1:c,r=i<NX-1?c+1:c,u=j>0?c-NX:c,d=j<NY-1?c+NX:c;
+gx[c]=(rho[r]-rho[l])/((r-l)*CS);gy[c]=(rho[d]-rho[u])/((d-u)/NX*CS)}}
+
+function louverA(){const m=ac.mode,L=S.louver;if(m==='off')return 0;
+if(L==='up')return .05;if(L==='mid')return .4;if(L==='down')return 1.2;if(L==='swing')return .1+.55*(1+Math.sin(simT*.9));
+if(S.g.ac===3&&m!=='fan'){const ty=m==='heat'?H-30:H-200;return Math.max(.05,Math.min(1.35,Math.atan2(ty-90,man.x-90)))}
+return m==='heat'?1.2:m==='cool'?.45:.2}
+function thermo(){if(S.g.ac===3)ac.intake=man.feel;else{let q=0;for(let j=0;j<4;j++)for(let i=5;i<NX;i++)q+=cT[j*NX+i];ac.intake=q/(4*(NX-5))}
+ac.ang=louverA();
+if(!S.on){ac.mode='off';ac.power=0;return}
+const d=S.set-ac.intake;
+if(d>.6)ac.mode='heat';else if(d<-.6)ac.mode='cool';
+else if(ac.mode==='off'||(ac.mode==='heat'&&d<0)||(ac.mode==='cool'&&d>0))ac.mode='fan';
+ac.power=ac.mode==='fan'?.3:Math.min(1,Math.max(.4,Math.abs(d)/2.5));ac.ang=louverA()}
+
+function step(dt){
+const B=12,PR=9000,damp=Math.exp(-1.6*dt),K=.35;
+const wi=S.g.win,wr=[0,.5,.33,.2][wi],gr=[0,.3,.2,.1][wi];
+const wallT=S.out+[0,.8,.88,.94][wi]*(mean-S.out),winT=S.out+[0,.3,.55,.78][wi]*(mean-S.out)+sun*7,floorT=S.out+.95*(mean-S.out);
+const run=ac.mode!=='off',heat=ac.mode==='heat',cool=ac.mode==='cool',pw=ac.power,G=GA[S.g.ac];
+const mag=(heat?380:cool?300:170)*pw*G,tx=Math.cos(ac.ang)*mag,ty=Math.sin(ac.ang)*mag,outT=heat?[0,42,48,52][S.g.ac]:[0,10,7,5][S.g.ac];
+const sg=S.g.stove,sT0=[0,65,80,85][sg],sR=[0,3,4,5][sg];
+const fd=FD[S.fdir],fL=[0,200,290,380][S.g.fan],fS=[0,220,360,480][S.g.fan];
+for(let i=0;i<N;i++){
+let x=px[i],y=py[i],T=pt[i];
+const lT=samp(cT,x,y);
+let u=(vx[i]-PR*samp(gx,x,y)*dt)*damp,v=(vy[i]+(-PR*samp(gy,x,y)-B*(T-mean))*dt)*damp;
+T+=(lT-T)*K*dt;
+if(run&&x<200&&y>64&&y<140){const r=Math.min(1,6*dt);u+=(tx-u)*r;v+=(ty-v)*r;if(heat||cool)T+=(outT-T)*Math.min(1,10*dt*pw*G)}
+if(x<10)T+=(wallT-T)*wr*dt;
+if(x>W-10)T+=(wallT-T)*wr*dt;
+if(x>790&&x<970&&y>85&&y<330){if(S.open){T+=(S.out-T)*(S.curtain?1:2.5)*dt;u+=(-70-u)*Math.min(1,dt*(S.curtain?.5:1.5))}else T+=((S.curtain?S.out+Math.min(.92,[0,.3,.55,.78][wi]+.4)*(mean-S.out):winT)-T)*gr*(S.curtain?.4:1)*dt}
+if(y<10)T+=(wallT-T)*wr*.8*dt;
+if(y>H-10)T+=(floorT-T)*.5*dt;
+if(S.stove&&x>750&&x<850&&y>H-130&&y<H-68){T+=(sT0-T)*sR*dt;v-=90*dt}
+if(S.stove&&sg===3&&x>680&&x<750&&y>H-70&&y<H-12){const r=Math.min(1,5*dt);u+=(-280-u)*r;T+=(70-T)*3*dt}
+if(S.fan){const rx=x-325,ry=y-(H-55),sp=rx*fd[0]+ry*fd[1];if(sp>0&&sp<fL&&Math.abs(rx*fd[1]-ry*fd[0])<45){const r=Math.min(1,5*dt);u+=(fd[0]*fS-u)*r;v+=(fd[1]*fS-v)*r}}
+if(Math.abs(x-man.x)<26&&y>H-335)T+=(33-T)*.06*dt;
+ja[i]+=(Math.random()-.5)*.9;
+const s=Math.max(10,Math.min(95,18+1.9*T));
+x+=(u+Math.cos(ja[i])*s)*dt;y+=(v+Math.sin(ja[i])*s)*dt;
+if(x<180&&y>18&&y<66){if(run){x=10+Math.random()*165;y=67+Math.random()*4}else{if(y<42){y=18;v=-Math.abs(v)}else{y=66;v=Math.abs(v)}}}
+if(S.stove&&x>750&&x<850&&y>H-68){y=H-69;v=-Math.abs(v)}
+if(S.fan&&x>295&&x<355&&y>H-55){y=H-56;v=-Math.abs(v)}
+if(x<0){x=-x;u=Math.abs(u)}else if(x>W){x=2*W-x;u=-Math.abs(u)}
+if(y<0){y=-y;v=Math.abs(v)}else if(y>H){y=2*H-y;v=-Math.abs(v)}
+px[i]=x;py[i]=y;vx[i]=u;vy[i]=v;pt[i]=T}}
+
+function tick(dt){
+if(S.day>0){S.clock+=dt/S.day;if(S.clock>=1){S.clock-=1;S.dayN++;S.yenY=S.yen;S.yen=0}}
+const h=S.clock*24;sun=Math.max(0,Math.sin(Math.PI*(h-6)/12));
+S.out=S.base+(S.day>0?5*Math.cos(2*Math.PI*(h-14)/24):0);
+let kw=0;if(ac.mode==='heat'||ac.mode==='cool')kw+=ac.power*GA[S.g.ac]*1.1/[0,.8,1,1.5][S.g.ac];else if(ac.mode==='fan')kw+=.03;
+if(S.stove)kw+=[0,.6,1,1.2][S.g.stove];if(S.fan)kw+=[0,.02,.03,.04][S.g.fan];
+S.kw=kw;if(S.day>0)S.yen+=kw*dt*24/S.day*31;
+life(dt)}
+function life(dt){if(man.dead)return;
+const F=man.feel,cold=Math.max(0,15-F)*.12,hot=Math.max(0,F-30)*.2,hun=man.food<=0?1:0,dmg=cold+hot+hun;
+if(dmg>0)man.hp-=dmg*dt;else if(F>=18&&F<=28&&man.food>20)man.hp=Math.min(100,man.hp+1.5*dt);
+if(S.day>0){man.food=Math.max(0,man.food-dt*100/S.day);S.age+=dt*24/S.day}
+if(man.hp<=0){man.hp=0;man.dead=true;man.deadT=0;man.q.length=0;man.press=0;man.cause=cold>=hot&&cold>=hun?'cold':hot>=hun?'hot':'hunger';die()}}
+const stops=[[10,[47,107,255]],[18,[110,200,255]],[23,[235,238,240]],[28,[255,176,70]],[36,[255,60,45]]];
+function col(T){if(T<=stops[0][0])return stops[0][1];for(let k=1;k<stops.length;k++)if(T<=stops[k][0]){const [a,ca]=stops[k-1],[b,cb]=stops[k],f=(T-a)/(b-a);return ca.map((v,n)=>Math.round(v+(cb[n]-v)*f))}return stops[stops.length-1][1]}
+const rgb=T=>`rgb(${col(T).join(',')})`;
+const BK=60,T0=5,T1=40,bc=[];for(let k=0;k<BK;k++)bc.push(rgb(T0+k*(T1-T0)/(BK-1)));
+const au=new Float32Array(NC),av=new Float32Array(NC),an=new Float32Array(NC);
+const hc=document.createElement('canvas');hc.width=NX;hc.height=NY;const hx=hc.getContext('2d'),img=hx.createImageData(NX,NY);
+
+function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
+function lg(x0,y0,x1,y1,st){const g=cx.createLinearGradient(x0,y0,x1,y1);st.forEach((c,i)=>g.addColorStop(i/(st.length-1),c));return g}
+function label(t,x,y,al){cx.font='700 15px "M PLUS Rounded 1c",sans-serif';cx.textAlign=al||'left';cx.lineWidth=4;cx.strokeStyle='#0008';cx.strokeText(t,x,y);cx.fillStyle='#fff';cx.fillText(t,x,y)}
+
+// particle sprites: shaded balls
+const PR_=6.5,SPX=32,spr=[];
+for(let b=0;b<BK;b++){const c=document.createElement('canvas');c.width=c.height=SPX;const g=c.getContext('2d');
+const q=col(T0+b*(T1-T0)/(BK-1)),d=q.map(v=>Math.round(v*.45)),l=q.map(v=>Math.round(v+(255-v)*.75));
+const r=SPX/2-1.5,gr=g.createRadialGradient(SPX*.38,SPX*.36,1,SPX/2,SPX/2,r);
+gr.addColorStop(0,`rgb(${l})`);gr.addColorStop(.35,`rgb(${q})`);gr.addColorStop(1,`rgb(${d})`);
+g.fillStyle=gr;g.beginPath();g.arc(SPX/2,SPX/2,r,0,7);g.fill();g.strokeStyle='rgba(0,0,0,.45)';g.lineWidth=1.5;g.stroke();spr.push(c)}
+
+// cached background
+let bg=null,bgKey='';
+function season(){return S.base<8?'w':S.base>27?'s':'m'}
+function dayl(){const h=S.clock*24;return Math.max(0,Math.min(1,Math.sin(Math.PI*(h-5.5)/13)*1.8))}
+function mix(a,b,f){const p=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16));const A=p(a),B=p(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*f))+')'}
+function arrow(x0,y0,dx,dy,len,col,wd){const L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;const x1=x0+dx*len,y1=y0+dy*len,hw=wd*2.2,hl=wd*3.2;
+for(const[c,e]of[['rgba(0,0,0,.45)',2.5],[col,0]]){cx.strokeStyle=c;cx.fillStyle=c;cx.lineWidth=wd+e;cx.lineCap='round';cx.beginPath();cx.moveTo(x0,y0);cx.lineTo(x1-dx*hl,y1-dy*hl);cx.stroke();
+cx.beginPath();cx.moveTo(x1+dx*e*.6,y1+dy*e*.6);cx.lineTo(x1-dx*hl-dy*(hw+e*.5),y1-dy*hl+dx*(hw+e*.5));cx.lineTo(x1-dx*hl+dy*(hw+e*.5),y1-dy*hl-dx*(hw+e*.5));cx.closePath();cx.fill()}}
+function drawBG(){const c=cx;
+c.fillStyle=lg(0,0,0,CH,['#bdb7ad','#a59f95']);c.fillRect(0,0,CW,CH);
+c.fillStyle='#0002';for(let y=4;y<OY;y+=6)c.fillRect(0,y,CW,1);
+c.save();c.translate(OX,OY);
+// wall
+c.fillStyle=lg(0,0,0,H,['#e9e2d3','#d8cfbd']);c.fillRect(0,0,W,H);
+c.fillStyle='#0000000a';for(let x=0;x<W;x+=36)c.fillRect(x,0,14,H);
+// ceiling shadow & corners
+c.fillStyle=lg(0,0,0,40,['#0003','#0000']);c.fillRect(0,0,W,40);
+c.fillStyle=lg(0,0,24,0,['#0002','#0000']);c.fillRect(0,0,24,H);
+c.fillStyle=lg(W,0,W-24,0,['#0002','#0000']);c.fillRect(W-24,0,24,H);
+// lamp glow
+const gl=c.createRadialGradient(480,30,5,480,30,360);gl.addColorStop(0,'#fff6d855');gl.addColorStop(1,'#fff6d800');c.fillStyle=gl;c.fillRect(0,0,W,H);
+c.strokeStyle='#555';c.lineWidth=2;c.beginPath();c.moveTo(480,0);c.lineTo(480,24);c.stroke();
+c.fillStyle=lg(450,24,510,24,['#c9b27a','#f3e2b0','#b59a5e']);c.beginPath();c.moveTo(458,24);c.lineTo(502,24);c.lineTo(516,52);c.lineTo(444,52);c.closePath();c.fill();
+c.fillStyle='#fff8d0';c.beginPath();c.ellipse(480,53,30,5,0,0,7);c.fill();
+// picture
+c.fillStyle='#0003';c.fillRect(395,128,130,96);
+c.fillStyle=lg(390,120,520,220,['#8a5a32','#5c3a1e']);c.fillRect(390,122,128,96);
+c.fillStyle=lg(0,132,0,208,['#9cc6e6','#e8f1f6']);c.fillRect(400,132,108,76);
+c.fillStyle='#6f8fa8';c.beginPath();c.moveTo(400,208);c.lineTo(440,160);c.lineTo(470,190);c.lineTo(490,170);c.lineTo(508,190);c.lineTo(508,208);c.fill();
+c.fillStyle='#fff';c.beginPath();c.moveTo(432,170);c.lineTo(440,160);c.lineTo(448,170);c.fill();
+// window with outside view
+const s=season(),wx=800,wy=90,ww=160,wh=230;
+c.fillStyle='#0003';c.fillRect(wx-8,wy-6,ww+20,wh+20);
+const sky=s==='w'?['#8d9bb0','#d5dde8']:s==='s'?['#1f86f0','#a9dcff']:['#5fa6e8','#d4ecfb'],dl=dayl(),hr=S.clock*24;
+c.save();c.beginPath();c.rect(wx,wy,ww,wh);c.clip();
+c.fillStyle=lg(0,wy,0,wy+wh,[mix('#070d22',sky[0],dl),mix('#1a2850',sky[1],dl)]);c.fillRect(wx,wy,ww,wh);
+const dusk=dl>0&&dl<.7?(1-dl/.7)*.75:0;if(dusk){c.globalAlpha=dusk;c.fillStyle=lg(0,wy,0,wy+wh,['#ff8a4000','#ff7a3a']);c.fillRect(wx,wy,ww,wh);c.globalAlpha=1}
+if(dl<.3){c.fillStyle='#fff';c.globalAlpha=1-dl/.3;for(let k=0;k<26;k++){c.beginPath();c.arc(wx+(k*67)%ww,wy+(k*41)%(wh-90),1+(k%2)*.6,0,7);c.fill()}
+c.fillStyle='#f4f0d8';c.beginPath();c.arc(wx+40,wy+44,14,0,7);c.fill();c.fillStyle=mix('#070d22',sky[0],dl);c.beginPath();c.arc(wx+46,wy+40,12,0,7);c.fill();c.globalAlpha=1}
+if(hr>5.5&&hr<18.5){const f=(hr-5.5)/13,sx=wx+ww*(1-f),sy=wy+wh-40-Math.sin(Math.PI*f)*(wh-80),sgr=c.createRadialGradient(sx,sy,3,sx,sy,55);
+sgr.addColorStop(0,'#fff');sgr.addColorStop(.25,dusk?'#ffb070':'#fff6b0');sgr.addColorStop(1,'#fff6b000');c.fillStyle=sgr;c.fillRect(wx,wy,ww,wh)}
+if(s==='m'&&dl>.2){c.fillStyle='#ffffffd0';for(const[a,b2,r]of[[40,60,16],[58,54,20],[78,62,14],[120,100,12],[134,96,16]]){c.beginPath();c.arc(wx+a,wy+b2,r,0,7);c.fill()}}
+// distant houses/trees
+c.fillStyle=mix('#1c2333',s==='w'?'#7d8796':'#5d7a8f',Math.max(.15,dl));for(let k=0;k<5;k++){const hx0=wx+k*34,hh=30+(k*17)%28;c.fillRect(hx0,wy+wh-50-hh,26,hh+50);c.beginPath();c.moveTo(hx0-3,wy+wh-50-hh);c.lineTo(hx0+13,wy+wh-66-hh);c.lineTo(hx0+29,wy+wh-50-hh);c.fill()}
+if(dl<.5){c.fillStyle='#ffd77a';for(let k=0;k<5;k++){const hx0=wx+k*34,hh=30+(k*17)%28;c.fillRect(hx0+6,wy+wh-40-hh,5,6);c.fillRect(hx0+15,wy+wh-28-hh,5,6)}}
+c.fillStyle=mix('#202838',s==='w'?'#f4f7fb':s==='s'?'#4f9a3c':'#6aa84f',Math.max(.2,dl));c.fillRect(wx,wy+wh-40,ww,40);
+if(s!=='w'){c.fillStyle=s==='s'?'#2f7a2a':'#4a8a3a';for(const a of[20,70,130]){c.beginPath();c.arc(wx+a,wy+wh-52,20,0,7);c.fill();c.fillStyle='#5a3b22';c.fillRect(wx+a-3,wy+wh-40,6,10);c.fillStyle=s==='s'?'#2f7a2a':'#4a8a3a'}}
+if(s==='w'){c.fillStyle='#fff';for(let k=0;k<40;k++){c.beginPath();c.arc(wx+(k*53)%ww,wy+(k*97)%(wh-40),1.6+(k%3)*.6,0,7);c.fill()}}
+c.restore();
+c.fillStyle='#ffffff22';c.beginPath();c.moveTo(wx+20,wy);c.lineTo(wx+60,wy);c.lineTo(wx+10,wy+wh);c.lineTo(wx,wy+wh);c.lineTo(wx,wy+40);c.fill();
+const wg=S.g.win,fc0=wg===3?'#6b5440':'#f6f6f4';
+c.strokeStyle=fc0;c.lineWidth=wg===3?14:8;c.strokeRect(wx,wy,ww,wh);c.lineWidth=wg===3?10:6;c.beginPath();c.moveTo(wx+ww/2,wy);c.lineTo(wx+ww/2,wy+wh);c.stroke();
+if(S.open){c.fillStyle='#ffffff18';c.fillRect(wx+12,wy+6,ww/2,wh-12);c.strokeStyle=fc0;c.lineWidth=wg===3?10:6;c.strokeRect(wx+12,wy+6,ww/2,wh-12)}
+if(wg>=2&&!S.open){c.strokeStyle='#ffffff88';c.lineWidth=1.5;for(let k=1;k<wg;k++){const o=4+k*4;c.strokeRect(wx+o,wy+o,ww/2-o*2+2,wh-o*2);c.strokeRect(wx+ww/2+o-2,wy+o,ww/2-o*2+2,wh-o*2)}}
+c.fillStyle=lg(0,wy+wh,0,wy+wh+12,['#fafafa','#cfcfcf']);c.fillRect(wx-12,wy+wh+2,ww+24,10);
+// curtains
+if(S.curtain){for(const[x0,x1]of[[wx-30,wx+ww/2+2],[wx+ww/2-2,wx+ww+30]]){const g=c.createLinearGradient(x0,0,x1,0);for(let k=0;k<=10;k++)g.addColorStop(k/10,k%2?'#9c3b3b':'#c45252');c.fillStyle=g;c.fillRect(x0,wy-14,x1-x0,wh+40);
+c.fillStyle='#0002';c.fillRect(x0,wy+wh+18,x1-x0,8)}}
+else for(const[cx0,dir]of[[wx-26,1],[wx+ww-4,-1]]){const g=c.createLinearGradient(cx0,0,cx0+30,0);for(let k=0;k<=6;k++)g.addColorStop(k/6,k%2?'#9c3b3b':'#c45252');c.fillStyle=g;
+c.beginPath();c.moveTo(cx0,wy-14);c.lineTo(cx0+30,wy-14);c.quadraticCurveTo(cx0+15+dir*14,wy+wh/2,cx0+30,wy+wh+24);c.lineTo(cx0,wy+wh+24);c.closePath();c.fill()}
+c.fillStyle='#6b6b6b';c.fillRect(wx-34,wy-18,ww+68,5);
+// plant
+c.fillStyle=lg(935,H-58,975,H,['#c46a3a','#8e4524']);c.beginPath();c.moveTo(932,H-58);c.lineTo(978,H-58);c.lineTo(970,H);c.lineTo(940,H);c.fill();
+c.strokeStyle='#2f6b2a';c.lineWidth=3;for(let k=0;k<9;k++){const a=-Math.PI/2+(k-4)*.28,L=60+(k%3)*22;c.beginPath();c.moveTo(955,H-58);c.quadraticCurveTo(955+Math.cos(a)*L*.5,H-58+Math.sin(a)*L*.9,955+Math.cos(a)*L,H-58+Math.sin(a)*L*.7);c.stroke();
+c.fillStyle=k%2?'#3f8a35':'#56a447';c.beginPath();c.ellipse(955+Math.cos(a)*L,H-58+Math.sin(a)*L*.7,12,5,a,0,7);c.fill()}
+// baseboard
+c.fillStyle=lg(0,H-14,0,H,['#7a5236','#5a3a24']);c.fillRect(0,H-14,W,14);
+const nd=1-dayl();if(nd>0){c.fillStyle=`rgba(18,22,48,${nd*.38})`;c.fillRect(0,0,W,H);
+const lg2=c.createRadialGradient(480,40,5,480,40,420);lg2.addColorStop(0,`rgba(255,226,160,${nd*.35})`);lg2.addColorStop(1,'rgba(255,226,160,0)');c.fillStyle=lg2;c.fillRect(0,0,W,H);
+c.fillStyle='#fff8d0';c.beginPath();c.ellipse(480,53,30,5,0,0,7);c.fill()}
+c.restore();
+// floor planks
+c.fillStyle=lg(0,CH-OY,0,CH,['#a8744a','#7d5333']);c.fillRect(OX,CH-OY,W,OY);
+c.strokeStyle='#5a3a2366';c.lineWidth=1;for(let x=OX;x<OX+W;x+=90){c.beginPath();c.moveTo(x+((x/90)%2)*45,CH-OY);c.lineTo(x+((x/90)%2)*45,CH);c.stroke()}
+c.fillStyle='#fff2';c.fillRect(OX,CH-OY,W,2)}
+
+function drawAC(t){const g=S.g.ac;
+cx.fillStyle='#0003';rr(0,22,186,50,12);cx.fill();
+cx.fillStyle=lg(0,14,0,68,g===3?['#fdfdfd','#e9edf2','#c2c9d2']:g===1?['#f4f4f0','#e6e6e0','#cfcfc8']:['#ffffff','#eef0f3','#cfd4da']);rr(-4,14,186,54,12);cx.fill();
+if(g===3){cx.fillStyle=lg(0,14,0,30,['#2a3240','#141922']);rr(-4,14,186,14,[12,12,0,0]);cx.fill();cx.fillStyle='#4fc3ff';cx.fillRect(4,28,170,2);
+cx.fillStyle='#10151c';cx.beginPath();cx.arc(20,44,7,0,7);cx.fill();cx.fillStyle='#4fc3ff';cx.beginPath();cx.arc(20,44,3+Math.sin(t*4),0,7);cx.fill()}
+else{cx.strokeStyle='#b8bec6';cx.lineWidth=1;cx.beginPath();cx.moveTo(4,30);cx.lineTo(174,30);cx.stroke()}
+if(g>=2){cx.fillStyle='#0000000d';for(let k=0;k<3;k++)cx.fillRect(40,34+k*6,60,2)}
+cx.fillStyle='#262b33';rr(8,56,166,10,4);cx.fill();
+const led=ac.mode==='heat'?'#ff6a3d':ac.mode==='cool'?'#3d9bff':ac.mode==='fan'?'#5fd38a':'#666';
+cx.fillStyle='#1c2128';rr(120,36,50,14,4);cx.fill();cx.fillStyle=S.on?'#8ef0ff':'#556';cx.font='700 11px sans-serif';cx.textAlign='center';cx.fillText(S.on?S.set+'°C':'--',145,47);
+cx.shadowColor=led;cx.shadowBlur=S.on?10:0;cx.fillStyle=led;cx.beginPath();cx.arc(108,43,3.5,0,7);cx.fill();cx.shadowBlur=0;
+const a=ac.mode==='off'?0:ac.ang;
+cx.fillStyle=lg(0,64,0,84,['#f1f3f5','#b9c0c8']);rr(10,64,162,4+Math.sin(a)*14,3);cx.fill();
+label('エアコン '+['','スタンダード','ハイパワー','AIセンサー'][g],196,40);
+if(g===3&&S.on){cx.strokeStyle='#4fc3ff88';cx.setLineDash([3,7]);cx.lineWidth=2;cx.beginPath();cx.moveTo(20,50);cx.lineTo(man.x,H-330);cx.stroke();cx.setLineDash([])}
+if(S.arrows&&ac.mode!=='off'){const c0=ac.mode==='heat'?'#ff7a45':ac.mode==='cool'?'#5aa8ff':'#ffffff';
+for(const o of[-50,0,50])arrow(90+o,84,Math.cos(a),Math.sin(a),60+120*ac.power*GA[g],c0,6)}}
+
+function drawStove(t){if(!S.stove)return;
+cx.fillStyle='#0004';cx.beginPath();cx.ellipse(800,H,62,7,0,0,7);cx.fill();
+const sg=S.g.stove,sh=sg===1?60:74;
+cx.fillStyle=lg(750,0,850,0,sg===3?['#dcdcd8','#ffffff','#c8c8c2']:['#3a3d42','#5b6068','#2e3135']);rr(748,H-sh,104,sh,10);cx.fill();
+const f=.85+Math.sin(t*9)*.08+Math.sin(t*23)*.05,g=cx.createRadialGradient(800,H-36,4,800,H-36,48);
+g.addColorStop(0,`rgba(255,240,170,${f})`);g.addColorStop(.4,`rgba(255,130,40,${f})`);g.addColorStop(1,'rgba(160,30,10,.9)');
+cx.fillStyle=g;rr(762,H-58,76,40,6);cx.fill();
+cx.strokeStyle='#22252a';cx.lineWidth=2;for(let x=768;x<838;x+=8){cx.beginPath();cx.moveTo(x,H-58);cx.lineTo(x,H-18);cx.stroke()}
+cx.fillStyle='#777';cx.fillRect(760,H-72,80,4);
+label(['','小型ストーブ','石油ストーブ','ファンヒーター'][sg],800,H-sh-12,'center');
+if(S.arrows){arrow(800,H-sh-26,0,-1,50,'#ff7a45',5);if(sg===3)arrow(744,H-40,-1,0,70,'#ff7a45',5)}}
+
+function drawFan(t){if(!S.fan)return;
+cx.fillStyle='#0004';cx.beginPath();cx.ellipse(325,H,34,5,0,0,7);cx.fill();
+cx.fillStyle=lg(300,0,350,0,['#cfd3d8','#ffffff','#bfc4ca']);rr(300,H-14,50,14,6);cx.fill();rr(319,H-44,12,32,4);cx.fill();
+const fd=FD[S.fdir],sc=[0,.8,1,1.25][S.g.fan];
+cx.save();cx.translate(325,H-52);cx.rotate(Math.atan2(fd[0],-fd[1]));cx.scale(sc,sc);
+cx.fillStyle=lg(0,-12,0,12,['#ffffff','#c9ced5']);cx.beginPath();cx.ellipse(0,0,36,13,0,0,7);cx.fill();
+cx.strokeStyle='#9aa3ad';cx.lineWidth=1.5;for(let k=0;k<3;k++){cx.beginPath();cx.ellipse(0,-4,30-k*9,9-k*2.6,0,0,7);cx.stroke()}
+cx.strokeStyle='#7c8794';cx.lineWidth=3;for(let k=0;k<3;k++){const a=t*25*sc+k*2.09;cx.beginPath();cx.moveTo(0,-4);cx.lineTo(Math.cos(a)*26,-4+Math.sin(a)*7);cx.stroke()}
+cx.restore();
+label('サーキュレーター',325,H-80-12*sc,'center');
+if(S.arrows)arrow(325+fd[0]*30,H-60+fd[1]*30,fd[0],fd[1],[0,90,130,170][S.g.fan],'#ffffff',6)}
+
+function drawPerson(t){
+const dead=man.dead,dd=man.x<400?1:-1,x=man.x,f=H,m=dead?-1:man.mood,sx=m===0?Math.sin(t*70)*1.6:0,winter=S.base<12,summer=S.base>27;
+if(!dead&&man.hp<35){const a=(.25+.2*Math.sin(t*6))*(1-man.hp/35)+.1,g=cx.createRadialGradient(x,f-180,60,x,f-180,260);g.addColorStop(0,'rgba(255,40,60,0)');g.addColorStop(1,`rgba(255,40,60,${a})`);cx.fillStyle=g;cx.fillRect(x-260,f-440,520,440)}
+cx.fillStyle='#0004';cx.beginPath();cx.ellipse(dead?x+dd*170:x,f,dead?180:46,7,0,0,7);cx.fill();
+cx.save();cx.translate(sx,0);
+if(dead){cx.translate(x,f-30);cx.rotate(dd*Math.PI/2);cx.translate(-x,-f)}
+const skin='#f0c294',skinD='#d9a273';
+const top=winter?['#b8403a','#d9584e','#9e322d']:summer?['#e9edf2','#ffffff','#cdd3da']:['#3d6ea8','#5287c4','#2f5a8c'];
+const pants=summer?['#9a8058','#b89a6c','#856c48']:['#22304a','#34476a','#1b263b'];
+// legs
+cx.fillStyle=lg(x-18,0,x+18,0,pants);
+if(summer){rr(x-19,f-160,38,70,8);cx.fill();cx.fillStyle=lg(x-18,0,x+18,0,[skinD,skin,skinD]);rr(x-15,f-95,12,88,5);cx.fill();rr(x+3,f-95,12,88,5);cx.fill()}
+else{rr(x-18,f-160,17,154,6);cx.fill();rr(x+1,f-160,17,154,6);cx.fill()}
+cx.fillStyle=lg(0,f-12,0,f,['#4a4a4a','#1a1a1a']);rr(x-22,f-11,20,11,5);cx.fill();rr(x+1,f-11,22,11,5);cx.fill();
+// torso
+cx.fillStyle=lg(x-30,0,x+30,0,top);cx.beginPath();cx.moveTo(x-24,f-292);cx.quadraticCurveTo(x-34,f-286,x-32,f-260);cx.lineTo(x-28,f-150);cx.quadraticCurveTo(x,f-142,x+28,f-150);cx.lineTo(x+32,f-260);cx.quadraticCurveTo(x+34,f-286,x+24,f-292);cx.closePath();cx.fill();
+if(winter){cx.strokeStyle='#0002';cx.lineWidth=2;for(let y=f-280;y<f-155;y+=10){cx.beginPath();cx.moveTo(x-26,y);cx.lineTo(x+26,y);cx.stroke()}
+cx.fillStyle=lg(x-24,0,x+24,0,['#e8d9b8','#fff5dc','#d9c79f']);rr(x-22,f-300,44,16,8);cx.fill();rr(x+6,f-292,12,40,5);cx.fill()}
+// neck
+cx.fillStyle=skinD;cx.fillRect(x-7,f-300,14,10);
+// free arm
+cx.lineCap='round';cx.strokeStyle=top[2];cx.lineWidth=15;cx.beginPath();cx.moveTo(x+25,f-280);cx.lineTo(x+34,f-205);cx.stroke();
+cx.strokeStyle=skin;cx.lineWidth=11;cx.beginPath();cx.moveTo(x+34,f-205);cx.lineTo(x+35,f-178);cx.stroke();
+// remote arm
+const up=man.press>0,ex=up?x-52:x-36,ey=up?f-312:f-215,hx2=up?x-80:x-38,hy=up?f-346:f-188;
+cx.strokeStyle=top[2];cx.lineWidth=15;cx.beginPath();cx.moveTo(x-25,f-280);cx.lineTo(ex,ey);cx.stroke();
+cx.strokeStyle=skin;cx.lineWidth=11;cx.beginPath();cx.moveTo(ex,ey);cx.lineTo(hx2,hy);cx.stroke();
+cx.save();cx.translate(hx2,hy);cx.rotate(up?-.8:0);cx.fillStyle=lg(-6,0,6,0,['#d7dbe0','#ffffff','#c9ced4']);rr(-6,-24,12,32,4);cx.fill();cx.fillStyle='#9aa3ad';cx.fillRect(-3,-12,6,2);cx.fillRect(-3,-7,6,2);cx.fillStyle=man.beam>0?'#ff3b30':'#555';cx.beginPath();cx.arc(0,-19,2.4,0,7);cx.fill();cx.restore();
+// head
+const hy0=f-322,hg=cx.createRadialGradient(x-8,hy0-8,4,x,hy0,30);hg.addColorStop(0,'#ffd9b0');hg.addColorStop(1,skinD);
+cx.fillStyle=skinD;cx.beginPath();cx.ellipse(x-25,hy0+3,5,8,0,0,7);cx.ellipse(x+25,hy0+3,5,8,0,0,7);cx.fill();
+cx.fillStyle=hg;cx.beginPath();cx.ellipse(x,hy0,25,29,0,0,7);cx.fill();
+cx.fillStyle=lg(x-28,hy0-34,x+20,hy0,['#4a3426','#241811']);cx.beginPath();cx.moveTo(x-27,hy0+4);cx.quadraticCurveTo(x-30,hy0-34,x,hy0-33);cx.quadraticCurveTo(x+30,hy0-34,x+27,hy0+2);cx.quadraticCurveTo(x+18,hy0-18,x-2,hy0-16);cx.quadraticCurveTo(x-18,hy0-14,x-27,hy0+4);cx.fill();
+cx.fillStyle='#ffffff30';cx.beginPath();cx.ellipse(x-8,hy0-26,10,3,-.2,0,7);cx.fill();
+if(winter){cx.fillStyle=lg(0,hy0-40,0,hy0-18,['#3e7cc4','#2a5a96']);cx.beginPath();cx.arc(x,hy0-16,27,Math.PI,0);cx.fill();cx.fillStyle='#f4f4f4';cx.beginPath();cx.arc(x,hy0-46,7,0,7);cx.fill();cx.fillRect(x-28,hy0-20,56,7)}
+if(dead){cx.strokeStyle='#2a1a12';cx.lineWidth=2.5;cx.beginPath();for(const ex2 of[x-9,x+9]){cx.moveTo(ex2-4,hy0-3);cx.lineTo(ex2+4,hy0+5);cx.moveTo(ex2+4,hy0-3);cx.lineTo(ex2-4,hy0+5)}cx.stroke()}else{
+cx.fillStyle='#fff';cx.beginPath();cx.ellipse(x-9,hy0+1,4.5,3.6,0,0,7);cx.ellipse(x+9,hy0+1,4.5,3.6,0,0,7);cx.fill();
+cx.fillStyle='#2a1a12';cx.beginPath();cx.arc(x-9,hy0+1.5,2.6,0,7);cx.arc(x+9,hy0+1.5,2.6,0,7);cx.fill()}
+cx.strokeStyle='#3a2416';cx.lineWidth=2;cx.beginPath();const br=m<2?2:m>2?-1:0;cx.moveTo(x-14,hy0-8+br);cx.lineTo(x-5,hy0-8-br);cx.moveTo(x+5,hy0-8-br);cx.lineTo(x+14,hy0-8+br);cx.stroke();
+cx.strokeStyle='#c88a60';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x,hy0+3);cx.lineTo(x-2,hy0+9);cx.lineTo(x+1,hy0+9);cx.stroke();
+cx.strokeStyle='#8a3a2a';cx.lineWidth=2.2;cx.beginPath();
+if(m===-1){cx.moveTo(x-6,hy0+15);cx.lineTo(x+6,hy0+15)}
+else if(m===2)cx.arc(x,hy0+11,6,.25,Math.PI-.25);
+else if(m<2){cx.moveTo(x-7,hy0+17);for(let k=1;k<=4;k++)cx.lineTo(x-7+k*3.5,hy0+17+(k%2?-2.5:0))}
+else cx.ellipse(x,hy0+16,3.5,4.5,0,0,7);
+cx.stroke();
+if(man.eat>0&&!dead){cx.fillStyle='#fff';cx.beginPath();cx.moveTo(x+14,hy0+30);cx.lineTo(x+30,hy0+4);cx.lineTo(x+46,hy0+30);cx.closePath();cx.fill();cx.fillStyle='#1d2a22';cx.fillRect(x+20,hy0+21,20,9)}
+if(m>=0&&m<=1){cx.fillStyle='#8ab8ff55';cx.beginPath();cx.ellipse(x,hy0+8,22,8,0,0,7);cx.fill()}
+if(m>=3){cx.fillStyle='#ff6a5a55';cx.beginPath();cx.arc(x-14,hy0+9,5,0,7);cx.arc(x+14,hy0+9,5,0,7);cx.fill();
+cx.fillStyle='#8fd3ff';for(const [dx,dy]of[[24,-14],[-26,-6],[30,4]]){const k=(t*1.3+dx)%1;cx.beginPath();cx.ellipse(x+dx,hy0+dy+k*14,3,5,0,0,7);cx.fill()}}
+cx.restore();
+if(dead){const gy=f-90-Math.min(220,man.deadT*45),gx=x+dd*320+Math.sin(t*2)*10,al=Math.min(.85,man.deadT*.8);
+cx.globalAlpha=al;cx.fillStyle='#f4f7ff';cx.beginPath();cx.arc(gx,gy,26,Math.PI,0);cx.lineTo(gx+26,gy+34);
+for(let k=0;k<4;k++)cx.quadraticCurveTo(gx+26-k*13-6.5,gy+44,gx+26-(k+1)*13,gy+34);cx.closePath();cx.fill();
+cx.strokeStyle='#f2c94c';cx.lineWidth=3;cx.beginPath();cx.ellipse(gx,gy-36,16,5,0,0,7);cx.stroke();
+cx.fillStyle='#2a3140';cx.beginPath();cx.arc(gx-8,gy-2,3,0,7);cx.arc(gx+8,gy-2,3,0,7);cx.fill();cx.globalAlpha=1}
+if(man.beam>0){cx.strokeStyle='#ff5a36';cx.setLineDash([6,8]);cx.lineWidth=2.5;cx.beginPath();cx.moveTo(hx2,hy-22);cx.lineTo(150,56);cx.stroke();cx.setLineDash([]);
+cx.font='800 22px "M PLUS Rounded 1c",sans-serif';cx.textAlign='left';cx.lineWidth=4;cx.strokeStyle='#fff';cx.strokeText('ピッ',196,76);cx.fillStyle='#ff5a36';cx.fillText('ピッ',196,76)}
+const txt=man.say;if(txt){cx.font='800 19px "M PLUS Rounded 1c",sans-serif';const tw=cx.measureText(txt).width+26;
+let bx=Math.min(W-tw-6,Math.max(6,x-tw/2+40)),by=f-410;
+cx.shadowColor='#0005';cx.shadowBlur=8;cx.fillStyle='#fff';rr(bx,by,tw,40,14);cx.fill();cx.beginPath();cx.moveTo(x+8,by+38);cx.lineTo(x+20,by+56);cx.lineTo(x+24,by+38);cx.fill();cx.shadowBlur=0;
+cx.fillStyle='#18202b';cx.textAlign='left';cx.fillText(txt,bx+13,by+27)}}
+
+function draw(t){
+const w=cv.clientWidth,dpr=Math.min(2,devicePixelRatio||1),tw=Math.round(w*dpr),th=Math.round(w*dpr*CH/CW);
+if(cv.width!==tw||cv.height!==th){cv.width=tw;cv.height=th}
+const k=cv.width/CW,key=tw+season()+S.g.win+'|'+Math.floor(S.clock*96)+S.curtain+S.open;
+if(key!==bgKey){bgKey=key;bg=document.createElement('canvas');bg.width=tw;bg.height=th;const keep=cx;cx=bg.getContext('2d');cx.setTransform(k,0,0,k,0,0);drawBG();cx=keep}
+cx.setTransform(1,0,0,1,0,0);cx.drawImage(bg,0,0);cx.setTransform(k,0,0,k,0,0);
+cx.save();cx.translate(OX,OY);
+if(S.map){for(let c=0;c<NC;c++){const q=col(cT[c]);img.data[c*4]=q[0];img.data[c*4+1]=q[1];img.data[c*4+2]=q[2];img.data[c*4+3]=255}
+hx.putImageData(img,0,0);cx.globalAlpha=.45;cx.imageSmoothingEnabled=true;cx.drawImage(hc,0,0,W,H);cx.globalAlpha=1}
+drawStove(t);drawFan(t);
+const d=PR_*2;
+for(let i=0;i<N;i++){let b=Math.round((pt[i]-T0)/(T1-T0)*(BK-1));b=b<0?0:b>=BK?BK-1:b;cx.drawImage(spr[b],px[i]-PR_,py[i]-PR_,d,d)}
+if(S.arrows){au.fill(0);av.fill(0);an.fill(0);
+for(let i=0;i<N;i++){const c=Math.min(NY-1,py[i]/CS|0)*NX+Math.min(NX-1,px[i]/CS|0);au[c]+=vx[i];av[c]+=vy[i];an[c]++}
+cx.globalAlpha=.8;for(let c=0;c<NC;c++){if(!an[c])continue;const u=au[c]/an[c],v=av[c]/an[c],sp=Math.hypot(u,v);if(sp<10)continue;
+const L=Math.min(38,8+sp*.22),x0=(c%NX+.5)*CS-u/sp*L/2,y0=((c/NX|0)+.5)*CS-v/sp*L/2;arrow(x0,y0,u,v,L,'#ffffff',2.5)}cx.globalAlpha=1}
+if(S.open){cx.strokeStyle=S.out<12?'#bfe0ffaa':S.out>27?'#ffd2a0aa':'#ffffffaa';cx.lineWidth=2.5;cx.lineCap='round';
+for(let k=0;k<7;k++){const ph=(t*.6+k*.37)%1,xx=880-ph*260,yy=110+k*30+Math.sin(t*3+k)*6;cx.globalAlpha=(1-ph)*(S.curtain?.4:.9);
+cx.beginPath();cx.moveTo(xx,yy);cx.quadraticCurveTo(xx-20,yy-8,xx-44,yy);cx.stroke()}cx.globalAlpha=1}
+drawAC(t);
+label((S.open?'窓（開いている）':'窓')+' · 外 '+S.out.toFixed(1)+'°C',880,80,'center');
+{const hr=S.clock*24,hh=Math.floor(hr),mm=Math.floor((hr-hh)*6)*10,tx=`${S.dayN}日目  ${hh}:${String(mm).padStart(2,'0')}`;
+cx.font='800 20px "M PLUS Rounded 1c",sans-serif';const w2=cx.measureText(tx).width+28;cx.fillStyle='#000a';rr(640-w2/2,10,w2,34,17);cx.fill();cx.fillStyle='#fff';cx.textAlign='center';cx.fillText(tx,640,34)}
+drawPerson(t);
+cx.restore()}
+
+const modeName={heat:'暖房',cool:'冷房',fan:'送風',off:'停止'};
+function act(a){if(a==='up')S.set=Math.min(32,S.set+1);else if(a==='down')S.set=Math.max(10,S.set-1);else S.on=!S.on}
+function press(a,say){man.q.push([a,say]);if(man.q.length>3)man.q.shift()}
+const moods=['寒い…','ちょっと寒いな','ちょうどいい','ちょっと暑いな','暑い…'];
+function updMan(dt){
+man.head=samp(cT,man.x,H-300);
+if(man.dead){man.deadT+=dt;man.say='';return}
+man.eat-=dt;
+if(man.press>0){man.press-=dt;if(!man.fired&&man.press<.45){man.fired=true;man.beam=.4;act(man.act);man.say=man.act==='power'?(S.on?'ピッ 運転開始':'ピッ 停止'):'ピッ '+S.set+'°C にしよう';man.sayT=1.6}}
+else if(man.q.length){const [a,s]=man.q.shift();man.act=a;man.press=.8;man.fired=false;if(s){man.say=s;man.sayT=1}}
+man.beam-=dt;man.sayT-=dt;
+man.head=samp(cT,man.x,H-300);const body=samp(cT,man.x,H-180);man.feet=samp(cT,man.x,H-25);
+man.feel=.3*man.head+.4*body+.3*man.feet;const F=man.feel;
+man.mood=F<17.5?0:F<21?1:F<=26?2:F<=28?3:4;
+if(man.sayT<=0&&man.press<=0)man.say=man.eat>0?'もぐもぐ…':man.hp<30?(man.mood<2?'さむい…たすけて…':man.mood>2?'あつい…たすけて…':'もう…だめ…'):man.food<25?'おなかすいた…':man.mood===2&&man.feet<man.head-4?'足元が冷えるな':moods[man.mood];
+if(S.auto&&!man.dead&&man.press<=0&&!man.q.length&&simT-man.lastAuto>6&&man.mood!==2){man.lastAuto=simT;
+if(!S.on)press('power',man.mood<2?'寒い、エアコンつけよう':'暑い、エアコンつけよう');
+else if(man.mood<2&&S.set<32)press('up','寒い…上げよう');
+else if(man.mood>2&&S.set>10)press('down','暑い…下げよう')}}
+
+function fmt(v){return v.toFixed(1)+'°C'}
+function ui(){$('setv').textContent=S.set;$('mode').textContent=S.on?modeName[ac.mode]:'停止';$('power').classList.toggle('off',!S.on);
+$('sFeel').textContent=fmt(man.feel);$('sMean').textContent=fmt(mean);$('sAc').textContent=fmt(ac.intake);$('sOut').textContent=fmt(S.out);$('outv').textContent=S.base+'°C';$('sYen').textContent='¥'+Math.round(S.yen).toLocaleString();
+{const hr=S.clock*24,hh=Math.floor(hr),mm=Math.floor((hr-hh)*6)*10;$('clk').textContent=`${S.dayN}日目 ${hh}:${String(mm).padStart(2,'0')}`;
+$('clkSub').textContent=(hr<5||hr>=19?'夜':hr<10?'朝':hr<16?'昼':'夕方')+(S.yenY!=null?` · 昨日の光熱費 ¥${Math.round(S.yenY).toLocaleString()}`:'')}
+let h='';for(let j=0;j<NY;j++){let s=0;for(let i=0;i<NX;i++)s+=cT[j*NX+i];s/=NX;
+const m=((H-(j+.5)*CS)/200).toFixed(2);const lab=j===0?'天井':j===NY-1?'床':m+'m';
+h+=`<div><small>${lab}</small><i style="width:${Math.max(4,Math.min(100,(s+5)/45*100))}%;background:${rgb(s)}"></i><em>${s.toFixed(1)}°</em></div>`}
+$('bars').innerHTML=h;
+$('hpB').style.width=man.hp+'%';$('hpV').textContent=Math.ceil(man.hp);$('fdB').style.width=man.food+'%';$('fdV').textContent=Math.ceil(man.food);
+$('age').textContent=ageTxt(S.age);
+$('state').textContent=man.dead?'倒れてしまった':man.hp<30?'あぶない！'+(man.mood<2?'寒さで弱っている':man.mood>2?'暑さで弱っている（熱中症）':'おなかがすいて弱っている'):man.mood<2&&man.feel<15?'寒くて体力がへっている':man.mood>2&&man.feel>30?'暑くて体力がへっている':man.food<25?'おなかがすいている':man.hp<100&&man.feel>=18&&man.feel<=28?'回復中':'元気';
+$('state').style.color=man.hp<30?'#ff4d5e':'';$('feed').disabled=man.dead}
+function ageTxt(a){return Math.floor(a/24)+'日と'+Math.floor(a%24)+'時間'}
+const causes={cold:['寒さで倒れてしまった…','低体温症。部屋が寒すぎる時間が長すぎました。'],hot:['暑さで倒れてしまった…','熱中症。部屋が暑すぎる時間が長すぎました。'],hunger:['おなかがすいて倒れてしまった…','ごはんをあげ忘れていました。']};
+function bestGet(){try{return +localStorage.getItem('kuki-tsubu-best')||0}catch(e){return 0}}
+function die(){const b=Math.max(bestGet(),S.age);try{localStorage.setItem('kuki-tsubu-best',b)}catch(e){}
+const c=causes[man.cause];$('ovT').textContent=c[0];$('ovC').textContent=c[1];$('ovA').textContent='生きた時間：'+ageTxt(S.age);$('ovB').textContent='これまでの最高記録：'+ageTxt(b);
+setTimeout(()=>{if(man.dead)$('over').hidden=false},2500)}
+function restart(){reset(startT(S.base));man.hp=100;man.food=80;man.dead=false;man.deadT=0;man.eat=0;man.say='';man.sayT=0;
+S.clock=8/24;S.dayN=1;S.yen=0;S.yenY=null;S.age=0;S.on=true;S.set=S.base>25?26:S.base<12?25:22;ac.mode='fan';$('over').hidden=true}
+$('again').onclick=restart;
+$('feed').onclick=()=>{if(man.dead)return;if(man.food>95){man.say='もうおなかいっぱい';man.sayT=1.5;return}man.food=Math.min(100,man.food+40);man.eat=2;man.say='いただきます！';man.sayT=1}
+
+let last=performance.now(),fc=0;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ox.set(px);oy.set(py);
+const n=Math.max(1,Math.round(dt*60))*S.speed;
+for(let s=0;s<n;s++){grid();thermo();step(1/60);tick(1/60);simT+=1/60}
+updMan(dt);draw(now/1000);if(fc++%8===0)ui();requestAnimationFrame(frame)}
+
+$('up').onclick=()=>press('up');$('down').onclick=()=>press('down');$('power').onclick=()=>press('power');
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowUp'){e.preventDefault();press('up')}if(e.key==='ArrowDown'){e.preventDefault();press('down')}});
+function setOut(o,re){S.base=o;$('out').value=o;for(const b of $('season').children)b.classList.toggle('on',+b.dataset.o===o);
+if(re){reset(startT(o));S.set=o>25?26:o<12?25:22;S.on=true;ac.mode='fan'}}
+for(const b of $('season').children)b.onclick=()=>setOut(+b.dataset.o,true);
+$('out').oninput=e=>setOut(+e.target.value,false);
+const tg=(id,key)=>{$(id).onclick=()=>{S[key]=!S[key];$(id).setAttribute('aria-pressed',S[key])}};
+tg('tStove','stove');tg('tFan','fan');tg('tAuto','auto');tg('tMap','map');
+for(const b of $('spd').children)b.onclick=()=>{S.speed=+b.dataset.s;for(const c of $('spd').children)c.classList.toggle('on',c===b)};
+$('reset').onclick=()=>reset(startT(S.base));
+tg('tArrow','arrows');
+$('tCurt').onclick=()=>{S.curtain=!S.curtain;$('tCurt').setAttribute('aria-pressed',S.curtain);$('tCurt').textContent=S.curtain?'カーテンを開ける':'カーテンを閉める';if(!man.dead){man.say=S.curtain?'カーテンを閉めよう':'カーテンを開けよう';man.sayT=1.5}};
+$('tWin').onclick=()=>{S.open=!S.open;$('tWin').setAttribute('aria-pressed',S.open);$('tWin').textContent=S.open?'窓を閉める':'窓を開ける';if(!man.dead){man.say=S.open?(S.out<12?'窓を開けた…さむっ':S.out>27?'窓を開けた…むわっ':'窓を開けた、いい風'):'窓を閉めた';man.sayT=1.8}};
+const seg=(id,f)=>{for(const b of $(id).children)b.onclick=()=>{f(b.dataset);for(const c of $(id).children)c.classList.toggle('on',c===b)}};
+seg('dayl',d=>{S.day=+d.d});seg('louv',d=>{S.louver=d.v});seg('fdir',d=>{S.fdir=d.v});
+const GR=[['ac','エアコン',['スタンダード','ハイパワー','AIセンサー'],['風が弱め。電気を少し多く使う','強い風。ふつうの効率','人のいる場所の温度を測り、そこへ風を向ける。省エネ']],
+['win','窓と壁',['一枚ガラス','ペアガラス','トリプル＋断熱材'],['熱がにげやすく、窓際が冷える','熱がにげにくい','熱がほとんどにげない']],
+['fan','サーキュレーター',['ミニ','スタンダード','パワフル'],['風が近くまでしか届かない','天井近くまで届く','天井まで強く届く']],
+['stove','ストーブ',['小型ストーブ','石油ストーブ','ファンヒーター'],['熱が弱い','熱が強い','前に温風を吹き出す']]];
+$('grades').innerHTML=GR.map(([k,n,lv])=>`<div class="gr"><div class="gh"><b>${n}</b><span id="gn-${k}"></span></div><div class="gd" id="gd-${k}"></div><div class="lv" data-k="${k}">${[1,2,3].map(i=>`<button data-n="${i}">Lv${i}</button>`).join('')}</div></div>`).join('');
+function showG(k){const g=GR.find(r=>r[0]===k),n=S.g[k];$('gn-'+k).textContent=g[2][n-1];$('gd-'+k).textContent=g[3][n-1];
+for(const b of document.querySelector(`.lv[data-k="${k}"]`).children)b.classList.toggle('on',+b.dataset.n===n)}
+for(const [k,n,lv] of GR){showG(k);for(const b of document.querySelector(`.lv[data-k="${k}"]`).children)b.onclick=()=>{const old=S.g[k];S.g[k]=+b.dataset.n;showG(k);
+if(S.g[k]>old){man.say=`${n}が「${lv[S.g[k]-1]}」になった！`;man.sayT=2.2}else if(S.g[k]<old){man.say=`${n}を「${lv[S.g[k]-1]}」にもどした`;man.sayT=2}}}
+const lpos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*CW-OX,(e.clientY-r.top)/r.height*CH-OY]};
+cv.onpointerdown=e=>{const[x,y]=lpos(e);if(Math.abs(x-man.x)<55&&y>H-360){man.drag=true;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'}};
+cv.onpointermove=e=>{const[x,y]=lpos(e);if(man.drag)man.x=Math.max(60,Math.min(W-50,x));else cv.style.cursor=Math.abs(x-man.x)<55&&y>H-360?'grab':'default'};
+cv.onpointerup=cv.onpointercancel=()=>{man.drag=false;cv.style.cursor='default'};
+reset(startT(0));
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

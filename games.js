@@ -78,6 +78,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-29", title: "偽物はひとり", author: "stevenfridley42-tech", date: "2026-12-12 02:57", description: "吹雪で閉ざされた雪山の研究所。目覚めた5人のうち1人は昨夜つくられた「複製」。手がかりを調べ、制限時間つきの投票で見つけ出せなければ仲間が死に、酸素が減っていくサスペンス・ノベルゲーム。エンディング7種。セーブあり。スマホ・PC 両対応。音あり" },
   { id: "stevenfridley42-tech-30", title: "縄文ムラ物語", author: "stevenfridley42-tech", date: "2026-12-13 03:33", description: "縄文人になって森と海のほとりの小さなムラを育てる2Dドット絵・斜め見下ろしの村づくり＋狩りゲーム。狩り・採集・洞窟探検・ヌシ退治で村を大きくし、稲が伝わる弥生時代へ、そしてクニへ。長老のチュートリアルつき。セーブあり。PC のキーボード・マウス向け。音あり" },
   { id: "stevenfridley42-tech-31", title: "理性と信仰 ―ラティオ・エト・フィデス―", author: "stevenfridley42-tech", date: "2026-12-14 22:00", description: "1310年のヨーロッパで学者か聖職者になり、研究して論文を出し、名声を上げる歴史シミュレーション。町を歩き、依頼の手紙で夜の館に忍び込み、家を建てる。WASD・マウスで操作。" },
+  { id: "stevenfridley42-tech-32", title: "空気のつぶ 部屋の温度シミュレーター", author: "stevenfridley42-tech", date: "2026-12-15 00:53", description: "部屋の空気を色つきの粒で見せる、暖房・冷房と対流のシミュレーター。人の体力とおなかを見ながら、エアコン・カーテン・窓・ごはんで倒れないようにお世話する。グレードアップや1日の時間の流れもある。マウスで操作。" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
