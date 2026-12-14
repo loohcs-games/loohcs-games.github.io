@@ -26,7 +26,7 @@ function newState(sei, mei) {
 }
 function newHero() { return { met: false, aff: 0, last: 0, lastDate: -9, dates: 0, capped: false, ev: 0, evWeek: -99, jealous: false }; }
 // 古いセーブにも新キャラ・新項目を足す
-function fixState(st) { HERO_IDS.forEach(id => { st.h[id] = Object.assign(newHero(), st.h[id] || {}); }); st.choco = st.choco || 0; return fixRival(fixLover(st)); }
+function fixState(st) { HERO_IDS.forEach(id => { st.h[id] = Object.assign(newHero(), st.h[id] || {}); }); st.choco = st.choco || 0; return fixYankee(fixRival(fixLover(st))); }
 function syncVars() { UI.setVars({ sei: S.sei, mei: S.mei }); }
 
 // ---------- 好感度 ----------
@@ -178,6 +178,7 @@ async function weekStart(d) {
   if (d.m === 2 && d.wk === 2) await valentine();
   await loverWeekStart(d);
   await rivalWeek(d);
+  await yankeeWeek(d);
   await personalEvent();
 }
 
@@ -807,6 +808,7 @@ async function graduation() {
   await UI.goto('school', { season: 'spring' });
   await nar('三月。卒業式の日がやってきた。');
   await nar('式が終わって、校庭は別れを惜しむ声であふれている。');
+  await yankeeGraduation();
   await rivalGraduation();
   await UI.goto('clocktower', { time: 'evening', season: 'spring' });
   musicLock = 'romance'; Sound.bgm('romance');
@@ -850,7 +852,7 @@ function results(endTitle) {
     const hs = HERO_IDS.map(id => S.h[id].met ? `<div>${HEROES[id].name}　<span style="color:#ffc0d0">${hearts(S.h[id].aff)}</span></div>` : `<div>？？？</div>`).join('');
     const ov = UI.overlay(`<div class="panel sheet"><h2>${UI.escapeHtml(endTitle)}</h2>
       <div style="text-align:center">${UI.escapeHtml(S.sei + ' ' + S.mei)}の三年間</div>
-      <div class="result-grid">${st}</div><div class="result-grid">${hs}</div>${metRivals().length ? `<div style="text-align:center;color:#ffe0a0">ライバル</div><div class="result-grid">${rivalSummary()}</div>` : ''}
+      <div class="result-grid">${st}</div><div class="result-grid">${hs}</div>${metRivals().length ? `<div style="text-align:center;color:#ffe0a0">ライバル</div><div class="result-grid">${rivalSummary()}</div>` : ''}${S.yk && S.yk.boss === 2 ? '<div style="text-align:center;color:#ffe0a0">称号「星見ヶ丘の守護者」（黒鉄工業の番長に勝利）</div>' : ''}
       <div class="closebar"><button>タイトルへ</button></div></div>`);
     ov.onclick = e => e.stopPropagation();
     const b = ov.querySelector('button'); b.focus();
