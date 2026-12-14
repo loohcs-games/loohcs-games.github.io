@@ -26,7 +26,7 @@ function newState(sei, mei) {
 }
 function newHero() { return { met: false, aff: 0, last: 0, lastDate: -9, dates: 0, capped: false, ev: 0, evWeek: -99, jealous: false }; }
 // 古いセーブにも新キャラ・新項目を足す
-function fixState(st) { HERO_IDS.forEach(id => { st.h[id] = Object.assign(newHero(), st.h[id] || {}); }); st.choco = st.choco || 0; return st; }
+function fixState(st) { HERO_IDS.forEach(id => { st.h[id] = Object.assign(newHero(), st.h[id] || {}); }); st.choco = st.choco || 0; return fixRival(fixLover(st)); }
 function syncVars() { UI.setVars({ sei: S.sei, mei: S.mei }); }
 
 // ---------- 好感度 ----------
@@ -51,7 +51,7 @@ const relLabel = a => a >= 80 ? '特別な存在' : a >= 60 ? '仲良し' : a >=
 const hearts = a => '♥'.repeat(Math.floor(a / 20)) + '♡'.repeat(5 - Math.floor(a / 20));
 const metIds = () => HERO_IDS.filter(id => S.h[id].met);
 
-async function talk(id, expr, text, outfit) { UI.show(id, expr, outfit); await UI.say(CHARS[id].short, text, { call: CHARS[id].call }); }
+async function talk(id, expr, text, outfit) { UI.show(id, expr, outfit); await UI.say(CHARS[id].short, text, { call: HEROES[id] ? loverCall(id) : CHARS[id].call }); }
 const kenta = (expr, text) => talk('kenta', expr, text, 'uniform');
 const nar = text => UI.say('', text);
 const me = text => UI.say('{mei}', text);
@@ -79,7 +79,7 @@ async function boot() {
   let next = await titleScreen();
   for (;;) {
     try {
-      if (next === 'new') { const nm = await nameEntry(); if (!nm) { next = await titleScreen(); continue; } S = newState(nm.sei, nm.mei); }
+      if (next === 'new') { const nm = await nameEntry(); if (!nm) { next = await titleScreen(); continue; } S = fixState(newState(nm.sei, nm.mei)); }
       else S = fixState(next);
       syncVars();
       await run();
@@ -141,6 +141,7 @@ async function run() {
     if (S.phase !== 'cmd') { await weekStart(d); S.phase = 'cmd'; }
     const cmd = await weekCommand(d);
     if (cmd) await encounter(cmd);
+    if (cmd) await freeTime(d);
     await afterCommand(d);
     await sunday(d);
     endOfWeek();
@@ -173,6 +174,8 @@ async function weekStart(d) {
   if (d.m === 7 && d.wk === 4) { await UI.goto('room', {}); await nar('一学期が終わり、夏休みがはじまった。'); }
   if (d.y === 2 && d.m === 9 && d.wk === 1 && !S.h.airi.met) await transferAiri();
   if (d.m === 2 && d.wk === 2) await valentine();
+  await loverWeekStart(d);
+  await rivalWeek(d);
   await personalEvent();
 }
 
@@ -198,10 +201,12 @@ async function valentine() {
     if (S.h[id].aff < 45) continue;
     UI.hide();
     await nar(`${HEROES[id].short}が、何か包みを持って近づいてきた。`);
-    await talk(id, 'blush', HEROES[id].valentine);
+    await talk(id, 'blush', isLover(id) ? LOVER[id].valentine : HEROES[id].valentine);
+    if (isLover(id)) { addBond(6); addMemory(`恋人からのバレンタイン（${D().y}年）`); }
     addAff(id, 2); n++;
   }
   S.choco = (S.choco || 0) + n;
+  await chocoRivals(n);
   UI.hide();
   if (n === 0) {
     await nar('…今年は、ひとつももらえなかった。');
@@ -286,11 +291,13 @@ async function weekCommand(d) {
       return null;
     }
     const cmds = COMMANDS.map(c => ({ ...c, desc: cmdDesc(c) }));
-    const sel = await UI.cmdMenu(cmds, S, [['note', '手帳'], ['cal', 'カレンダー'], ['save', 'セーブ'], ['load', 'ロード'], ['title', 'タイトルへ']]);
+    const sel = await UI.cmdMenu(cmds, S, [['note', '手帳'], ['album', 'アルバム'], ['rival', 'ライバル'], ['cal', 'カレンダー'], ['save', 'セーブ'], ['load', 'ロード'], ['title', 'タイトルへ']]);
     if (sel.startsWith('sys:')) {
       const s = sel.slice(4);
       if (s === 'note') await notebook();
       if (s === 'cal') await calendar();
+      if (s === 'album') await albumView();
+      if (s === 'rival') await rivalView();
       if (s === 'save') await saveMenu();
       if (s === 'load') { const st = await loadMenu(); if (st) throw { load: st }; }
       if (s === 'title') { const k = await UI.choose(['タイトルに戻る', 'やめる'], { title: 'セーブしていない進行は失われます' }); if (k === 0) throw TO_TITLE; }
@@ -429,16 +436,19 @@ async function jealousCheck(id) {
   await talk(id, 'angry', HEROES[id].jealous);
   addAff(id, -3);
 }
-async function smallTalk(id) {
+async function smallTalk(id, noWalk) {
   const H = HEROES[id];
   if (lonely(id)) { await talk(id, 'sad', H.phone.lonely); }
   await jealousCheck(id);
   const { score, expr } = await qa(id, pick(H.talks));
   await talk(id, expr, score >= 3 ? H.react.good : score >= 0 ? H.react.mid : H.react.bad);
   addAff(id, score);
-  if (score > 0 && S.h[id].aff >= 35) {
+  if (!noWalk && score > 0 && S.h[id].aff >= 35) {
     UI.hideMsg();
-    const k = await UI.choose([`「${H.short}、一緒に帰ろう」`, '「じゃあ、また明日」'], { title: '放課後…' });
+    const opts = [{ label: `「${H.short}、一緒に帰ろう」`, value: 0 }, { label: '「じゃあ、また明日」', value: 1 }];
+    if (canConfess(id) && S.h[id].aff >= 40) opts.splice(1, 0, { label: '「…ちょっと、話があるんだ」（想いを伝える）', value: 2 });
+    const k = await UI.choose(opts, { title: '放課後…' });
+    if (k === 2) { await confess(id); UI.hide(); return; }
     if (k === 0) {
       await UI.goto('street', { time: 'evening' });
       UI.show(id, 'smile', 'uniform');
@@ -475,6 +485,7 @@ async function exam(d) {
   const score = (S.st.bun + S.st.ri) / 2 + S.st.trivia * 0.15;
   const rank = clamp(Math.round(150 - (score - avg) * 2.2 + rnd(-6, 6) - (correct - 2.5) * 14), 1, 300);
   await nar(`正解 ${correct}問 / 5問。\nテストの結果……学年順位 ${rank}位 / 300人`);
+  await examRivals(rank);
   if (correct === 5) { S.stress = clamp(S.stress - 10, 0, 100); await nar('全問正解！ 気分がいい。（ストレス-10）'); }
   if (rank <= 15) {
     const who = ['mio', 'yuzuki', 'hiyori'].filter(id => S.h[id].met);
@@ -491,11 +502,12 @@ async function sportsDay(d) {
   await nar('バトンを受け取ったら、とにかく連打だ！（運動と根性が高いほど速く走れる）');
   musicLock = 'race'; Sound.bgm('race');
   const power = Math.min(0.75, 0.18 + (S.st.sport + S.st.guts * 0.3) / 1000);
-  const place = await raceGame(power, 0.95 + (S.week / 143) * 0.9);
+  const place = await raceGame(power, 0.95 + (S.week / 143) * 0.9, relayNames());
   musicLock = null; Sound.bgm('daily');
   UI.setBg('track', { season: 'autumn' });
   if (place === 1) { Sound.heart(); UI.pop(['1位！']); }
   await nar(`……結果は ${place}位！`);
+  await sportsRivals(place);
   if (place <= 2) {
     const ids = metIds();
     const id = S.h.chinatsu.met ? 'chinatsu' : ids.sort((a, b) => S.h[b].aff - S.h[a].aff)[0];
@@ -509,16 +521,23 @@ async function sportsDay(d) {
 
 async function chooseCompanion(title) {
   const ids = metIds();
-  const items = ids.map(id => ({ label: HEROES[id].name, sub: relLabel(S.h[id].aff), value: id }));
+  const items = ids.map(id => ({ label: (isLover(id) ? '♥ ' : '') + HEROES[id].name, sub: isLover(id) ? (S.quarrel >= 0 ? '恋人（ケンカ中）' : '恋人') : relLabel(S.h[id].aff), value: id }));
   items.push({ label: '一人で過ごす', value: null });
-  return UI.choose(items, { title });
+  const id = await UI.choose(items, { title });
+  if (id && S.lover && id !== S.lover) await cheatCheck(id, 0.6);
+  if (id && takenBy(id)) { await talk(id, 'normal', `ごめんね、${RIVALS[takenBy(id)].short}くんと約束してるの`); UI.hide(); return null; }
+  if (id && isLover(id) && S.quarrel >= 0) { await talk(id, 'angry', '…今は、一緒にいたくない'); UI.hide(); return null; }
+  return id;
 }
 
 async function festival(d) {
   await UI.goto('hallway', {});
   await nar('文化祭当日。校舎の中は、どこもお祭りムードだ。');
+  await mrContest(d);
+  await UI.goto('hallway', {});
   if (S.st.art >= 40 + S.week * 0.9) { await nar('クラスの展示で描いた絵が、なかなかの評判になった！'); S.stress = clamp(S.stress - 5, 0, 100); }
   const id = await chooseCompanion('誰と一緒に回る？');
+  if (id && isLover(id)) return loverSeason('fest', d);
   if (!id) { await nar('一人で模擬店を見て回った。…まあ、これはこれで。'); return; }
   const H = HEROES[id], h = S.h[id];
   if (h.aff >= 25 || Math.random() < 0.3) {
@@ -536,6 +555,7 @@ async function christmas(d) {
   await UI.goto('night', {});
   await nar('クリスマスイブ。学校主催のパーティーにやってきた。');
   const id = await chooseCompanion('誰に話しかける？');
+  if (id && isLover(id)) return loverSeason('xmas', d);
   if (!id) { await nar('ジュースを片手に、窓の外の雪をぼんやり眺めた。'); return; }
   const H = HEROES[id], h = S.h[id];
   if (h.aff >= 35) {
@@ -556,10 +576,24 @@ async function sunday(d) {
   if (d.m === 8 && d.wk === 2) return summerFestival(d);
   if (d.y === 2 && d.m === 10 && d.wk === 3) return schoolTrip(d);
   const bd = metIds().find(id => HEROES[id].birthday[0] === d.m && HEROES[id].birthday[1] === d.wk && S.h[id].aff >= 15);
+  if (bd && isLover(bd)) return loverBirthday(d);
   if (bd) return birthday(bd, d);
   await UI.goto('room', {});
   UI.hud(S, d);
-  const i = await UI.choose([{ label: '女の子に電話をかける', disabled: !metIds().length }, '健太に電話する（情報を聞く）', '家でのんびりする'], { title: '日曜日。どうする？' });
+  const menu = [];
+  if (S.lover) menu.push({ label: S.quarrel >= 0 ? `♥ ${loverName()}と仲直りする` : `♥ ${loverName()}とデートする`, value: 'lover' });
+  menu.push({ label: '女の子に電話をかける', disabled: !metIds().length, value: 0 }, { label: '健太に電話する（情報を聞く）', value: 1 });
+  if (metRivals().length && S.week - S.rv.cool >= 3) menu.push({ label: 'ライバルに勝負を挑む', value: 'duel' });
+  if (metIds().some(canConfess)) menu.push({ label: '誰かを呼び出して、想いを伝える', value: 'confess' });
+  menu.push({ label: '家でのんびりする', value: 2 });
+  const i = await UI.choose(menu, { title: '日曜日。どうする？' });
+  if (i === 'duel') { if (await challengeRival()) return; return sunday(d); }
+  if (i === 'lover') { if (await loverSunday(d)) return; return sunday(d); }
+  if (i === 'confess') {
+    const who = await UI.choose(metIds().filter(canConfess).map(id => ({ label: HEROES[id].name, sub: relLabel(S.h[id].aff), value: id })), { title: '誰に想いを伝える？', cancel: 'やめる' });
+    if (who === -1 || !(await confess(who))) return sunday(d);
+    return;
+  }
   if (i === 1) { await friendInfo(); return sunday(d); }
   if (i === 0 && await phoneCall(d)) return;
   if (i === 0) return sunday(d);
@@ -578,7 +612,11 @@ async function friendInfo() {
       if (!h.met) return `<div class="note-card unknown"><canvas width="96" height="96"></canvas><div><div class="nm">？？？</div><div class="ds">「まだ知り合ってない子がいるぜ。${H.meetHint}」</div></div></div>`;
       const ap = appeal(id), w = weakestStat(id);
       const need = ap >= 1 ? '「お前のこと、文句なしって感じだな」' : ap >= .7 ? `「あとちょっと${STAT_NAME[w]}があればなぁ、だってよ」` : `「${STAT_NAME[w]}が全然足りねえって。もっと磨け」`;
-      const mood = h.jealous ? '<span class="warn">お前が他の子とデートしてたの、気にしてるみたいだぞ…</span><br>' : lonely(id) ? '<span class="warn">最近ほったらかしじゃねえか？ さみしそうだったぞ</span><br>' : '';
+      const cp = canConfess(id) ? Math.max(...CONFESS_WORDS.map(w => confessChance(id, w.id, ''))) : -1;
+      const lv = isLover(id) ? `<span style="color:#ffc0d0">お前の彼女だろ！ 絆は${S.bond}ってとこか。${S.bond >= 60 ? 'ラブラブじゃねえか' : '大事にしろよ'}</span><br>` : cp < 0 ? '' : cp >= 0.7 ? '<span style="color:#ffe0a0">今告白したら、いけると思うぜ！</span><br>' : cp >= 0.4 ? '告白か？ …五分五分ってとこだな。言葉と場所しだいだ<br>' : cp >= 0.15 ? '告白はまだ早いんじゃねえか？<br>' : '';
+      const tt = topThreat(id);
+      const rvl = takenBy(id) ? `<span class="warn">${RIVALS[takenBy(id)].short}と付き合ってる。…今は手が出せねえ</span><br>` : tt && tt[1] >= 30 ? `<span class="warn">${RIVALS[tt[0]].short}が狙ってるぞ！（${threatHearts(tt[1])}）</span><br>` : '';
+      const mood = rvl + lv + (h.jealous ? '<span class="warn">お前が他の子とデートしてたの、気にしてるみたいだぞ…</span><br>' : lonely(id) ? '<span class="warn">最近ほったらかしじゃねえか？ さみしそうだったぞ</span><br>' : '');
       return `<div class="note-card"><canvas data-id="${id}" width="96" height="96"></canvas><div><div class="nm">${H.name}</div>` +
         `<div class="st">${hearts(h.aff)}　${relLabel(h.aff)}</div><div class="ds">${mood}${need}<br>誕生日：${H.birthday[0]}月 第${H.birthday[1]}週　好きな場所：${H.likes.map(s => SPOTS.find(x => x.id === s).name).join('・')}</div></div></div>`;
     }).join('');
@@ -618,6 +656,7 @@ async function summerFestival(d) {
   await UI.goto('festival', {});
   await nar('夏祭りの夜。屋台の明かりと、太鼓の音。');
   const id = await chooseCompanion('誰を誘った？');
+  if (id && isLover(id)) { await UI.goto('festival', {}); return loverSeason('matsuri', d); }
   if (!id) { await kenta('happy', '男二人で夏祭り！ …まあ、これはこれで楽しいよな！'); UI.hide(); S.stress = clamp(S.stress - 8, 0, 100); return; }
   const H = HEROES[id], h = S.h[id];
   if (h.aff < 30 && Math.random() > 0.3) { await talk(id, 'normal', pick(H.phone.ng)); UI.hide(); await nar('…断られてしまった。一人で花火を眺めた。'); return; }
@@ -638,7 +677,8 @@ async function schoolTrip(d) {
   await UI.goto('kyoto', {});
   await nar('修学旅行で、京都にやってきた！ 今日は一日、自由行動だ。');
   const id = await chooseCompanion('誰と回る？');
-  if (id) {
+  if (id && isLover(id)) await loverSeason('trip', d);
+  else if (id) {
     const H = HEROES[id];
     await talk(id, 'happy', H.trip);
     await nar(`${H.short}と一緒に、古い町並みを歩いた。`);
@@ -668,8 +708,9 @@ async function schoolTrip(d) {
 
 async function phoneCall(d) {
   const ids = metIds();
-  const id = await UI.choose(ids.map(id => ({ label: HEROES[id].name, sub: relLabel(S.h[id].aff), value: id })), { title: '誰に電話する？', cancel: 'やめる' });
+  const id = await UI.choose(ids.map(id => ({ label: HEROES[id].name, sub: takenBy(id) ? `${RIVALS[takenBy(id)].short}の彼女` : relLabel(S.h[id].aff), value: id })), { title: '誰に電話する？', cancel: 'やめる' });
   if (id === -1) return false;
+  if (takenBy(id)) { Sound.phone(); await talk(id, 'sad', `ごめんね。…今は、${RIVALS[takenBy(id)].short}くんと付き合ってるから`); UI.hide(); return false; }
   const spots = SPOTS.map(sp => {
     const off = sp.months && !sp.months.includes(d.m);
     return { label: sp.name, sub: off ? '季節外' : sp.cost ? `${sp.cost}円` : '無料', disabled: off || S.money < sp.cost, value: sp.id };
@@ -742,7 +783,13 @@ async function dateScene(id, spot, d) {
   h.lastDate = S.week; h.dates++;
   S.stress = clamp(S.stress - 7, 0, 100);
   // うわさ：他の子に知られると、やきもちを焼かれることがある
-  metIds().filter(x => x !== id && S.h[x].aff >= 45 && Math.random() < 0.2).forEach(x => { S.h[x].jealous = true; });
+  metIds().filter(x => x !== id && x !== S.lover && S.h[x].aff >= 45 && Math.random() < 0.2).forEach(x => { S.h[x].jealous = true; });
+  await cheatCheck(id, 0.45);
+  if (total >= 4 && canConfess(id) && h.aff >= 40) {
+    UI.hideMsg();
+    const k = await UI.choose([{ label: '…想いを伝える', sub: S.lover ? `（${loverName()}と付き合っている…）` : '', value: 1 }, { label: '「今日はありがとう。また誘うよ」', value: 0 }], { title: '別れぎわ…' });
+    if (k === 1) await confess(id);
+  }
   UI.hide();
 }
 
@@ -751,7 +798,8 @@ function endOfWeek() {
   const club = CLUBS.find(c => c.id === S.club);
   if (club) { for (const [k, v] of Object.entries(club.bonus)) S.st[k] = clamp(S.st[k] + v, 0, 999); S.stress = clamp(S.stress + club.stress, 0, 100); }
   S.stress = clamp(S.stress - 1, 0, 100);
-  HERO_IDS.forEach(id => { if (lonely(id)) S.h[id].aff = Math.max(10, S.h[id].aff - 1); });
+  HERO_IDS.forEach(id => { if (lonely(id) && !isLover(id)) S.h[id].aff = Math.max(10, S.h[id].aff - 1); });
+  loverEndOfWeek();
 }
 
 // =====================================================================
@@ -762,10 +810,12 @@ async function graduation() {
   await UI.goto('school', { season: 'spring' });
   await nar('三月。卒業式の日がやってきた。');
   await nar('式が終わって、校庭は別れを惜しむ声であふれている。');
+  await rivalGraduation();
   await UI.goto('clocktower', { time: 'evening', season: 'spring' });
   musicLock = 'romance'; Sound.bgm('romance');
   await nar('夕暮れの丘。時計台の鐘が、静かに鳴り始めた――。');
   Sound.bell();
+  if (S.lover) return results(await loverGraduation());
   const ids = metIds();
   const items = ids.map(id => ({ label: `${HEROES[id].name}に想いを伝える`, value: id }));
   items.push({ label: '誰にも告白しない', value: null });
@@ -773,7 +823,7 @@ async function graduation() {
   let endTitle = 'ノーマルエンド ～それぞれの春～';
   if (id) {
     const H = HEROES[id], h = S.h[id];
-    const ok = h.aff >= 75 && appeal(id) >= 0.95;
+    const ok = h.aff >= 75 && appeal(id) >= 0.95 && !takenBy(id);
     await talk(id, 'normal', H.win[0], 'uniform');
     await me('ずっと、好きだった。');
     if (ok) {
@@ -803,7 +853,7 @@ function results(endTitle) {
     const hs = HERO_IDS.map(id => S.h[id].met ? `<div>${HEROES[id].name}　<span style="color:#ffc0d0">${hearts(S.h[id].aff)}</span></div>` : `<div>？？？</div>`).join('');
     const ov = UI.overlay(`<div class="panel sheet"><h2>${UI.escapeHtml(endTitle)}</h2>
       <div style="text-align:center">${UI.escapeHtml(S.sei + ' ' + S.mei)}の三年間</div>
-      <div class="result-grid">${st}</div><div class="result-grid">${hs}</div>
+      <div class="result-grid">${st}</div><div class="result-grid">${hs}</div>${metRivals().length ? `<div style="text-align:center;color:#ffe0a0">ライバル</div><div class="result-grid">${rivalSummary()}</div>` : ''}
       <div class="closebar"><button>タイトルへ</button></div></div>`);
     ov.onclick = e => e.stopPropagation();
     const b = ov.querySelector('button'); b.focus();
@@ -826,7 +876,7 @@ function notebook() {
         card.appendChild(Art.face(H.look, h.aff >= 60 ? 'happy' : h.aff >= 20 ? 'smile' : 'normal'));
         const capHint = h.capped ? `<div class="warn">…今のあなたでは、これ以上は近づけない気がする。（${H.hint}）</div>` : '';
         const lon = lonely(id) ? `<div class="warn">最近さみしそうにしている…</div>` : '';
-        card.insertAdjacentHTML('beforeend', `<div><div class="nm">${H.name}</div><div class="st">${hearts(h.aff)}　${relLabel(h.aff)}　デート${h.dates}回</div><div class="ds">${H.profile}<br>誕生日：${H.birthday[0]}月 第${H.birthday[1]}週　好きな場所：${H.likes.map(s => SPOTS.find(x => x.id === s).name).join('・')}<br>イベント：${h.ev}/3${h.ev ? '（' + PERSONAL_TITLE[id].slice(0, h.ev).join('・') + '）' : ''}</div>${capHint}${lon}</div>`);
+        card.insertAdjacentHTML('beforeend', `<div><div class="nm">${H.name}</div><div class="st">${isLover(id) ? `♥ 恋人　絆 ${S.bond}${S.quarrel >= 0 ? '（ケンカ中）' : ''}` : `${hearts(h.aff)}　${relLabel(h.aff)}`}${S.exes.includes(id) ? '　（元恋人）' : ''}${takenBy(id) ? `　（${RIVALS[takenBy(id)].short}の彼女）` : ''}　デート${h.dates}回</div><div class="ds">${H.profile}<br>誕生日：${H.birthday[0]}月 第${H.birthday[1]}週　好きな場所：${H.likes.map(s => SPOTS.find(x => x.id === s).name).join('・')}<br>イベント：${h.ev}/3${h.ev ? '（' + PERSONAL_TITLE[id].slice(0, h.ev).join('・') + '）' : ''}</div>${capHint}${lon}</div>`);
       } else {
         const cv = document.createElement('canvas'); cv.width = 96; cv.height = 96; card.appendChild(cv);
         card.insertAdjacentHTML('beforeend', `<div><div class="nm">？？？</div><div class="ds">まだ出会っていない。<br>ヒント：${H.meetHint}</div></div>`);
@@ -854,6 +904,7 @@ function eventsAt(w) {
   if (d.m === 1 && d.wk === 1) ev.push('お正月');
   if (d.m === 2 && d.wk === 2) ev.push('バレンタイン');
   if (d.y === 2 && d.m === 9 && d.wk === 1 && !S.h.airi.met) ev.push('転校生が来るらしい');
+  if (S.lover && [4, 24, 48, 96].includes(w - S.loveWeek)) ev.push(`♥ 付き合って${weeksText(w - S.loveWeek)}`);
   metIds().forEach(id => { const [m, wk] = HEROES[id].birthday; if (m === d.m && wk === d.wk) ev.push(`${HEROES[id].short}の誕生日`); });
   return ev;
 }
