@@ -41,6 +41,7 @@ window.GAMES = [
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },
+  { id: "masatotaniguchi-3", title: "Academy Inc.｜街から始める塾経営", author: "MasatoTaniguchi", date: "2026-12-14 20:22", description: "駅前に小さな塾を開き、講座開発や広告、競合校の買収で全国へ。直営8校を引き継ぐシナリオも選べます。スマホ対応・自動保存・音あり。" },
   
   // ---- komasauna ----
   // { id: "komasauna", title: "ゲームの名前", author: "komasauna", description: "ひとこと説明" },
