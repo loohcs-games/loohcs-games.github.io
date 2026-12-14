@@ -189,6 +189,7 @@ const UI = (() => {
       const box = $('choices'); box.innerHTML = '';
       if (opt.title) { const t = document.createElement('div'); t.className = 'title'; t.textContent = fmt(opt.title); box.appendChild(t); }
       const all = opt.cancel ? [...items, { label: opt.cancel, value: -1 }] : items;
+      box.classList.toggle('many', all.length > 7);
       all.forEach((it, idx) => {
         const o = typeof it === 'string' ? { label: it } : it;
         const b = document.createElement('button');

@@ -6,13 +6,13 @@
 
 // ---------- 体育祭リレー ----------
 // 連打（クリック / Z / スペース / Enter）で走る。能力が高いほど一回の連打で速くなる。
-function raceGame(power, rivalBase) {
+function raceGame(power, rivalBase, nm) {
   if (window.SKIP_MINIGAMES) return Promise.resolve(1 + Math.floor(Math.random() * 4));
   return new Promise(resolve => {
     const c = UI.ctx, GOAL = 370, START = 24;
     const lanes = [150, 172, 194, 216];
     const cols = ['#e8303a', '#3a6ae0', '#f0b020', '#30a060'];
-    const names = ['あなた', '2組', '3組', '4組'];
+    const names = nm || ['あなた', '2組', '3組', '4組'];
     const rs = lanes.map((y, i) => ({ y, x: START, v: 0, col: cols[i], name: names[i], you: i === 0, sp: i ? rivalBase * (0.9 + Math.random() * 0.22) : 0, fin: 0 }));
     let phase = 'ready', t0 = performance.now(), frame = 0, order = [], taps = 0;
     UI.tap(() => { if (phase === 'run') { rs[0].v = Math.min(rs[0].v + power, 4.2); taps++; Sound.blip(); } });
