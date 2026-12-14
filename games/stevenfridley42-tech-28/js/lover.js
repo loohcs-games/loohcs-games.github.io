@@ -74,7 +74,7 @@ const LOVER = {
     breakup: '…そっか。…うん、大丈夫。あたし、走ってくる。…ついてこないで',
     talks: [
       { q: '{call}、次の大会、応援に来てくれる？', a: [['一番前で応援する', 4, 'happy'], ['行けたら行く', 0, 'normal'], ['興味ないかな', -4, 'angry']] },
-      { q: 'あたしって、女の子っぽくないかな…', a: [['俺には一番かわいい', 4, 'blush'], ['千夏らしくていい', 3, 'smile'], ['もう少しおしとやかに', -3, 'sad']] },
+      { q: 'あたしって、女の子っぽくないかな…', a: [['俺には一番かわいい', 4, 'blush'], ['はるからしくていい', 3, 'smile'], ['もう少しおしとやかに', -3, 'sad']] },
       { q: '今度の日曜、一緒に走りに行かない？', a: [['もちろん、どこまでも', 4, 'happy'], ['歩きならいいよ', 1, 'smile'], ['休みは寝たい', -2, 'sad']] },
     ],
   },
@@ -196,7 +196,7 @@ const LOVER = {
   },
   koharu: {
     style: 'gentle', place: 'street', call2: '{mei}くん',
-    yes: ['…ふぇ。…わ、わたしで、いいんですか…？', 'はい…！ こはる、{call}の彼女になります。…毎日、おいしいもの作りますね'],
+    yes: ['…ふぇ。…わ、わたしで、いいんですか…？', 'はい…！ こころ、{call}の彼女になります。…毎日、おいしいもの作りますね'],
     no: 'ご、ごめんなさい…！ まだ、どきどきして、ちゃんと考えられなくて…',
     callEv: 'あの…これからは「{mei}くん」って、呼んでもいいですか？ …えへへ、言っちゃった',
     morning: 'おはよう、{call}。…朝ごはん、食べた？ おにぎり、多めに作ってきたの',
@@ -218,7 +218,7 @@ const LOVER = {
     jealous: '…{call}、他の子とデートしてたって…。わたし、何が足りなかったのかな…',
     breakup: '…うん。…わかった。…今まで、ありがとう。…おいしいって、言ってくれて',
     talks: [
-      { q: '{call}、新作のお菓子、味見してくれる？', a: [['こはるの作るもの、全部好き', 4, 'blush'], ['もう少し甘くてもいいかも', 2, 'smile'], ['甘いもの苦手なんだ', -3, 'sad']] },
+      { q: '{call}、新作のお菓子、味見してくれる？', a: [['こころの作るもの、全部好き', 4, 'blush'], ['もう少し甘くてもいいかも', 2, 'smile'], ['甘いもの苦手なんだ', -3, 'sad']] },
       { q: 'わたし、ドジばっかりで…迷惑じゃない？', a: [['そこも好きなところだよ', 4, 'blush'], ['俺がフォローするよ', 3, 'happy'], ['ちょっとね', -4, 'sad']] },
       { q: '今度、一緒にお料理しない？', a: [['教えてほしい', 4, 'happy'], ['食べる係でいい？', 1, 'smile'], ['料理は面倒', -2, 'sad']] },
     ],
@@ -616,25 +616,18 @@ async function loverSunday(d) {
     UI.show(id, ex, 'casual');
     await UI.say(H.short, line, { call: loverCall(id), spot: sp.name });
     total += like === 'like' ? 3 : like === 'dislike' ? -2 : 0;
-    const acts = ACTIVITIES[sp.id];
-    if (acts) {
+    const cue = moodCue(id);
+    if (cue) { UI.show(id, moodExpr(id), 'casual'); await nar(`${H.short}は、${cue}`); }
+    const acts = pickActs(sp.id);
+    if (acts.length) {
       UI.hideMsg();
       const k = await UI.choose(acts.map(a => a[0]), { title: `${sp.name}で何をする？` });
-      const [, tag, text] = acts[k], T = TASTE[id];
-      await nar(text);
-      if (T.like.includes(tag) || (tag === 'scary' && T.dislike.includes('scary'))) { await talk(id, 'happy', H.react.good, 'casual'); total += 3; }
-      else if (T.dislike.includes(tag)) { await talk(id, 'sad', H.react.bad, 'casual'); total -= 2; }
-      else total += 1;
+      total += await doActivity(id, acts[k], 'casual');
     }
   }
   if (!S.dateSpots.includes(sp.id)) { S.dateSpots.push(sp.id); addMemory(sp.memo || `はじめての${sp.name}デート`); }
   // 恋人同士の会話
-  const item = pick(L.talks);
-  await talk(id, 'normal', item.q, 'casual');
-  const ans = shuffle(item.a);
-  const [, sc, ex] = ans[await UI.choose(ans.map(a => a[0]))];
-  await talk(id, ex, sc >= 3 ? H.react.good : sc >= 0 ? H.react.mid : H.react.bad, 'casual');
-  total += sc;
+  total += await anyTalk(id, L.talks, { lover: true, outfit: 'casual', noCue: true });
   // スキンシップ（自分で決める）
   UI.hideMsg();
   const tk = await UI.choose([...TOUCHES.map((t, i) => ({ label: t.label, value: i })), { label: '何もしない', value: -1 }], { title: 'さりげなく…' });
@@ -855,11 +848,7 @@ async function freeMeet(id, pl) {
   const k = await UI.choose(items, { title: `${H.short}と…` });
   if (k === 'talk') {
     if (isLover(id)) {
-      const item = pick(LOVER[id].talks);
-      await talk(id, 'normal', item.q);
-      const ans = shuffle(item.a);
-      const [, sc, ex] = ans[await UI.choose(ans.map(a => a[0]))];
-      await talk(id, ex, sc >= 3 ? H.react.good : sc >= 0 ? H.react.mid : H.react.bad);
+      const sc = await anyTalk(id, LOVER[id].talks, { lover: true });
       addBond(Math.round(sc * 0.8));
     } else await smallTalk(id, true);
   } else if (k === 'home') {

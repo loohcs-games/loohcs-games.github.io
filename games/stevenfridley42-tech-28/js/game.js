@@ -101,11 +101,13 @@ function titleScreen() {
       <div id="title-menu" class="panel">
         <button data-v="new">はじめから</button>
         <button data-v="load" ${hasSave ? '' : 'disabled'}>つづきから</button>
+        <button data-v="mini">ミニゲーム</button>
         <div class="credit">クリック / Enter で進む　矢印キーで選択</div>
       </div>`, { dim: false });
     ov.querySelectorAll('button').forEach(b => b.onclick = async e => {
       e.stopPropagation(); Sound.select();
       if (b.dataset.v === 'new') { UI.closeOverlay(); res('new'); }
+      else if (b.dataset.v === 'mini') { UI.closeOverlay(); await miniGameMenu(); res(await titleScreen()); }
       else { UI.closeOverlay(); const st = await loadMenu(); res(st || await titleScreen()); }
     });
     ov.querySelector('button').focus();
@@ -369,7 +371,7 @@ const MEET = {
     await UI.say('？？？', 'そこのキミ！ 危ないよーっ！');
     await nar('振り向いた瞬間、誰かが勢いよくぶつかってきた。');
     await talk('chinatsu', 'surprise', 'いったた…ごめん！ ケガない？');
-    await talk('chinatsu', 'smile', 'あたし、鳴海千夏。陸上部の一年。キミは？');
+    await talk('chinatsu', 'smile', 'あたし、鳴海はるか。陸上部の一年。キミは？');
     await me('{sei}だけど…');
     await talk('chinatsu', 'happy', '{sei}ね！ ふーん…けっこういい足してるじゃん。今度、一緒に走ろうよ！');
   },
@@ -402,7 +404,7 @@ const MEET = {
     await UI.say('？？？', 'きゃああっ！');
     await nar('ガシャーン、とお盆が宙を舞った。…とっさに、カップを受け止めた。');
     await talk('koharu', 'surprise', 'ご、ごめんなさいっ！ …あ、ありがとう。助かりました…');
-    await talk('koharu', 'smile', '春野こはるです。同じ高校の一年生…ですよね？ よろしくお願いします');
+    await talk('koharu', 'smile', '春野こころです。同じ高校の一年生…ですよね？ よろしくお願いします');
     await talk('koharu', 'happy', 'お礼に、まかないのオムライス、大盛りにしておきますね！');
   },
   hiyori: async () => {
@@ -440,8 +442,7 @@ async function smallTalk(id, noWalk) {
   const H = HEROES[id];
   if (lonely(id)) { await talk(id, 'sad', H.phone.lonely); }
   await jealousCheck(id);
-  const { score, expr } = await qa(id, pick(H.talks));
-  await talk(id, expr, score >= 3 ? H.react.good : score >= 0 ? H.react.mid : H.react.bad);
+  const score = await anyTalk(id, H.talks);
   addAff(id, score);
   if (!noWalk && score > 0 && S.h[id].aff >= 35) {
     UI.hideMsg();
@@ -543,7 +544,8 @@ async function festival(d) {
   if (h.aff >= 25 || Math.random() < 0.3) {
     await talk(id, 'happy', H.ev.fest);
     await nar(`${H.short}と一緒に、文化祭を楽しんだ。`);
-    addAff(id, 5);
+    addAff(id, 3);
+    addAff(id, await festGame(id));
   } else {
     await talk(id, 'normal', pick(H.phone.ng));
     await nar('…断られてしまった。');
@@ -585,6 +587,7 @@ async function sunday(d) {
   menu.push({ label: '女の子に電話をかける', disabled: !metIds().length, value: 0 }, { label: '健太に電話する（情報を聞く）', value: 1 });
   if (metRivals().length && S.week - S.rv.cool >= 3) menu.push({ label: 'ライバルに勝負を挑む', value: 'duel' });
   if (metIds().some(canConfess)) menu.push({ label: '誰かを呼び出して、想いを伝える', value: 'confess' });
+  menu.push({ label: 'ゲームセンターに行く（¥500）', disabled: S.money < 500, value: 'gc' });
   menu.push({ label: '家でのんびりする', value: 2 });
   const i = await UI.choose(menu, { title: '日曜日。どうする？' });
   if (i === 'duel') { if (await challengeRival()) return; return sunday(d); }
@@ -595,6 +598,7 @@ async function sunday(d) {
     return;
   }
   if (i === 1) { await friendInfo(); return sunday(d); }
+  if (i === 'gc') return gameCenter(d);
   if (i === 0 && await phoneCall(d)) return;
   if (i === 0) return sunday(d);
   if (i === 2) { S.stress = clamp(S.stress - 7, 0, 100); UI.hud(S, d); await nar('ゴロゴロして過ごした。（ストレス-7）'); }
@@ -657,10 +661,12 @@ async function summerFestival(d) {
   await nar('夏祭りの夜。屋台の明かりと、太鼓の音。');
   const id = await chooseCompanion('誰を誘った？');
   if (id && isLover(id)) { await UI.goto('festival', {}); return loverSeason('matsuri', d); }
-  if (!id) { await kenta('happy', '男二人で夏祭り！ …まあ、これはこれで楽しいよな！'); UI.hide(); S.stress = clamp(S.stress - 8, 0, 100); return; }
+  if (!id) { await kenta('happy', '男二人で夏祭り！ …まあ、これはこれで楽しいよな！'); UI.hide(); await matsuriStall(null); S.stress = clamp(S.stress - 8, 0, 100); return; }
   const H = HEROES[id], h = S.h[id];
   if (h.aff < 30 && Math.random() > 0.3) { await talk(id, 'normal', pick(H.phone.ng)); UI.hide(); await nar('…断られてしまった。一人で花火を眺めた。'); return; }
   await talk(id, 'happy', H.matsuri, 'yukata');
+  addAff(id, await matsuriStall(id, 'yukata'));
+  UI.show(id, 'smile', 'yukata');
   await nar('ドン、と夜空に大きな花火が上がった。');
   const opts = shuffle([['「花火、きれいだね」', 2, 'smile'], ['（花火じゃなく、横顔を見つめる）', 5, 'blush'], ['「人が多くて疲れたな」', -2, 'sad']]);
   const k = await UI.choose(opts.map(o => o[0]));
@@ -690,6 +696,12 @@ async function schoolTrip(d) {
   UI.hide();
   await UI.goto('room', { time: 'night' });
   await nar('その夜、旅館の部屋。');
+  await kenta('happy', 'まずはトランプだ！ 神経衰弱で勝負しようぜ、{mei}！');
+  UI.hide();
+  const tr = await memoryGame('健太', 0.4);
+  await UI.goto('room', { time: 'night' });
+  await kenta(tr.me > tr.her ? 'sad' : 'happy', tr.me > tr.her ? 'くっそー、お前、記憶力どうなってんだよ…' : tr.me < tr.her ? 'へへっ、俺の勝ち！ トランプだけは負けねーんだ' : '引き分けかよ！ …もう一回…いや、やめとこう');
+  if (tr.me > tr.her) S.stress = clamp(S.stress - 5, 0, 100);
   await kenta('smile', 'なあ{mei}。修学旅行の夜といえば、恋バナだろ。…で、お前、誰が好きなんだよ？');
   const items = metIds().map(x => ({ label: HEROES[x].name, value: x }));
   items.push({ label: '（ごまかす）', value: 0 });
@@ -748,32 +760,17 @@ async function dateScene(id, spot, d) {
   UI.show(id, ex, 'casual');
   await UI.say(H.short, line, { call: H.call, spot: spot.name });
   let total = like === 'like' ? 4 : like === 'dislike' ? -3 : 1;
-  // 何をする？
-  const acts = ACTIVITIES[spot.id];
-  if (acts) {
+  // 今日の様子を見て、何をするか決める
+  const cue = moodCue(id);
+  if (cue) { UI.show(id, moodExpr(id), 'casual'); await nar(`${H.short}は、${cue}`); }
+  const acts = pickActs(spot.id);
+  if (acts.length) {
     UI.hideMsg();
     const k = await UI.choose(acts.map(a => a[0]), { title: `${spot.name}で何をする？` });
-    const [, tag, text] = acts[k];
-    const T = TASTE[id];
     UI.show(id, 'normal', 'casual');
-    await nar(text);
-    if (tag === 'scary' && T.dislike.includes('scary')) {
-      UI.show(id, 'surprise', 'casual');
-      await nar(UI.fmt(CLING, { name: H.short }));
-      await talk(id, 'blush', '…み、見ないで。今の、忘れて…', 'casual');
-      UI.hearts(5); total += 2;
-    } else if (T.like.includes(tag)) { await talk(id, 'happy', H.react.good, 'casual'); total += 3; }
-    else if (T.dislike.includes(tag)) { await talk(id, 'sad', H.react.bad, 'casual'); total -= 2; }
-    else { await talk(id, 'smile', H.react.mid, 'casual'); total += 1; }
+    total += await doActivity(id, acts[k], 'casual');
   }
-  for (const item of shuffle(H.qs).slice(0, 1)) {
-    await talk(id, 'normal', item.q, 'casual');
-    const ans = shuffle(item.a);
-    const k = await UI.choose(ans.map(a => a[0]));
-    const [, score, expr] = ans[k];
-    await talk(id, expr, score >= 3 ? H.react.good : score >= 0 ? H.react.mid : H.react.bad, 'casual');
-    total += Math.round(score * 0.7);
-  }
+  total += Math.round((await anyTalk(id, H.qs, { outfit: 'casual', noCue: true })) * 0.8);
   total += rnd(0, 1);
   const [eline, eex] = total >= 7 ? H.end.good : total >= 2 ? H.end.normal : H.end.bad;
   await UI.goto(spot.bg, { season: season(d.m) });
