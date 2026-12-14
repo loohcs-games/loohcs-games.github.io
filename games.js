@@ -40,6 +40,7 @@ window.GAMES = [
   { id: "ishiritsu0-web-3", title: "もしもの世界史", date: "2026-12-10 14:43", updated: "2026-12-10 16:31", description: "紀元前500年から2026年まで、ローマや中国など実在の国（または地図の好きな地域）を導いて、史実とちがう世界史をつくる歴史シミュレーション。地図をクリックして農業・研究・兵器の購入・侵攻・外交の指示を出し、「次のターン ▶」で進める。音なし" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
+  { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },
   
   // ---- komasauna ----
   // { id: "komasauna", title: "ゲームの名前", author: "komasauna", description: "ひとこと説明" },
