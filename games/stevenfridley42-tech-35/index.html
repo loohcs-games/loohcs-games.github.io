@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ナイルの村とピラミッド</title>
+<link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="top">
+  <div class="brand" id="menuBtn" title="メニュー">𓉴 ナイルの村とピラミッド</div>
+  <div class="when"><span id="season"></span><span id="date"></span><span id="flood"></span></div>
+  <div id="resbar"></div>
+  <div class="people"><span id="pop"></span><span id="mor"></span><span id="pyrmini"></span></div>
+  <div id="speed"></div>
+</div>
+<div id="sysmenu">
+  <button data-sys="save">記録する</button>
+  <button data-sys="help">操作のしかた</button>
+  <button data-sys="tut">チュートリアルをはじめから</button>
+  <button data-sys="adv">ヘミウヌの助言 入/切</button>
+  <button data-sys="movie">はじまりのムービー</button>
+  <button data-sys="new">はじめから</button>
+  <a class="back" href="../../">← ゲーム一覧にもどる</a>
+</div>
+
+<div id="advisor"></div>
+<div id="log"></div>
+<div id="hint"></div>
+<div id="toast"></div>
+
+<div id="panel"><button id="closePanel">×</button><div id="panelBody"></div></div>
+
+<div id="bottom">
+  <div id="tabs"></div>
+  <div id="items"></div>
+</div>
+<canvas id="mini" width="220" height="112" title="クリックでその場所へ"></canvas>
+
+<div id="help">
+  <div class="box">
+    <h2>操作のしかた</h2>
+    <p><b>ドラッグ</b>：地図を動かす　<b>ホイール</b>：拡大・縮小　<b>WASD / 矢印</b>：移動</p>
+    <p><b>下のボタン</b>で建物を選び、地図をクリックして置く（続けて置ける）。<b>右クリック / Esc</b>でやめる。</p>
+    <p><b>建物をクリック</b>：くわしい情報と働き手の上限。<b>ピラミッド予定地をクリック</b>：現場の組の人数を決める。</p>
+    <p><b>スペース</b>：一時停止　<b>1〜5</b>：速さ</p>
+    <h3>1年の流れ</h3>
+    <p>アケト（増水期）：畑が水に沈む。農民の手が空き、賦役の労働者も来る → ピラミッドの季節。<br>
+    ペレト（種まき期）：水が引いたら種まき。<br>シェムウ（収穫期）：刈り入れ。1年分の穀物を倉へ。</p>
+    <p class="c">（クリックで閉じる）</p>
+  </div>
+</div>
+<div id="event"><div class="evbox"><canvas id="evPic"></canvas><div class="evbody"><h3 id="evTitle"></h3><p id="evText"></p><div id="evCh"></div><div id="evRes"></div></div></div></div>
+<div id="coachArrow"></div><div id="coachRing"></div>
+<canvas id="movie"></canvas>
+<div id="movieUI">
+  <button id="mskip">スキップ ▶▶</button>
+  <div id="mch"></div>
+  <div id="msub"><span id="mwho"></span><div id="mtxt"></div><div class="mhint">クリックで次へ</div></div>
+</div>
+<div id="loading">ナイルの水を満たしています…</div>
+
+<script src="js/data.js?v=7"></script>
+<script src="js/sprites.js?v=7"></script>
+<script src="js/render.js?v=7"></script>
+<script src="js/life.js?v=7"></script>
+<script src="js/sim.js?v=7"></script>
+<script src="js/ui.js?v=7"></script>
+<script src="js/tutorial.js?v=7"></script>
+<script src="js/events.js?v=7"></script>
+<script src="js/villagers.js?v=7"></script>
+<script src="js/advice.js?v=7"></script>
+<script src="js/movie.js?v=7"></script>
+<script src="js/main.js?v=7"></script>
+</body>
+</html>
