@@ -82,7 +82,7 @@ qFinish = function (q, qual, msg, extra) {
   const p = G.p, R = q.reward;
   q.done = true; q.st = 9; q.q = clamp(qual, 0, 1); if (extra) Object.assign(q, extra);
   const money = Math.round(R.money * (q.fake ? .3 : .75 + q.q * .35)), relic = !q.fake && R.relic && !p.items.includes(R.relic) ? R.relic : null, fame0 = p.fame;
-  p.money += money; if (relic) p.items.push(relic); p.fame += q.fake ? 0 : R.fame; if (q.from.npc) N(q.from.npc).aff += q.fake ? -5 : 10;
+  p.money += money; if (p._prev) p._prev.money += money; /* 謝礼は収入の3割減（balance.js）の対象外 */ if (relic) p.items.push(relic); p.fame += q.fake ? 0 : R.fame; if (q.from.npc) N(q.from.npc).aff += q.fake ? -5 : 10;
   p.jobs = (p.jobs || []).filter(x => x !== q); p.jobsDone = p.jobsDone || [];
   p.jobsDone.push({ item: q.item, type: q.type, from: q.from.name, money, relic, fake: !!q.fake, at: G.slot || 0 });
   log(`依頼を果たした：${q.from.name}「${q.item}」（謝礼 ${money}F${relic ? `・名品「${relicOf(relic).name}」` : ''}）`);

@@ -370,7 +370,7 @@ const GALEN = [
   { o: 'kidney', t: '腎臓は左右に一つずつある', ok: true, s: '腎臓は左右に一つずつ。書物どおりだ。（右が少し低い）' },
   { o: 'lung', t: '肺は左右に分かれ、左のほうが小さい', ok: true, s: '肺は左右に分かれ、心臓のある左のほうが小さい。書物どおりだ。' },
 ];
-const ORG = { brain: ['脳', 150, 38, 26, 18], jaw: ['下顎', 150, 82, 18, 8], sternum: ['胸骨', 150, 150, 8, 30], lung: ['肺', 150, 150, 52, 34], heart: ['心臓', 160, 168, 14, 13], liver: ['肝臓', 132, 222, 30, 16], kidney: ['腎臓', 150, 262, 40, 10] };
+const ORG = { lung: ['肺', 150, 160, 0, 0], brain: ['脳', 150, 38, 26, 18], jaw: ['下顎', 150, 84, 20, 8], sternum: ['胸骨', 150, 152, 9, 34], heart: ['心臓', 172, 178, 15, 14], liver: ['肝臓', 128, 228, 32, 16], kidney: ['腎臓', 150, 268, 44, 11] };
 function mgDissect(o, cb) {
   const p = G.p, cl = shuf([...shuf(GALEN.filter(g => !g.ok)).slice(0, 3), pick(GALEN.filter(g => g.ok))]);
   let cand = 3 + (p.stats.obs >= 45 ? 1 : 0); const seen = {}, ans = {}; let done = false;
@@ -378,10 +378,10 @@ function mgDissect(o, cb) {
   const $s = s => el.querySelector(s);
   function draw(msg) {
     $s('.dsbody').innerHTML = `<rect width="300" height="330" fill="#2a2018"/><ellipse cx="150" cy="45" rx="34" ry="40" fill="#d8b898"/><rect x="138" y="82" width="24" height="18" fill="#d8b898"/><path d="M80 100 Q150 90 220 100 L210 300 Q150 316 90 300Z" fill="#d8b898"/>` +
-      Object.entries(ORG).map(([k, [n, x, y, w, h]]) => `<g class="org ${seen[k] ? 'seen' : ''}" data-o="${k}"><ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${{ brain: '#e0a8a0', jaw: '#e8e0c8', sternum: '#f0e8d0', lung: '#c88080', heart: '#a02a2a', liver: '#7a2a20', kidney: '#8a3a30' }[k]}" opacity="${k === 'lung' ? .7 : .95}"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" fill="#fff">${n}</text></g>`).join('');
+      Object.entries(ORG).map(([k, [n, x, y, w, h]]) => `<g class="org ${seen[k] ? 'seen' : ''}" data-o="${k}">${k === 'lung' ? '<ellipse cx="112" cy="160" rx="30" ry="40" fill="#c88080"/><ellipse cx="188" cy="160" rx="30" ry="40" fill="#c88080"/><text x="105" y="150" text-anchor="middle" font-size="12" fill="#fff">肺</text><text x="195" y="150" text-anchor="middle" font-size="12" fill="#fff">肺</text>' : `<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${{ brain: '#e0a8a0', jaw: '#e8e0c8', sternum: '#f0e8d0', heart: '#a02a2a', liver: '#7a2a20', kidney: '#8a3a30' }[k]}"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" fill="${k === 'jaw' || k === 'sternum' ? '#3a2a1a' : '#fff'}" ${k === 'sternum' ? 'writing-mode="tb"' : ''}>${n}</text>`}</g>`).join('');
     $s('.dscand').innerHTML = `${msg ? `<div class="parch">${msg}</div>` : ''}ろうそく ${'🕯'.repeat(cand)}（調べるたびに1本）`;
     el.querySelectorAll('.org').forEach(g => g.onclick = () => { const k = g.dataset.o; if (seen[k]) return; if (cand <= 0) return toast('ろうそくが尽きた。あとは記憶で判断するしかない。'); cand--; const G2 = GALEN.find(x => x.o === k); seen[k] = G2.s; draw(`<b>${ORG[k][0]}</b>：${G2.s}`); });
-    $s('.dscl').innerHTML = cl.map((c, j) => `<div class="dsc"><div>「${c.t}」${seen[c.o] ? `<small>→ 見た：${seen[c.o]}</small>` : ''}</div><div><button class="btn sm ${ans[j] === true ? 'on' : ''}" data-a="${j}|1">書物どおり</button><button class="btn sm ${ans[j] === false ? 'on' : ''}" data-a="${j}|0">書物とちがう</button></div></div>`).join('');
+    $s('.dscl').innerHTML = cl.map((c, j) => `<div class="dsx"><div>「${c.t}」${seen[c.o] ? `<small>→ 見た：${seen[c.o]}</small>` : ''}</div><div><button class="btn sm ${ans[j] === true ? 'on' : ''}" data-a="${j}|1">書物どおり</button><button class="btn sm ${ans[j] === false ? 'on' : ''}" data-a="${j}|0">書物とちがう</button></div></div>`).join('');
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const [j, v] = b.dataset.a.split('|'); ans[j] = v === '1'; draw(); });
   }
   $s('.dsgo').onclick = () => {
