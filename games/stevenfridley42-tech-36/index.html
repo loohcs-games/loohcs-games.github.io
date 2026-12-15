@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d1321">
+<title>OPEN WORLD HUNTERS</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="preview" class="preview"></canvas>
+
+<!-- タイトル -->
+<section id="scr-title" class="screen">
+  <div class="title-wrap">
+    <div class="logo"><span>OPEN WORLD</span><b>HUNTERS</b></div>
+    <p class="tag">学校や巨大な街で、鬼から逃げきれ。ロッカーに隠れて、屋根に登って、乗り物で走れ！</p>
+    <label class="namebox">名前 <input id="in-name" maxlength="12" placeholder="プレイヤー名"></label>
+    <div class="cos-title">着ぐるみを選ぶ</div>
+    <div class="costumes"></div>
+    <div class="menu">
+      <button id="bt-solo" class="big solo">ひとりで遊ぶ<small>AIのボットとすぐ対戦</small></button>
+      <button id="bt-play" class="big">みんなで遊ぶ<small>空いているルームに入る</small></button>
+      <button id="bt-create">ルーム作成</button>
+      <div class="joinrow"><input id="in-code" maxlength="4" placeholder="コード" autocapitalize="characters"><button id="bt-join">ルーム参加</button></div>
+      <button id="bt-settings" class="ghost">設定</button>
+      <button id="bt-howto" class="ghost">遊び方</button>
+    </div>
+    <p class="conn"><a href="../../" style="color:#cfe9ff">← ゲーム一覧にもどる</a></p>
+    <p id="conn-state" class="conn">サーバーに接続中…</p>
+  </div>
+</section>
+
+<!-- ひとりで遊ぶ -->
+<section id="scr-solo" class="screen hidden">
+  <div class="panel">
+    <h2>ひとりで遊ぶ（AIと対戦）</h2>
+    <p class="small">ボットで人数をうめて、すぐに試合が始まります。</p>
+    <label>マップ <select id="solo-map"><option value="school">学校（3階建て・せまくてドキドキ）</option><option value="city">街（16の街・広い）</option></select></label>
+    <label>役 <select id="solo-role"><option value="runner">逃走者（逃げる）</option><option value="hunter">鬼（つかまえる）</option><option value="any">おまかせ</option></select></label>
+    <label>人数（自分＋ボット） <select id="solo-fill"><option value="5">5人</option><option value="6">6人</option><option value="8">8人</option><option value="10">10人</option></select></label>
+    <label>試合時間 <select id="solo-min"><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option></select></label>
+    <div class="row"><button id="solo-go" class="big">スタート</button><button id="solo-back" class="ghost">戻る</button></div>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section id="scr-settings" class="screen hidden">
+  <div class="panel">
+    <h2>設定</h2>
+    <label>カメラ感度 <input type="range" id="set-sens" min="0.3" max="2.5" step="0.1"></label>
+    <label>画質
+      <select id="set-quality"><option value="high">高（影＋光のエフェクト）</option><option value="mid">中（影あり）</option><option value="low">軽量（スマホ向け）</option></select>
+    </label>
+    <label>タッチ操作
+      <select id="set-touch"><option value="auto">自動</option><option value="on">常に表示</option><option value="off">表示しない</option></select>
+    </label>
+    <label>効果音
+      <select id="set-sound"><option value="on">あり</option><option value="off">なし</option></select>
+    </label>
+    <label>サーバーURL（空欄＝このページのサーバー）<input id="set-server" placeholder="例: wss://example.onrender.com"></label>
+    <div class="row"><button id="set-save">保存して戻る</button></div>
+  </div>
+</section>
+
+<!-- 遊び方 -->
+<section id="scr-howto" class="screen hidden">
+  <div class="panel howto">
+    <h2>遊び方</h2>
+    <p><b>逃走者</b>：制限時間まで1人でも逃げきればチームの勝ち。街でお金（HC）を拾って交換所でアイテムを買おう。</p>
+    <p><b>ひとりで遊ぶ</b>：タイトルの「ひとりで遊ぶ」から、役・人数・時間を選ぶとAIのボットとすぐ対戦できます。</p>
+    <p><b>鬼</b>：逃走者を全員捕まえたら勝ち。ミニマップに10秒ごとに逃走者の位置が出る。近づいて捕獲ボタン（2.5m以内）。</p>
+    <table>
+      <tr><th></th><th>PC</th><th>スマホ</th></tr>
+      <tr><td>移動</td><td>WASD または 矢印キー</td><td>左スティック</td></tr>
+      <tr><td>視点</td><td>マウス（クリックで固定）・トラックパッド／Q・Z（走るとカメラが自動で後ろにつく）</td><td>右側をドラッグ（走ると自動で後ろにつく）</td></tr>
+      <tr><td>ダッシュ</td><td>Shift（スタミナを使う）</td><td>ダッシュボタン／スティックを大きく倒す</td></tr>
+      <tr><td>ジャンプ／ブレーキ</td><td>Space</td><td>ジャンプボタン</td></tr>
+      <tr><td>乗る・降りる・買う</td><td>E</td><td>アクションボタン</td></tr>
+      <tr><td>捕獲（鬼）</td><td>F</td><td>捕獲ボタン</td></tr>
+      <tr><td>アイテム</td><td>1〜5</td><td>アイテム欄をタップ</td></tr>
+      <tr><td>全体マップ</td><td>M</td><td>ミニマップをタップ</td></tr>
+      <tr><td>隠れる（逃走者）</td><td>クローゼット・ゴミ箱・ロッカー・トイレの前で E</td><td>アクションボタン</td></tr>
+      <tr><td>はしご</td><td>はしごに向かって W（Spaceで手を離す）</td><td>はしごに向かってスティック</td></tr>
+      <tr><td>エモート・定型文</td><td>T</td><td>😀ボタン</td></tr>
+    </table>
+    <p><b>街の遊び</b>：家はぜんぶ中に入れる（裏の窓からジャンプで飛び出せる）。トランポリンで高く跳べて、すべり台はすべる。車でジャンプ台に乗ると空を飛ぶ。木箱は体当たりで壊れてお金が出ることも。パトカーは鬼専用。遊園地のゴーカート・牧場のトラクター・空港のカートにも乗れる。ピラミッドは階段で頂上まで、飛行機はタラップで翼の上に登れる。</p>
+    <p><b>学校マップ</b>：3階建ての校舎＋屋上＋体育館。階段は両端（東・西）にある。教室のロッカー・トイレの個室・保健室のカーテン・下駄箱のかげに隠れられる。体育館のはしごで2階ギャラリー、屋上の給水塔にも登れる。廊下ではスケボー・キックボード、体育館ではゴーカートに乗れる。ミニマップは今いる階を表示（↑↓は上や下の階）。</p>
+    <p class="small">試合で拾ったHC・買ったアイテムは試合終了ですべてリセット。次の試合には持ち越せません。</p>
+    <div class="row"><button id="howto-back">戻る</button></div>
+  </div>
+</section>
+
+<!-- ロビー -->
+<section id="scr-lobby" class="screen hidden">
+  <div class="panel lobby">
+    <div class="lobby-head">
+      <div><small>ルームコード</small><div id="lb-code" class="code">----</div></div>
+      <div class="count"><b id="lb-count">0</b><small>/10人</small></div>
+    </div>
+    <p class="small">友達にこのコードを伝えて「ルーム参加」してもらおう。5人に足りない分はボットが入ります。</p>
+    <ul id="lb-players" class="plist"></ul>
+    <details class="lb-cos"><summary>着ぐるみを変える</summary><div class="costumes"></div></details>
+    <div id="lb-host" class="hostset">
+      <label>マップ <select id="lb-map"><option value="school">学校（3階建て）</option><option value="city">街（16の街）</option></select></label>
+      <label>ボットで何人まで埋める <select id="lb-fill"></select></label>
+      <label>試合時間 <select id="lb-min"><option value="5" class="short">5分</option><option value="10" class="short">10分</option><option value="15">15分</option><option value="18">18分</option><option value="20">20分</option><option value="3">3分（テスト）</option></select></label>
+      <label class="solo-only">自分の役 <select id="lb-role"><option value="any">おまかせ</option><option value="runner">逃走者</option><option value="hunter">鬼</option></select></label>
+      <label>鬼の人数 <select id="lb-hunters"><option value="0">自動</option><option value="1">1人</option><option value="2">2人</option></select></label>
+    </div>
+    <p id="lb-info" class="small"></p>
+    <div class="row">
+      <button id="lb-leave" class="ghost">退出</button>
+      <button id="lb-ready">準備完了</button>
+      <button id="lb-start" class="big" disabled>試合開始</button>
+    </div>
+  </div>
+</section>
+
+<!-- ゲームHUD -->
+<section id="hud" class="hidden">
+  <div class="top">
+    <div id="hud-role" class="role">逃走者</div>
+    <div id="hud-time" class="time">15:00</div>
+    <div class="hc"><span id="hud-hc">0</span> HC</div>
+  </div>
+  <div id="hud-alive" class="alive"></div>
+  <canvas id="minimap" width="180" height="180"></canvas>
+  <div id="hud-mapnote" class="mapnote"></div>
+  <div id="hud-radar" class="radar hidden"></div>
+  <div class="bars">
+    <div class="bar"><i id="hud-stam"></i><span>スタミナ</span></div>
+    <div id="hud-fx" class="fx"></div>
+  </div>
+  <div id="hud-inv" class="inv"></div>
+  <div id="hud-hint" class="hint"></div>
+  <div id="hud-catch" class="catchbtn hidden">捕獲<small>F</small><i></i></div>
+  <div id="feed" class="feed"></div>
+  <div id="center-msg" class="center-msg"></div>
+  <div id="spec" class="spec hidden">
+    <div>観戦中：<b id="spec-name"></b></div>
+    <div class="row"><button id="spec-prev">◀</button><button id="spec-cheer">応援する</button><button id="spec-next">▶</button><button id="spec-emote">💬</button></div>
+  </div>
+  <div id="touch" class="touch hidden">
+    <div id="stick" class="stick"><i></i></div>
+    <div class="tbtns">
+      <button id="t-act" class="tb act">アクション</button>
+      <button id="t-run" class="tb">ダッシュ</button>
+      <button id="t-jump" class="tb">ジャンプ</button>
+      <button id="t-catch" class="tb catch hidden">捕獲</button>
+    </div>
+    <button id="t-emote" class="tb emo">😀</button>
+  </div>
+  <button id="t-menu" class="menubtn">☰</button>
+  <div id="hide-ov" class="hide-ov hidden"><div class="slit"></div><p>隠れています…（E／アクションで出る）</p></div>
+</section>
+
+<!-- 全体マップ -->
+<section id="bigmap" class="overlay hidden">
+  <canvas id="bigmap-cv" width="900" height="900"></canvas>
+  <div class="legend"><span class="lg shop">交換所</span><span class="lg rshop">ランダム交換所</span><span class="lg warp">転送施設</span><span class="lg ev">イベント</span><button id="bigmap-close">閉じる</button></div>
+</section>
+
+<!-- ショップ -->
+<section id="shop" class="overlay hidden">
+  <div class="panel shop">
+    <div class="shop-head"><h2 id="shop-name">交換所</h2><div class="hc"><span id="shop-hc">0</span> HC</div></div>
+    <p class="small warn">買い物中も試合は進んでいます！鬼に注意。</p>
+    <div id="shop-list" class="shop-list"></div>
+    <div class="shop-inv"><small>所持アイテム（<span id="shop-invn">0</span>/5）</small><div id="shop-inv"></div></div>
+    <p id="shop-msg" class="small"></p>
+    <div class="row"><button id="shop-close">閉じる（E）</button></div>
+  </div>
+</section>
+
+<!-- エモート・定型文 -->
+<section id="emote" class="overlay hidden">
+  <div class="panel emote">
+    <h2>エモート</h2>
+    <div id="emote-list" class="emote-list"></div>
+    <h2>定型文 <small class="small">（仲間と近くの人に届く）</small></h2>
+    <div id="phrase-list" class="phrase-list"></div>
+    <div class="row"><button id="emote-close" class="ghost">閉じる（Esc）</button></div>
+  </div>
+</section>
+
+<!-- ワープ先選択 -->
+<section id="warp" class="overlay hidden">
+  <div class="panel"><h2>転送先を選ぶ</h2><div id="warp-list" class="warp-list"></div><div class="row"><button id="warp-close" class="ghost">やめる</button></div></div>
+</section>
+
+<!-- ポーズメニュー -->
+<section id="pause" class="overlay hidden">
+  <div class="panel"><h2>メニュー</h2>
+    <p class="small">試合は止まりません。</p>
+    <div class="row col"><button id="pause-back">ゲームに戻る</button><button id="pause-howto" class="ghost">操作説明</button><button id="pause-quit" class="ghost">試合を抜ける</button></div>
+  </div>
+</section>
+
+<!-- リザルト -->
+<section id="scr-result" class="screen hidden">
+  <div class="panel result">
+    <h2 id="rs-title">逃走者チームの勝利！</h2>
+    <div class="rs-sum"><div><small>捕獲人数</small><b id="rs-caught">0</b></div><div><small>生存人数</small><b id="rs-surv">0</b></div></div>
+    <div class="tablewrap"><table id="rs-table"></table></div>
+    <p class="small">HC・アイテム・役割はすべてリセットされます。<span id="rs-back"></span></p>
+    <div class="row"><button id="rs-lobby">ロビーへ</button></div>
+  </div>
+</section>
+
+<div id="loading" class="loading hidden">ワールドを生成中…</div>
+<script>window.OWH_OFFLINE = true;</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
