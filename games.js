@@ -91,6 +91,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-30", title: "縄文ムラ物語", author: "stevenfridley42-tech", date: "2026-12-13 03:33", description: "縄文人になって森と海のほとりの小さなムラを育てる2Dドット絵・斜め見下ろしの村づくり＋狩りゲーム。狩り・採集・洞窟探検・ヌシ退治で村を大きくし、稲が伝わる弥生時代へ、そしてクニへ。長老のチュートリアルつき。セーブあり。PC のキーボード・マウス向け。音あり" },
   { id: "stevenfridley42-tech-31", title: "理性と信仰 ―ラティオ・エト・フィデス―", author: "stevenfridley42-tech", date: "2026-12-14 22:00", updated: "2026-12-15 10:25", description: "1310年のヨーロッパで学者か聖職者になり、研究して論文を出し、名声を上げる歴史シミュレーション。町を歩き、依頼の手紙で夜の館に忍び込み、家を建てる。WASD・マウスで操作。" },
   { id: "stevenfridley42-tech-32", title: "空気のつぶ 部屋の温度シミュレーター", author: "stevenfridley42-tech", date: "2026-12-15 00:53", description: "部屋の空気を色つきの粒で見せる、暖房・冷房と対流のシミュレーター。人の体力とおなかを見ながら、エアコン・カーテン・窓・ごはんで倒れないようにお世話する。グレードアップや1日の時間の流れもある。マウスで操作。" },
+  { id: "stevenfridley42-tech-33", title: "ELEMENT BREAKER エレメント・ブレイカー", author: "stevenfridley42-tech", date: "2026-12-15 20:53", description: "ボスを倒してその能力を奪う横スクロールアクション。4体のボスには相性があり、どこから攻略するかがカギ。スライディング・中ボス・ネジで強化するショップ・ランクあり。矢印キー＋Z/Xで操作（ゲームパッド対応）。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
