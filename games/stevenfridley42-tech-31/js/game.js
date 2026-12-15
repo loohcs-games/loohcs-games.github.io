@@ -143,7 +143,7 @@ function monthTick() {
     const n = N(d.id);
     if (!active(d.id) || n.disgraced || !d.fields.length) return;
     d.fields.forEach(f => {
-      n.prog[f] += d.ab / 100 * rnd(0.5, 2.1);
+      n.prog[f] += d.ab / 100 * rnd(0.5, 2.1) * .8;
       if (n.prog[f] >= 100 && n.disc[f] < TOPN) {
         n.prog[f] = 0; const i = n.disc[f]++;
         const sl = ['separate', 'reform'].includes(d.stance) ? 's' : 'h';
@@ -343,7 +343,7 @@ function npcAction() {
   if (scholar(d.id) && n.aff <= 28 && n.cowed <= 0 && chance(0.6)) {
     Q.push({ title: '公開批判', scene: 'lecture', npc: d.id, text: `${d.name}があなたの説を公然と批判している。\n\n「あの者の議論は穴だらけだ。権威にも理性にも経験にも支えられていない」`,
       choices: [
-        { label: '公開討論で反論する', fn: () => debate(d.id, '反論', win => { if (win) { p.fame += 10; n.aff -= 5; } else { p.fame = Math.max(0, p.fame - 10); } }) },
+        { label: '公開討論で反論する', fn: () => debate(d.id, '反論', win => { if (win) { p.fame += 5; n.aff -= 5; } else { p.fame = Math.max(0, p.fame - 10); } }) },
         { label: '無視する（名声-5）', fn: () => { p.fame = Math.max(0, p.fame - 5); } }] });
     return;
   }
@@ -586,7 +586,7 @@ function finishReview(f, i, ok) {
   if (!ok) { p.fame = Math.max(0, p.fame - 5); const d = p.drafts && p.drafts[dkey(f, i)]; if (d) d.fair = false; log(`論文『${discTitle(f, i)}』は${CITIES[city].name}で却下された。`); if (typeof talkReview === 'function') talkReview(f, i, false); Q.push({ title: '論文却下', scene: 'lecture', text: `『${discTitle(f, i)}』は却下された。（名声 -5）\n\n指摘を受けて書き直すことになった。研究室の「論文の推敲」で磨き直し、清書してもう一度出そう。` }); advance(15); return; }
   const taken = G.pub[f][i] && G.pub[f][i] !== 'player';
   const prestige = { paris: 1.3, oxford: 1.15 }[city] || 1;
-  const pq = paperQ(f, i), fame = Math.round((15 + i * 12 + p.stats.rhet / 10) * (taken ? 0.35 : 1) * prestige * (0.5 + pq / 100));
+  const pq = paperQ(f, i), fame = Math.round((8 + i * 6 + p.stats.rhet / 20) * (taken ? 0.35 : 1) * prestige * (0.5 + pq / 100));
   p.fame += fame; p.research[f].pub[i] = 2; if (p.drafts) delete p.drafts[dkey(f, i)]; if (typeof talkReview === 'function') talkReview(f, i, true); if (!G.pub[f][i]) G.pub[f][i] = 'player';
   p.influence[city] = (p.influence[city] || 0) + 5;
   let eff = `名声 +${fame}`;
@@ -607,13 +607,13 @@ function finishReview(f, i, ok) {
 // ---------- 都市コマンド ----------
 const CMD = {
   submit: { label: '論文を提出する', run: submitPaper },
-  teach: { label: '講義をする', days: 10, run: () => { const p = G.p; const g = Math.round((8 + Math.floor(p.fame / 30)) * 0.45); act(10, () => { p.money += g; p.fame += 2; p.influence[p.city] = (p.influence[p.city] || 0) + 3; addReason(p.city, isCleric() ? -1 : 1); stat('rhet', 0.6); toast(`講義をした（+${g}フローリン・影響力+3）`); }); } },
+  teach: { label: '講義をする', days: 10, run: () => { const p = G.p; const g = Math.round((8 + Math.floor(p.fame / 30)) * 0.45); act(10, () => { p.money += g; p.fame += teachFame(); p.influence[p.city] = (p.influence[p.city] || 0) + 3; addReason(p.city, isCleric() ? -1 : 1); stat('rhet', 0.6); toast(`講義をした（+${g}フローリン・影響力+3）`); }); } },
   quodlibet: { label: '任意討論会に出る', days: 15, cd: 3, run: () => {
     const p = G.p; const opps = NPCS.filter(d => cityHere(d.id) && scholar(d.id) && !N(d.id).disgraced);
     if (!opps.length) return toast('討論相手がいない。');
     const o = pick(opps); setCd('quodlibet', 3);
     showModal({ title: '任意討論会', scene: 'lecture', npc: o.id, text: `大講堂に学生と教師が詰めかけている。今日の論客は${o.name}。\n\n「${pick(['世界は永遠か？', '天使は同時に二か所にいられるか？', '神は過去を変えられるか？', '普遍は事物か名か？', '真空は存在しうるか？', '王は教皇に従うべきか？'])}」`,
-      choices: [{ label: '討論に挑む', fn: () => debate(o.id, '任意討論会', win => { passDays(15); if (win) { p.fame += 15; addReason(p.city, isCleric() ? -3 : 3); if (isCleric()) p.merit += 10; N(o.id).aff -= 4; toast('討論会で勝利！名声+15'); } else { p.fame = Math.max(0, p.fame - 5); toast('討論会で敗れた……'); } }) }, { label: 'やめる', cls: 'gray' }] });
+      choices: [{ label: '討論に挑む', fn: () => debate(o.id, '任意討論会', win => { passDays(15); if (win) { p.fame += 8; addReason(p.city, isCleric() ? -3 : 3); if (isCleric()) p.merit += 10; N(o.id).aff -= 4; toast('討論会で勝利！名声+15'); } else { p.fame = Math.max(0, p.fame - 5); toast('討論会で敗れた……'); } }) }, { label: 'やめる', cls: 'gray' }] });
   } },
   audience_france: { label: 'フランス王に謁見', run: () => audience('france') },
   audience_empire: { label: '皇帝に謁見', run: () => audience('empire') },
@@ -639,7 +639,7 @@ const CMD = {
   translate: { label: '翻訳を依頼する（30）', run: () => { const p = G.p; if (p.money < 30) return toast('お金が足りない。'); const f = p.field; act(20, () => { p.money -= 30; const g = f <= 4 ? 40 : 18; p.research[f].g1 = Math.min(150, p.research[f].g1 + g); stat('auth', 1); N('gerard').aff += 3; N('llull').aff += 3; toast(`アラビア語文献の翻訳：${FIELDS[f].name}の講読+${g}`); }); } },
   print: { label: '論文を印刷して頒布する（50）', run: () => {
     const p = G.p; if (!G.flags.printing) return toast('印刷術はまだ発明されていない。'); if (p.money < 50) return toast('お金が足りない。'); if (!totalPub()) return toast('発表済みの論文がない。'); if (cdLeft('print')) return toast(`次の印刷まであと${cdLeft('print')}か月。`);
-    setCd('print', 6); act(10, () => { p.money -= 50; p.printed++; const v = Math.min(6, 1 + totalPub() / 5); addAll(isCleric() ? -v : v); if (!isCleric()) { G.reform += 5; p.fame += 10; N('luther').aff += 5; } else p.merit += 10; log('論文を印刷し全ヨーロッパに頒布した。'); toast(`印刷頒布：全都市の理性度${isCleric() ? '-' : '+'}${v.toFixed(1)}`); });
+    setCd('print', 6); act(10, () => { p.money -= 50; p.printed++; const v = Math.min(6, 1 + totalPub() / 5); addAll(isCleric() ? -v : v); if (!isCleric()) { G.reform += 5; p.fame += 5; N('luther').aff += 5; } else p.merit += 10; log('論文を印刷し全ヨーロッパに頒布した。'); toast(`印刷頒布：全都市の理性度${isCleric() ? '-' : '+'}${v.toFixed(1)}`); });
   } },
   indulgence: { label: '贖宥状を売る', run: () => { const p = G.p; if (!isCleric()) return toast('聖職者でなければ売れない。'); if (p.rank < 2) return toast('司教以上でなければならない。'); if (cdLeft('indulgence')) return toast('売り歩いたばかりだ。'); setCd('indulgence', 4); act(10, () => { const g = 60 + p.rank * 20; p.money += g; G.reform += 8; p.merit += 5; toast(`贖宥状を売った（+${g}フローリン・改革の機運+8）`); }); } },
   preach_people: { label: '民衆に説教する', days: 10, run: () => { const p = G.p; act(10, () => { if (isCleric()) { addReason(p.city, -3); p.merit += 4; toast('民衆に信仰を説いた（理性度-3）'); } else { addReason(p.city, 5); G.reform += 3; p.susp += 5; N('hus').aff += 3; toast('民衆に教会批判を説いた（理性度+5・嫌疑+5）'); } }); } },
@@ -741,7 +741,7 @@ function npcCmds(id) {
     const common = d.fields;
     c.push({ label: '共同研究（友好度55以上）', disabled: n.aff < 55, fn: () => chooseField(common, f => act(10, () => { const r = p.research[f]; const g = 15 + d.ab / 8; r.g1 = Math.min(150, r.g1 + g); r.g2 = Math.min(150, r.g2 + g); n.prog[f] += 10; n.aff += 3; toast(`${d.name}と${FIELDS[f].name}を共同研究（+${Math.round(g)}）`); })) });
     c.push({ label: '論文を献呈する', disabled: !totalPub(), fn: () => { const m = (d.stance === 'separate' || d.stance === 'reform') === (slant() === 's') ? 10 : 4; n.aff += m + (id === 'luther' && slant() === 's' ? 6 : 0); passDays(3); toast(`論文を献呈した（友好度+${m}）`); } });
-    c.push({ label: '公開批判する（討論）', fn: () => debate(id, '公開批判', win => { passDays(10); n.aff -= 15; if (win) { p.fame += 10; d.fields.forEach(f => n.prog[f] = Math.max(0, n.prog[f] - 20)); if (!isCleric() && d.stance === 'church') { p.church -= 8; p.susp += 5; } if (isCleric()) p.merit += 5; toast('論破した！名声+10'); } else { p.fame = Math.max(0, p.fame - 8); toast('逆にやり込められた……'); } }) });
+    c.push({ label: '公開批判する（討論）', fn: () => debate(id, '公開批判', win => { passDays(10); n.aff -= 15; if (win) { p.fame += 5; d.fields.forEach(f => n.prog[f] = Math.max(0, n.prog[f] - 20)); if (!isCleric() && d.stance === 'church') { p.church -= 8; p.susp += 5; } if (isCleric()) p.merit += 5; toast('論破した！名声+10'); } else { p.fame = Math.max(0, p.fame - 8); toast('逆にやり込められた……'); } }) });
     c.push({ label: '写本を盗む（妨害）', fn: () => act(10, () => {
       const f = pick(d.fields); if (chance(0.45 + p.stats.obs / 300)) { n.prog[f] = Math.max(0, n.prog[f] - 40); p.research[f].g1 = Math.min(150, p.research[f].g1 + 20); p.secrets++; toast(`${d.name}の${FIELDS[f].name}のノートを盗んだ（相手の研究-40・自分の講読+20）`); }
       else { n.aff -= 40; p.fame = Math.max(0, p.fame - 15); p.secrets++; Q.push({ title: '発覚', npc: id, text: `写本を盗もうとしたところを見つかった！\n「恥を知れ！」\n\n${d.name}の友好度-40、名声-15。噂はすぐに広まるだろう。` }); }

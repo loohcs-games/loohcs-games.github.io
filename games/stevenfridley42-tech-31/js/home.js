@@ -1,11 +1,11 @@
 // ===== 第15段階：自分の住まい。最初は借り部屋、お金をためて家を買い、増築して研究を強くする =====
-const HOME_RENT = 3, HOME_PRICE = 180;
+const HOME_RENT = 3, HOME_PRICE = 280;
 const HOME_UP = {
-  study: { name: '書斎の改装', cost: 90, desc: '家での研究がすべて1.25倍' },
-  library: { name: '書庫', cost: 120, desc: '研究室の「道具」の台が1つ増える（どこで研究しても）' },
-  observatory: { name: '屋上の観測台', cost: 100, desc: '家での観察が1.6倍' },
-  oratory: { name: '祈りの小部屋', cost: 70, desc: '家での瞑想が1.5倍' },
-  bed: { name: '上等な寝台', cost: 60, desc: '家で休むと、回復が1.6倍' },
+  study: { name: '書斎の改装', cost: 140, desc: '家での研究がすべて1.25倍' },
+  library: { name: '書庫', cost: 180, desc: '研究室の「道具」の台が1つ増える（どこで研究しても）' },
+  observatory: { name: '屋上の観測台', cost: 150, desc: '家での観察が1.6倍' },
+  oratory: { name: '祈りの小部屋', cost: 110, desc: '家での瞑想が1.5倍' },
+  bed: { name: '上等な寝台', cost: 90, desc: '家で休むと、回復が1.6倍' },
 };
 function homeOf() { const p = G && G.p; if (!p) return null; if (!p.home) p.home = { city: p.city, own: false, ups: [], spent: 0 }; return p.home; }
 function homeHas(k) { const h = homeOf(); return !!(h && h.own && h.ups.includes(k)); }
