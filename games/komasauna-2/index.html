@@ -1,0 +1,1202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ボールふえるブロック</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #0d1020; color: #e8ecf6;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    overflow: hidden; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #hud { background: #161a30; border-bottom: 1px solid #2a3050; padding: 6px 12px; display: flex; flex-direction: column; gap: 5px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .stats { flex: 1; display: grid; grid-template-columns: auto 1fr auto auto; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat b { font-size: 16px; color: #fff; }
+  .stat small { color: #8c94b4; }
+  #maxTag { color: #ffcf4a; font-weight: 700; font-size: 11px; margin-left: 3px; visibility: hidden; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  .seg { display: flex; border: 1px solid #3a4270; border-radius: 8px; overflow: hidden; }
+  button {
+    font: inherit; font-size: 14px; color: #e8ecf6; background: #232a4a; border: 0;
+    padding: 6px 10px; cursor: pointer; min-height: 32px;
+  }
+  .seg button + button { border-left: 1px solid #3a4270; }
+  .seg button.on { background: #4a6cf0; color: #fff; font-weight: 700; }
+  .solo { border: 1px solid #3a4270; border-radius: 8px; }
+  a.back { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 10px; font-size: 14px; color: #e8ecf6; background: #232a4a; border: 1px solid #3a4270; border-radius: 8px; text-decoration: none; white-space: nowrap; }
+  a.back:active { filter: brightness(1.3); }
+  a.back:focus-visible { outline: 2px solid #ffd75a; outline-offset: 1px; }
+  button:active { filter: brightness(1.3); }
+  button:focus-visible { outline: 2px solid #ffd75a; outline-offset: 1px; }
+  #bombChip { font-size: 15px; color: #fff; cursor: pointer; font-weight: 700; padding: 4px 10px; border-radius: 8px; background: #3a1f2a; border: 1px solid #7a3446; font-variant-numeric: tabular-nums; }
+  #bombChip.empty { opacity: .45; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .overlay {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 10, 24, .62); padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .card {
+    width: 100%; max-width: 340px; text-align: center; display: flex; flex-direction: column; gap: 10px;
+    background: #171c36; border: 1px solid #343c6c; border-radius: 14px; padding: 18px 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.5);
+  }
+  .card h1 { margin: 0; font-size: 34px; letter-spacing: 1px; }
+  .card h2 { margin: 0; font-size: 15px; color: #aab3d6; font-weight: 600; }
+  .card p { margin: 0; color: #cfd5ea; font-size: 14px; line-height: 1.6; }
+  .card .big { font-size: 26px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+  .card button.main { background: #4a6cf0; border-radius: 10px; padding: 10px 22px; font-size: 16px; font-weight: 700; align-self: center; }
+  .gold { color: #ffd75a; text-shadow: 0 0 18px rgba(255, 200, 60, .6); }
+  .red { color: #ff7a6a; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; text-align: left; font-size: 12.5px; color: #cfd5ea; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .sw { width: 22px; height: 11px; border-radius: 2px; flex: none; display: inline-block; }
+  .tip { font-size: 12.5px; color: #9aa3c8; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="row">
+      <div class="stats">
+        <div class="stat"><small>ステージ</small> <b id="stageNo">1</b></div>
+        <div class="stat"><small>スコア</small> <b id="score">0</b></div>
+        <div class="stat"><small>ボール</small> <b id="ballCount">1</b><small id="ballMax"></small><span id="maxTag">MAX</span></div>
+        <div class="stat"><small>壁</small> <b id="blockCount">0</b></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="controls">
+        <div class="seg" id="speedSeg">
+          <button data-speed="1" class="on">1x</button>
+          <button data-speed="2">2x</button>
+          <button data-speed="4">4x</button>
+        </div>
+        <button id="bombChip" title="ボム：バーの真上の壁を爆破（キー B）">💣 ×3</button>
+      </div>
+      <div class="controls">
+        <a class="back" href="../../">← 一覧</a>
+        <button class="solo" id="soundBtn" title="効果音">🔊</button>
+        <button class="solo" id="resetBtn">さいしょから</button>
+      </div>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+
+    <div class="overlay" id="readyOv">
+      <div class="card">
+        <h2 id="readyShape">なみなみ</h2>
+        <h1>STAGE <span id="readyNo">1</span></h1>
+        <p>ボム ×<b id="readyBombs">3</b>（時間制限なし）</p>
+        <div class="legend">
+          <span><i class="sw" style="background:linear-gradient(90deg,#fff1a8,#f5c542,#c08a12)"></i>金：ボール +5</span>
+          <span><i class="sw" style="background:#d9473c"></i>赤：ばくはつ</span>
+          <span><i class="sw" style="background:#33b878"></i>緑：ボム +1 個</span>
+          <span><i class="sw" style="background:linear-gradient(180deg,#e9edf5,#8a92a8)"></i>鉄：こわれない</span>
+        </div>
+        <p class="tip"><b>金色のボールを落としたらゲームオーバー！</b><br>白いボールは増えたぶん、落ちてもOK。<br>スマホ：指で左右にドラッグ ／ PC：マウス or ← →<br>💣ボタンでバーの真上の壁をばくはかい！<br><b>光るあなにボールがハマると一気に増殖！</b></p>
+        <button class="main" id="startBtn">スタート</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="clearOv">
+      <div class="card">
+        <h1 class="gold" id="clearTitle">STAGE CLEAR!</h1>
+        <p id="clearDetail"></p>
+        <div class="big" id="clearScore"></div>
+        <button class="main" id="nextBtn">次のステージへ</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="overOv">
+      <div class="card">
+        <h1 class="red" id="overTitle">GAME OVER</h1>
+        <p id="overDetail"></p>
+        <div class="big" id="overScore"></div>
+        <p id="overBest"></p>
+        <button class="main" id="againBtn">もういちど</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== 設定（ここを変えると遊び方が変わります） =====================
+const NORMAL_BONUS   = 2;     // 通常の壁を壊したときに増えるボール数
+const SPECIAL_BONUS  = 5;     // 特殊な壁（金色）を壊したときに増えるボール数
+const SPECIAL_RATE   = 0.1;   // 特殊な壁（金色）の出現率（0〜1）
+const STAGES         = 3;     // ステージの数（最後のステージをクリアするとゲームクリア）
+const HP_MIN         = 4;     // ステージ 1 の壁の耐久値の最小（いちばん下の段あたり）
+const HP_MAX         = 13;    // ステージ 1 の壁の耐久値の最大（いちばん上の段あたり）
+const HP_STEP        = 2;     // ステージが 1 進むごとに耐久値の最大が増える量
+const INITIAL_BALLS  = 1;     // 各ステージの最初のボール数
+const BALL_SPEED     = 240;   // ボールの速さ（1x のとき、px/秒）
+const MAX_BALLS      = 500;   // ボール数の上限（これ以上は増えない）
+const BALL_RADIUS    = 5;     // ボールの半径（px）
+
+const PADDLE_W       = 0.2;    // バーの幅（画面の幅に対する割合）
+const PADDLE_BOUNCE  = 1.0;   // バーの端に当たったときの最大の曲がり角（ラジアン。大きいほど横にはねる）
+const TOUCH_GAIN     = 1.5;   // 指でドラッグしたときのバーの動きの倍率
+const KEY_SPEED      = 650;   // キーボード（← →）でバーを動かす速さ（px/秒）
+
+const BOMBS_PER_STAGE = 3;    // 各ステージで使えるボムの数（画面タップで使う）
+const BOMB_RADIUS    = 2.2;   // ボムの爆発の半径（壁の幅いくつ分か）
+const BOMB_DAMAGE    = 5;     // ボムが壁に与えるダメージ
+const BOMB_BLOCK_RATE  = 0.06;  // 赤い「ばくはつ壁」の出現率
+const PLUS_BLOCK_RATE = 0.04;   // 緑の「ボム +1 の壁」の出現率
+const PLUS_BOMBS     = 1;     // 緑の壁を壊したときに増えるボムの数
+const STEEL_RATE     = 0.07;  // ステージ 1 の「鉄の壁」（こわれない）の割合。ステージごとに少し増える
+const COMBO_TIME     = 0.8;   // この秒数以内に次の壁を壊すとコンボがつながる
+
+const BLOCK_AREA     = 0.62;  // 画面の上から何割を壁の場所にするか
+const GRID_DIVISOR   = 11;    // 画面の短い辺を何列に分けるか（大きいほど壁が多い）
+const BLOCK_ASPECT   = 0.3;   // 壁の「高さ ÷ 幅」（小さいほど細長い壁）
+const WONKY          = 0.85;  // 壁のゆがみ具合（0 = まっすぐ 〜 1 = かなりゆがむ）
+const MAX_PARTICLES  = 1500;  // パーティクルの上限
+const FX             = 1;     // 演出の強さ（0.5 = ひかえめ ／ 1 = ふつう ／ 2 = もりもり）
+const MAX_SHARDS     = 450;   // 壁のかけらの数の上限
+
+const HOLES_PER_STAGE = 4;    // 各ステージに作る「穴」（下に口があるたて長のくぼみ）の数
+const HOLE_BONUS     = 10;    // ボールが穴にハマったときに一気に増えるボールの数
+const HOLE_SCORE     = 500;   // 穴にハマったときのスコア
+const HOLE_STAY      = 0.12;  // 穴の中に何秒いると「ハマった」になるか
+const HOLE_CEIL      = 4;     // 穴の天井までの深さ（壁何段分まで）
+const HOLE_COOLDOWN  = 3;     // 同じ穴がもう一度発動するまでの秒数
+
+const STALL_TIME     = 10;    // 壁が 1 個も壊れない時間がこの秒数つづくと、ボールが少ないとき助けのボールが出る
+const STALL_BALLS    = 40;    // ボールがこの数より少ないときだけ助ける
+const STALL_HELP     = 8;     // 助けのボールの数
+const HINT_WALLS     = 6;     // 残りの壁がこの数以下になったら、その壁をチカチカ光らせる
+// ==============================================================================
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+
+// 壁の種類
+const K_NORMAL = 0, K_GOLD = 1, K_BOMB = 2, K_PLUS = 3, K_STEEL = 4;
+
+// ---------- 状態 ----------
+let W = 0, H = 0, CW = 40, CH = 18, COLS = 0, ROWS = 0;   // CW/CH = 1 マスの幅/高さ
+let hp, maxHp, kind, flash, vox, voy;                     // グリッド（1 マス = 1 ブロック）と、ゆがみ用の頂点ずれ
+let remaining = 0;
+const bx = new Float32Array(MAX_BALLS), by = new Float32Array(MAX_BALLS);
+const bvx = new Float32Array(MAX_BALLS), bvy = new Float32Array(MAX_BALLS);
+let nBalls = 0;
+let particles = [], texts = [], rings = [], booms = [];
+let shards = [], banners = [], trail = [];                 // 壁のかけら・大きな文字・金のボールのしっぽ
+let sinceBreak = 0;
+let flashA = 0, flashRGB = '255,255,255', hitStop = 0, confetti = 0;
+let speedMul = 1, gameTime = 0, shake = 0;
+let state = 'ready';                    // ready / play / clear / over
+let stageNo = 1, score = 0, best = 0, stageTime = 0, bombs = BOMBS_PER_STAGE;
+let combo = 0, comboTimer = 0, maxCombo = 0, stageName = '';
+let padX = 0, PW = 80, PH = 12, PY = 0, padFlash = 0;     // バー（中心 x / 幅 / 厚み / 上面の y）
+let held = true, holdLeft = Infinity;       // held: ボールがバーの上で待っている
+const bdead = new Uint8Array(MAX_BALLS);                   // 下に落ちたボール（フレームの最後に取り除く）
+const bhole = new Float32Array(MAX_BALLS);                  // 穴の中にいる時間
+let holeCool = new Float32Array(1);                        // 穴ごとの「さっき発動した」時刻
+const bgold = new Uint8Array(MAX_BALLS);                   // 1 = 金色のボール（落とすとゲームオーバー）。ほかは白（落ちてもOK）
+const keys = { left: false, right: false };
+let view = { s: 1, ox: 0, oy: 0 };
+let dpr = 1;
+
+try { best = +localStorage.getItem('ballBreakerBest') || 0; } catch (e) { best = 0; }
+function saveBest() {
+  if (score > best) { best = score; try { localStorage.setItem('ballBreakerBest', String(best)); } catch (e) {} }
+}
+
+// ---------- 効果音（Web Audio） ----------
+let actx = null, master = null, noiseBuf = null, soundOn = true, lastSnd = 0, lastBoom = 0;
+function unlockAudio() {
+  if (!actx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    actx = new AC();
+    master = actx.createGain(); master.gain.value = 0.22; master.connect(actx.destination);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.6, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+const audioOk = () => soundOn && actx && actx.state === 'running';
+function tone(freq, t0, dur, type, vol, slide = 0.6) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  o.frequency.exponentialRampToValueAtTime(freq * slide, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function playBreak(k) {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  if (k === K_GOLD) {                    // 特殊壁：高いキラキラ音（間引かない）
+    [1318, 1760, 2349].forEach((f, i) => tone(f, now + i * 0.055, 0.22, 'triangle', 0.5));
+  } else if (k === K_PLUS) {
+    tone(988, now, 0.15, 'sine', 0.4, 1); tone(1319, now + 0.09, 0.2, 'sine', 0.4, 1);
+  } else {
+    if (now - lastSnd < 0.035) return;   // 大量に壊れたときは間引く
+    lastSnd = now;
+    const SC = [0, 2, 4, 7, 9], st = Math.min(combo, 34), note = SC[st % 5] + 12 * Math.floor(st / 5);   // コンボが続くほど音が高くなる
+    const f = 262 * Math.pow(2, note / 12);
+    tone(f, now, 0.13, 'square', 0.2);
+    tone(f / 2, now, 0.1, 'triangle', 0.35);
+  }
+}
+function playBoom(big) {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  if (now - lastBoom < 0.06) return;
+  lastBoom = now;
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(big ? 1400 : 1000, now);
+  f.frequency.exponentialRampToValueAtTime(80, now + 0.5);
+  g.gain.setValueAtTime(big ? 0.9 : 0.6, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+  src.connect(f); f.connect(g); g.connect(master); src.start(now); src.stop(now + 0.55);
+  tone(big ? 90 : 120, now, 0.35, 'sine', 0.6, 0.4);
+}
+let lastPad = 0;
+function playPaddle() {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  if (now - lastPad < 0.05) return;
+  lastPad = now;
+  tone(520 + Math.random() * 60, now, 0.07, 'triangle', 0.3, 1.3);
+}
+function playFanfare(level) {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  [523, 659, 784, 1047, 1319, 1568].slice(0, 3 + level).forEach((f, i) => { tone(f, now + i * 0.06, 0.25, 'triangle', 0.4, 1.02); tone(f * 2, now + i * 0.06, 0.18, 'sine', 0.15, 1); });
+  tone(98, now, 0.45, 'sine', 0.6, 0.5);
+}
+function playJingle(up) {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  const notes = up ? [523, 659, 784, 1047] : [440, 370, 311, 262];
+  notes.forEach((f, i) => tone(f, now + i * 0.12, 0.25, up ? 'triangle' : 'square', 0.35, up ? 1 : 0.95));
+}
+
+// ---------- ステージの形づくり ----------
+const SHAPES = [
+  { name: 'なみなみ', fn: shapeWave },
+  { name: 'ぐにゃぐにゃ', fn: shapeBlob },
+  { name: 'しまじま', fn: shapeIslands },
+  { name: 'あなあき', fn: shapeHoles },
+];
+function makeNoise(gx, gy) {
+  const g = Array.from({ length: (gx + 1) * (gy + 1) }, () => Math.random());
+  const sm = t => t * t * (3 - 2 * t);
+  return (u, v) => {
+    const x = u * gx, y = v * gy, x0 = Math.min(gx - 1, Math.floor(x)), y0 = Math.min(gy - 1, Math.floor(y));
+    const fx = sm(x - x0), fy = sm(y - y0), at = (a, b) => g[b * (gx + 1) + a];
+    const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+    const bot = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
+    return top * (1 - fy) + bot * fy;
+  };
+}
+// それぞれ (u, v) ∈ [0,1]² の値を返す。値の大きい方から fill の割合のマスが壁になる
+function shapeWave() {
+  const f1 = 1 + Math.random() * 1.5, f2 = 1 + Math.random() * 1.5, p1 = Math.random() * 6.3, p2 = Math.random() * 6.3;
+  const n = makeNoise(6, 4);
+  return { fill: 0.7, f: (u, v) => {
+    const t = 0.05 + 0.3 * (0.5 + 0.5 * Math.sin(6.283 * f1 * u + p1));
+    const b = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(6.283 * f2 * u + p2));
+    return (v > t && v < b ? 1 : 0) + n(u, v) * 0.35;
+  } };
+}
+function shapeBlob() {
+  const n = makeNoise(5, 4), sym = Math.random() < 0.6;
+  return { fill: 0.68, f: (u, v) => n(sym ? Math.min(u, 1 - u) : u, v) + 0.25 * (1 - Math.abs(2 * v - 1)) };
+}
+function shapeIslands() {
+  const k = 4 + Math.floor(Math.random() * 3), sym = Math.random() < 0.5;
+  const isl = Array.from({ length: k }, () => ({ x: Math.random(), y: 0.15 + Math.random() * 0.7, rx: 0.12 + Math.random() * 0.16, ry: 0.22 + Math.random() * 0.22 }));
+  const n = makeNoise(7, 5);
+  return { fill: 0.6, f: (u, v) => {
+    const uu = sym ? Math.min(u, 1 - u) : u;
+    let m = 0;
+    for (const e of isl) m = Math.max(m, 1 - Math.hypot((uu - e.x) / e.rx, (v - e.y) / e.ry));
+    return m + n(u, v) * 0.3;
+  } };
+}
+function shapeHoles() {
+  const k = 5 + Math.floor(Math.random() * 4);
+  const hs = Array.from({ length: k }, () => ({ x: Math.random(), y: Math.random(), rx: 0.06 + Math.random() * 0.1, ry: 0.1 + Math.random() * 0.15 }));
+  const n = makeNoise(8, 6);
+  return { fill: 0.75, f: (u, v) => {
+    let m = 9;
+    for (const e of hs) m = Math.min(m, Math.hypot((u - e.x) / e.rx, (v - e.y) / e.ry));
+    return Math.min(m, 2) + n(u, v) * 0.6;
+  } };
+}
+
+function buildStage() {
+  const cw = stage.clientWidth, ch = stage.clientHeight;
+  CW = Math.max(28, Math.min(64, Math.floor(Math.min(cw, ch) / GRID_DIVISOR)));
+  CH = Math.max(BALL_RADIUS * 2, Math.round(CW * BLOCK_ASPECT));
+  COLS = Math.max(6, Math.floor(cw / CW));
+  ROWS = Math.max(12, Math.floor(ch / CH));
+  W = COLS * CW; H = ROWS * CH;
+  PW = Math.round(W * PADDLE_W); PH = Math.max(10, Math.round(CH * 0.7)); PY = H - Math.round(CH * 2.4) - PH; padX = W / 2;
+  const n = COLS * ROWS;
+  hp = new Int16Array(n); maxHp = new Int16Array(n); kind = new Uint8Array(n); flash = new Float32Array(n);
+  holeCool = new Float32Array(n).fill(-1e9); bhole.fill(0);
+
+  // ゆがみ：格子の頂点を少しずらす（隣の壁と角を共有するので、ゆがんだ石垣のようになる）
+  vox = new Float32Array((COLS + 1) * (ROWS + 1)); voy = new Float32Array((COLS + 1) * (ROWS + 1));
+  for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) {
+    const j = r * (COLS + 1) + c;
+    vox[j] = (c === 0 || c === COLS) ? 0 : (Math.random() * 2 - 1) * CW * 0.22 * WONKY;
+    voy[j] = (Math.random() * 2 - 1) * CH * 0.3 * WONKY;
+  }
+
+  // 形を決める
+  const firstRow = 1, lastRow = Math.max(firstRow + 4, Math.floor(ROWS * BLOCK_AREA));
+  const nr = lastRow - firstRow;
+  const shape = SHAPES[(stageNo - 1) % SHAPES.length];
+  stageName = shape.name;
+  const sh = shape.fn();
+  const cells = [];
+  for (let r = firstRow; r < lastRow; r++) for (let c = 0; c < COLS; c++)
+    cells.push({ i: r * COLS + c, r, val: sh.f((c + 0.5) / COLS, (r - firstRow + 0.5) / nr) + Math.random() * 0.04 });
+  cells.sort((a, b) => b.val - a.val);
+  const filled = cells.slice(0, Math.round(cells.length * sh.fill));
+
+  const hpLo = HP_MIN + Math.floor((stageNo - 1) / 2), hpHi = HP_MAX + (stageNo - 1) * HP_STEP;
+  for (const { i, r } of filled) {
+    const depth = (lastRow - 1 - r) / Math.max(1, nr - 1);   // 下の段は柔らかく、上（奥）の段ほど硬い
+    const v = Math.max(hpLo, Math.min(hpHi, Math.round(hpLo + depth * (hpHi - hpLo) + (Math.random() * 2 - 1))));
+    const roll = Math.random();
+    let k = K_NORMAL;
+    if (roll < SPECIAL_RATE) k = K_GOLD;
+    else if (roll < SPECIAL_RATE + BOMB_BLOCK_RATE) k = K_BOMB;
+    else if (roll < SPECIAL_RATE + BOMB_BLOCK_RATE + PLUS_BLOCK_RATE) k = K_PLUS;
+    kind[i] = k;
+    hp[i] = maxHp[i] = k === K_BOMB ? Math.max(1, Math.round(v * 0.5)) : v;
+  }
+  // 穴：壁のいちばん下から上へ 2〜4 段ほる（左右は壁・上は天井）。ボールがハマると一気に増える
+  for (let made = 0, tries = 0; made < HOLES_PER_STAGE && tries < 800; tries++) {
+    const c = 1 + Math.floor(Math.random() * (COLS - 2));
+    let rb = -1;
+    for (let r = lastRow - 1; r >= firstRow; r--) if (hp[r * COLS + c] > 0) { rb = r; break; }
+    const depth = 2 + Math.floor(Math.random() * 3);
+    if (rb < 0 || rb - depth < firstRow || hp[(rb - depth) * COLS + c] <= 0) continue;
+    let both = 0, topOk = false;               // 左右が壁の段が 2 段以上あり、いちばん上の段も左右が壁ならOK
+    for (let d = 0; d < depth; d++) {
+      const i0 = (rb - d) * COLS + c, w = hp[i0 - 1] > 0 && hp[i0 + 1] > 0 && kind[i0 - 1] !== K_STEEL && kind[i0 + 1] !== K_STEEL;
+      if (w) both++;
+      if (d === depth - 1) topOk = w;
+    }
+    if (both < 2 || !topOk) continue;
+    for (let d = 0; d < depth; d++) { const i0 = (rb - d) * COLS + c; hp[i0] = 0; maxHp[i0] = 0; kind[i0] = K_NORMAL; }
+    made++;
+  }
+  // 鉄の壁（横に 1〜3 個つながったかたまり）
+  const steelTarget = Math.round(filled.length * Math.min(0.15, STEEL_RATE + 0.012 * (stageNo - 1)));
+  let steel = 0, guard = 0;
+  while (steel < steelTarget && guard++ < 1000) {
+    const { i } = filled[Math.floor(Math.random() * filled.length)];
+    const len = 1 + Math.floor(Math.random() * 3);
+    for (let d = 0; d < len && steel < steelTarget; d++) {
+      const j = i + d;
+      if (Math.floor(j / COLS) !== Math.floor(i / COLS) || hp[j] <= 0 || kind[j] === K_STEEL) break;
+      kind[j] = K_STEEL; hp[j] = maxHp[j] = 1; steel++;
+    }
+  }
+  // 鉄に囲まれて届かない壁は鉄にする（クリア不能を防ぐ）
+  const seen = new Uint8Array(n), q = [];
+  for (let c = 0; c < COLS; c++) for (let r = lastRow; r < ROWS; r++) { seen[r * COLS + c] = 1; q.push(r * COLS + c); }
+  for (let qi = 0; qi < q.length; qi++) {
+    const i = q[qi], c = i % COLS, r = (i / COLS) | 0;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const cc = c + dc, rr = r + dr;
+      if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) continue;
+      const j = rr * COLS + cc;
+      if (seen[j] || (hp[j] > 0 && kind[j] === K_STEEL)) continue;
+      seen[j] = 1; q.push(j);
+    }
+  }
+  remaining = 0;
+  let hasGold = false;
+  const normals = [];
+  for (let i = 0; i < n; i++) {
+    if (hp[i] <= 0 || kind[i] === K_STEEL) continue;
+    if (!seen[i]) { kind[i] = K_STEEL; hp[i] = maxHp[i] = 1; continue; }
+    remaining++;
+    if (kind[i] === K_GOLD) hasGold = true;
+    if (kind[i] === K_NORMAL) normals.push(i);
+  }
+  if (!hasGold && normals.length) kind[normals[Math.floor(Math.random() * normals.length)]] = K_GOLD;
+
+  nBalls = 0; particles = []; texts = []; rings = []; booms = [];
+  shards = []; banners = []; trail = []; sinceBreak = 0; flashA = 0; hitStop = 0; confetti = 0;
+  bdead.fill(0); bgold.fill(0);
+  addGold();                                // 最初のボールは金色
+  for (let k = 1; k < INITIAL_BALLS; k++) addBall(padX + k * BALL_RADIUS * 3, PY - BALL_RADIUS - 1, -Math.PI / 2 + (Math.random() - 0.5) * 0.8);
+  held = true; holdLeft = Infinity; padFlash = 0;
+  stageTime = 0; bombs = BOMBS_PER_STAGE; combo = 0; comboTimer = 0; maxCombo = 0; shake = 0;
+  state = 'ready';
+  showOverlay('readyOv');
+  $('readyShape').textContent = stageName; $('readyNo').textContent = stageNo + ' / ' + STAGES;
+  $('readyBombs').textContent = BOMBS_PER_STAGE;
+  resize();
+  updateHud(true);
+}
+
+function showOverlay(id) {
+  for (const o of ['readyOv', 'clearOv', 'overOv']) $(o).classList.toggle('show', o === id);
+}
+
+function randAngle() {                    // 真横・真上に近い角度を避ける
+  let a;
+  do { a = Math.random() * Math.PI * 2; } while (Math.abs(Math.cos(a)) < 0.26 || Math.abs(Math.sin(a)) < 0.26);
+  return a;
+}
+function addBall(x, y, a = randAngle()) {
+  if (nBalls >= MAX_BALLS) return false;
+  bdead[nBalls] = 0; bgold[nBalls] = 0; bhole[nBalls] = 0;
+  bx[nBalls] = x; by[nBalls] = y;
+  bvx[nBalls] = Math.cos(a) * BALL_SPEED; bvy[nBalls] = Math.sin(a) * BALL_SPEED;
+  nBalls++;
+  return true;
+}
+
+// ---------- 衝突判定（グリッド・軸ごとに移動して押し戻す） ----------
+const EPS = 0.01;
+function solid(c, r) {
+  return c >= 0 && c < COLS && r >= 0 && r < ROWS && hp[r * COLS + c] > 0;
+}
+function moveBall(i, h) {
+  if (bdead[i]) return;
+  const R = BALL_RADIUS;
+  let x = bx[i], y = by[i], vx = bvx[i], vy = bvy[i];
+
+  // --- X 方向 ---
+  x += vx * h;
+  if (x < R) { x = R; vx = Math.abs(vx); }
+  else if (x > W - R) { x = W - R; vx = -Math.abs(vx); }
+  else {
+    const col = Math.floor((vx > 0 ? x + R : x - R) / CW);
+    const r0 = Math.floor((y - R) / CH), r1 = Math.floor((y + R - EPS) / CH);
+    let hitR = -1, best = -1;
+    for (let r = r0; r <= r1; r++) if (solid(col, r)) {
+      const ov = Math.min(y + R, (r + 1) * CH) - Math.max(y - R, r * CH);
+      if (ov > best) { best = ov; hitR = r; }
+    }
+    if (hitR >= 0) {
+      x = vx > 0 ? col * CW - R - EPS : (col + 1) * CW + R + EPS;
+      vx = -vx;
+      bx[i] = x; by[i] = y; bvx[i] = vx; bvy[i] = vy;
+      damage(col, hitR, 1);
+    }
+  }
+
+  // --- Y 方向 ---
+  y += vy * h;
+  if (y < R) { y = R; vy = Math.abs(vy); }
+  else {
+    const row = Math.floor((vy > 0 ? y + R : y - R) / CH);
+    const c0 = Math.floor((x - R) / CW), c1 = Math.floor((x + R - EPS) / CW);
+    let hitC = -1, best = -1;
+    for (let c = c0; c <= c1; c++) if (solid(c, row)) {
+      const ov = Math.min(x + R, (c + 1) * CW) - Math.max(x - R, c * CW);
+      if (ov > best) { best = ov; hitC = c; }
+    }
+    if (hitC >= 0) {
+      y = vy > 0 ? row * CH - R - EPS : (row + 1) * CH + R + EPS;
+      vy = -vy;
+      bx[i] = x; by[i] = y; bvx[i] = vx; bvy[i] = vy;
+      damage(hitC, row, 1);
+    }
+  }
+
+  // --- バー：当たった位置で角度が変わる（真ん中は真上、端ほど横にはねる） ---
+  if (vy > 0 && y + R >= PY && y <= PY + PH * 0.5 && Math.abs(x - padX) <= PW / 2 + R * 0.6) {
+    const u = Math.max(-1, Math.min(1, (x - padX) / (PW / 2))), a = u * PADDLE_BOUNCE + (Math.random() - 0.5) * 0.3;   // 少しだけぶれる（同じ道をぐるぐるしない）
+    vx = Math.sin(a) * BALL_SPEED; vy = -Math.cos(a) * BALL_SPEED;
+    y = PY - R - EPS; padFlash = 1; playPaddle();
+  }
+  if (y - R > H) bdead[i] = 1;                                   // バーの下に落ちた
+  bx[i] = x; by[i] = y; bvx[i] = vx; bvy[i] = vy;
+}
+
+function damage(c, r, amount) {
+  const i = r * COLS + c;
+  if (hp[i] <= 0 || state === 'over') return;
+  flash[i] = 1;
+  if (kind[i] === K_STEEL) return;        // 鉄の壁はこわれない
+  hp[i] = Math.max(0, hp[i] - amount);
+  if (hp[i] === 0) breakBlock(c, r, i);
+}
+
+function addText(x, y, text, color, size = 0.55) { texts.push({ x, y, life: 0, text, color, size }); }
+
+// ---------- 演出 ----------
+const COMBO_MARKS = { 10: ['NICE!', '#8ff0ff', 1], 25: ['GREAT!', '#ffe066', 2], 50: ['AMAZING!!', '#ff9f5c', 3], 100: ['UNBELIEVABLE!!!', '#ff6ad5', 4] };
+function addShards(x, y, color, n, speed, grav = 1) {          // 回転しながら飛び散る壁のかけら
+  n = Math.round(n * FX);
+  for (let k = 0; k < n && shards.length < MAX_SHARDS; k++) {
+    const a = Math.random() * Math.PI * 2, sp = speed * (0.35 + Math.random() * 0.9);
+    shards.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - speed * 0.35, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 18,
+      w: 3 + Math.random() * 5, h: 2 + Math.random() * 3, color: Array.isArray(color) ? color[k % color.length] : color, life: 0, max: 0.7 + Math.random() * 0.6, grav });
+  }
+}
+function addRing(x, y, rad, color, width = 4) { rings.push({ x, y, rad, life: 0, big: true, color, width }); }
+function screenFlash(rgb, a) { flashRGB = rgb; flashA = Math.max(flashA, Math.min(0.9, a * FX)); }
+function kick(a) { shake = Math.max(shake, a * FX); }
+function banner(text, color, size = 1) { banners.push({ text, color, size, life: 0 }); if (banners.length > 3) banners.shift(); }
+
+// 穴：空きマスで、左右が壁、上（HOLE_CEIL 段以内）に天井がある
+function holeAt(c, r) {
+  if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS || solid(c, r)) return false;
+  if (!solid(c - 1, r) || !solid(c + 1, r)) return false;
+  for (let d = 1; d <= HOLE_CEIL; d++) {
+    if (solid(c, r - d)) return true;
+    if (!solid(c - 1, r - d) && !solid(c + 1, r - d)) return false;
+  }
+  return false;
+}
+function playJackpot() {
+  if (!audioOk()) return;
+  const now = actx.currentTime;
+  for (let k = 0; k < 9; k++) { const f = 392 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19][k] / 12); tone(f, now + k * 0.045, 0.22, 'triangle', 0.4, 1.01); tone(f * 2, now + k * 0.045, 0.12, 'sine', 0.14, 1); }
+  tone(80, now, 0.5, 'sine', 0.7, 0.4);
+}
+function holeIn(c, r, i) {                // ボールが穴にハマった：一気に増殖！
+  const x = (c + 0.5) * CW, y = (r + 0.5) * CH;
+  for (let rr = r - HOLE_CEIL; rr <= r + HOLE_CEIL; rr++) if (rr >= 0 && rr < ROWS) holeCool[rr * COLS + c] = gameTime;
+  bhole[i] = 0;
+  for (let k = 0; k < HOLE_BONUS; k++) if (!addBall(x, y + CH * 0.2, Math.PI / 2 + (Math.random() - 0.5) * 2.4)) break;   // 穴から下へ噴き出す
+  score += HOLE_SCORE;
+  addRing(x, y, CW * 3.2, '#7df0ff', 6); addRing(x, y, CW * 5.2, '#ffffff', 3);
+  screenFlash('150,240,255', 0.45); kick(12); hitStop = Math.max(hitStop, 0.07 * FX);
+  addShards(x, y, ['#7df0ff', '#ffffff', '#ffd75a'], 36, 460);
+  for (let k = 0; k < 30 && particles.length < MAX_PARTICLES; k++) {   // 下向きの光のしぶき
+    const a = Math.PI / 2 + (Math.random() - 0.5) * 1.8, sp = 120 + Math.random() * 380;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 0.5 + Math.random() * 0.5, size: 2 + Math.random() * 4, color: Math.random() < 0.5 ? '#7df0ff' : '#ffffff' });
+  }
+  addText(x, y, '+' + HOLE_BONUS + '!!', '#7df0ff', 1.0);
+  banner('HOLE IN!!', '#7df0ff', 1.2);
+  playJackpot();
+}
+
+function breakBlock(c, r, i) {
+  remaining--; sinceBreak = 0;
+  const k = kind[i];
+  const cx = (c + 0.5) * CW, cy = (r + 0.5) * CH;
+  const bonus = k === K_GOLD ? SPECIAL_BONUS : NORMAL_BONUS;
+  for (let n = 0; n < bonus; n++) if (!addBall(cx, cy)) break;
+
+  // コンボとスコア
+  if (state === 'play') {
+    combo = comboTimer > 0 ? combo + 1 : 1;
+    comboTimer = COMBO_TIME;
+    maxCombo = Math.max(maxCombo, combo);
+    const mult = 1 + Math.min(4, Math.floor(combo / 10) * 0.5);
+    const gain = Math.round(10 * maxHp[i] * mult);
+    score += gain;
+    if (texts.length < 40) addText(cx + (Math.random() - 0.5) * CW * 0.5, cy, '+' + gain, mult > 1 ? '#ffd75a' : '#ffffff', 0.3);
+    const mark = COMBO_MARKS[combo];                        // コンボの節目：大きな文字・光・音
+    if (mark) {
+      banner(mark[0] + (combo >= 10 ? '  ' + combo + ' COMBO' : ''), mark[1], 0.8 + mark[2] * 0.12);
+      screenFlash('255,235,150', 0.18 + mark[2] * 0.07); kick(6 + mark[2] * 2); hitStop = Math.max(hitStop, 0.06 * FX);
+      addRing(W / 2, H * 0.4, W * (0.35 + mark[2] * 0.12), mark[1], 6);
+      for (let k = 0; k < mark[2] * 3 && texts.length < 60; k++) addShards(Math.random() * W, H * 0.25 + Math.random() * H * 0.3, ['#ffd75a', '#ff7ac7', '#7ad7ff', '#9dff8a'], 6, 330, 0.5);
+      playFanfare(mark[2]);
+    }
+  }
+
+  // パーティクル
+  const big = k !== K_NORMAL;
+  const count = big ? 26 : 9;
+  const colors = { [K_GOLD]: ['#ffd75a', '#fff3b0'], [K_BOMB]: ['#ff6a3d', '#ffc14a'], [K_PLUS]: ['#56e39b', '#c9ffd9'] }[k];
+  for (let n = 0; n < count && particles.length < MAX_PARTICLES; n++) {
+    const a = Math.random() * Math.PI * 2, sp = (big ? 60 : 40) + Math.random() * (big ? 220 : 120);
+    particles.push({
+      x: cx + (Math.random() - 0.5) * CW * 0.6, y: cy + (Math.random() - 0.5) * CH * 0.6,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 0, max: (big ? 0.8 : 0.5) + Math.random() * 0.4,
+      size: big ? 2.5 + Math.random() * 3.5 : 1.5 + Math.random() * 2.5,
+      color: colors ? colors[n & 1] : blockColor(maxHp[i]),
+    });
+  }
+  // かけらと衝撃：硬い壁ほど大きく、金・赤・緑の壁は特別に派手
+  addShards(cx, cy, colors || blockColor(maxHp[i]), big ? 20 : 5 + maxHp[i] * 0.6, big ? 360 : 230);
+  kick(big ? 7 : 1 + maxHp[i] * 0.12);
+  if (k === K_GOLD) {
+    addText(cx, cy, '+' + SPECIAL_BONUS + '!', '#ffe066', 0.8);
+    addRing(cx, cy, CW * 2.6, '#ffe066', 5); screenFlash('255,225,120', 0.22); hitStop = Math.max(hitStop, 0.05 * FX);
+  }
+  if (k === K_PLUS) addRing(cx, cy, CW * 2, '#7dffb6', 4);
+  if (k === K_PLUS && state === 'play') {
+    bombs += PLUS_BOMBS; updateHud(true);
+    addText(cx, cy, '💣+' + PLUS_BOMBS, '#7dffb6', 0.6);
+  }
+  if (k === K_BOMB) booms.push({ x: cx, y: cy, rad: CW * 1.6, dmg: 3, at: gameTime + 0.15, big: false });
+  playBreak(k);
+  if (remaining === 0 && state === 'play') {                 // ラストの 1 個：ど派手に
+    addRing(cx, cy, W * 0.7, '#ffffff', 8); addRing(cx, cy, W * 0.45, '#ffd75a', 6);
+    screenFlash('255,255,255', 0.6); kick(14); hitStop = 0.12 * FX;
+    addShards(cx, cy, ['#ffd75a', '#ffffff', '#7ad7ff'], 40, 520);
+    banner('CLEAR!!', '#ffe066', 1.5);
+    stageClear();
+  }
+}
+
+// 爆発：半径内の壁にダメージ（赤い壁はさらに爆発する＝連鎖）
+function explode(x, y, rad, dmg, big) {
+  const rx = rad, ry = rad * 0.75;
+  const c0 = Math.max(0, Math.floor((x - rx) / CW)), c1 = Math.min(COLS - 1, Math.floor((x + rx) / CW));
+  const r0 = Math.max(0, Math.floor((y - ry) / CH)), r1 = Math.min(ROWS - 1, Math.floor((y + ry) / CH));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const dx = ((c + 0.5) * CW - x) / rx, dy = ((r + 0.5) * CH - y) / ry;
+    if (dx * dx + dy * dy <= 1) damage(c, r, dmg);
+  }
+  addRing(x, y, rad, big ? '#ffb347' : '#ff7a4a', big ? 6 : 3);
+  if (big) { addRing(x, y, rad * 1.5, '#fff0c0', 3); screenFlash('255,190,110', 0.4); hitStop = Math.max(hitStop, 0.08 * FX); }
+  addShards(x, y, ['#ff7a3d', '#ffd36a', '#fff3b0'], big ? 26 : 12, big ? 480 : 300);
+  kick(big ? 16 : 7);
+  for (let n = 0; n < (big ? 30 : 14) && particles.length < MAX_PARTICLES; n++) {
+    const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 260;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 0.4 + Math.random() * 0.4,
+      size: 2 + Math.random() * 4, color: Math.random() < 0.5 ? '#ff7a3d' : '#ffd36a' });
+  }
+  playBoom(big);
+}
+
+function fireBomb() {                     // バーの真上（なければ近い列）のいちばん下のこわせる壁をねらう
+  if (state !== 'play') return;
+  if (bombs <= 0) { addText(padX, PY - CH * 2, 'ボムなし', '#ff8f8f', 0.45); return; }
+  const pc = Math.min(COLS - 1, Math.max(0, Math.floor(padX / CW)));
+  let tx = -1, ty = -1;
+  for (let d = 0; d < COLS && tx < 0; d++) for (const c of d ? [pc - d, pc + d] : [pc]) {
+    if (c < 0 || c >= COLS) continue;
+    for (let r = ROWS - 1; r >= 0; r--) if (hp[r * COLS + c] > 0 && kind[r * COLS + c] !== K_STEEL) { tx = (c + 0.5) * CW; ty = (r + 0.5) * CH; break; }
+    if (tx >= 0) break;
+  }
+  if (tx < 0) return;
+  bombs--;
+  for (let y = PY; y > ty && particles.length < MAX_PARTICLES; y -= 9)   // 飛んでいくあと
+    particles.push({ x: padX + (tx - padX) * (PY - y) / Math.max(1, PY - ty), y, vx: (Math.random() - 0.5) * 30, vy: 20, life: 0, max: 0.25 + Math.random() * 0.2, size: 2 + Math.random() * 2, color: '#ffb347' });
+  explode(tx, ty, CW * BOMB_RADIUS, BOMB_DAMAGE, true);
+  updateHud(true);
+}
+
+function start() {
+  unlockAudio();
+  if (state !== 'ready') return;
+  state = 'play'; holdLeft = 0.35;          // ボールは少しのあと、バーの上から打ち出される
+  showOverlay(null);
+}
+
+function goldIndex() { for (let i = 0; i < nBalls; i++) if (bgold[i]) return i; return -1; }
+function addGold() {                      // 金色のボールをバーの上に置く（上限いっぱいなら白を 1 個へらす）
+  if (nBalls >= MAX_BALLS) nBalls = MAX_BALLS - 1;
+  addBall(padX, PY - BALL_RADIUS - 1, -Math.PI / 2);
+  bgold[nBalls - 1] = 1;
+}
+
+function launchHeld() {
+  if (!held) return;
+  held = false;
+  const g = goldIndex(), a = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
+  if (g >= 0) { bvx[g] = Math.cos(a) * BALL_SPEED; bvy[g] = Math.sin(a) * BALL_SPEED; }
+}
+
+function stageClear() {
+  state = 'clear';
+  const tb = Math.max(0, 150 - Math.floor(stageTime)) * 50, bb = bombs * 300;   // はやくクリアするほどボーナス
+  score += tb + bb;
+  const last = stageNo >= STAGES;
+  saveBest();
+  $('clearTitle').textContent = last ? 'ALL CLEAR!' : 'STAGE CLEAR!';
+  $('nextBtn').textContent = last ? 'もういちど' : '次のステージへ';
+  $('clearDetail').innerHTML =
+    `クリアタイム ${Math.floor(stageTime / 60)}:${String(Math.floor(stageTime % 60)).padStart(2, '0')} → +${tb.toLocaleString()}<br>のこりボム ${bombs} 個 → +${bb.toLocaleString()}<br>最大コンボ ${maxCombo}${last ? '<br><b>全ステージ クリア！おめでとう！</b>' : ''}`;
+  $('clearScore').textContent = 'スコア ' + score.toLocaleString() + (last ? `（ベスト ${best.toLocaleString()}）` : '');
+  playJingle(true);
+  confetti = 1.8;
+  setTimeout(() => { if (state === 'clear') showOverlay('clearOv'); }, 1500);
+}
+
+function gameOver() {
+  state = 'over';
+  saveBest();
+  $('overDetail').innerHTML = `ステージ ${stageNo}（${stageName}）で金色のボールが落ちた<br>のこりの壁 ${remaining} 個`;
+  $('overScore').textContent = 'スコア ' + score.toLocaleString();
+  $('overBest').textContent = 'ベスト ' + best.toLocaleString();
+  playJingle(false);
+  setTimeout(() => { if (state === 'over') showOverlay('overOv'); }, 600);
+}
+
+function newGame() { stageNo = 1; score = 0; buildStage(); }
+function nextStage() { unlockAudio(); if (stageNo >= STAGES) { newGame(); return; } stageNo++; buildStage(); }
+
+function miss() {                         // 金色のボールが落ちた：ゲームオーバー
+  combo = 0; comboTimer = 0; shake = 8;
+  gameOver();
+}
+
+function clampPad() { padX = Math.max(PW / 2, Math.min(W - PW / 2, padX)); }
+
+// ---------- 更新 ----------
+function update(realDt) {
+  const pdt = Math.min(realDt, 1 / 30);
+  let dt = pdt * speedMul;
+  if (hitStop > 0) { hitStop -= pdt; dt = 0; }                // ヒットストップ：一瞬だけ時間が止まる
+  if (state === 'play') {
+    stageTime += dt;
+    comboTimer -= dt;
+    if (comboTimer <= 0) combo = 0;
+  }
+  // バーをキーボードで動かす／待機中のボールはバーの上に乗せる
+  if (keys.left || keys.right) { padX += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * KEY_SPEED * pdt; clampPad(); }
+  const gi = held ? goldIndex() : -1;
+  if (gi >= 0) {
+    bx[gi] = padX; by[gi] = PY - BALL_RADIUS - 1; bvx[gi] = 0; bvy[gi] = 0;
+    if (state === 'play' && (holdLeft -= pdt) <= 0) launchHeld();
+  }
+  if (state === 'play' || state === 'clear') {
+    // 1 サブステップの移動量をボール半径の 0.8 倍以下にして突き抜けを防ぐ
+    const steps = Math.max(1, Math.ceil(BALL_SPEED * dt / (BALL_RADIUS * 0.8)));
+    const h = dt / steps;
+    const n = nBalls;                     // このフレームで生まれたボールは次フレームから動かす
+    for (let s = 0; s < steps; s++) {
+      gameTime += h;
+      for (let i = 0; i < n; i++) if (i !== gi) moveBall(i, h);
+      if (booms.length) {
+        const due = booms.filter(b => b.at <= gameTime);
+        if (due.length) { booms = booms.filter(b => b.at > gameTime); for (const b of due) explode(b.x, b.y, b.rad, b.dmg, b.big); }
+      }
+    }
+  }
+
+  // 下に落ちたボールを取り除く。金色が落ちたらゲームオーバー（白は落ちてもOK）
+  let lost = 0, goldLost = false;
+  for (let i = 0; i < nBalls; i++) if (bdead[i]) { lost++; if (bgold[i]) goldLost = true; }
+  if (lost) {
+    let w = 0;
+    for (let i = 0; i < nBalls; i++) {
+      if (bdead[i]) continue;
+      if (w !== i) { bx[w] = bx[i]; by[w] = by[i]; bvx[w] = bvx[i]; bvy[w] = bvy[i]; bgold[w] = bgold[i]; bhole[w] = bhole[i]; }
+      w++;
+    }
+    bdead.fill(0, 0, nBalls); bgold.fill(0, w, nBalls); nBalls = w;
+    if (state === 'play' && goldLost) miss();
+  }
+  if (state === 'play' && dt > 0 && !held) {   // 詰まり防止：壁がなかなか壊れないときは、バーから白いボールを足す
+    sinceBreak += dt;
+    if (sinceBreak > STALL_TIME && nBalls < STALL_BALLS) {
+      for (let k = 0; k < STALL_HELP; k++) addBall(padX + (Math.random() - 0.5) * PW * 0.6, PY - BALL_RADIUS - 2, -Math.PI / 2 + (Math.random() - 0.5) * 1.6);
+      addText(padX, PY - CH * 3, 'ボール +' + STALL_HELP, '#ffffff', 0.5); addRing(padX, PY, CW * 2, '#ffffff', 3);
+      sinceBreak = STALL_TIME - 5;
+    }
+  }
+  if (state === 'play' && dt > 0) {          // 穴の中にしばらくいるボールを探す
+    const n0 = nBalls;
+    for (let i = 0; i < n0; i++) {
+      const c = Math.floor(bx[i] / CW), r = Math.floor(by[i] / CH);
+      if (!bdead[i] && holeAt(c, r) && gameTime - holeCool[r * COLS + c] > HOLE_COOLDOWN) { bhole[i] += dt; if (bhole[i] > HOLE_STAY) holeIn(c, r, i); }
+      else bhole[i] = 0;
+    }
+  }
+  padFlash = Math.max(0, padFlash - pdt * 6);
+  // 金のボールのしっぽ
+  { const g = goldIndex(); if (g >= 0 && !held) { trail.push({ x: bx[g], y: by[g] }); if (trail.length > 14) trail.shift(); } else if (trail.length) trail.shift(); }
+  // 紙吹雪（クリアのとき）
+  if (confetti > 0) {
+    confetti -= pdt;
+    for (let k = 0; k < 7 * FX; k++) addShards(Math.random() * W, -6, ['#ffd75a', '#ff7ac7', '#7ad7ff', '#9dff8a', '#ffffff'], 1, 60, 0.35);
+  }
+  { let j2 = 0;
+    for (const p of shards) {
+      p.life += pdt; if (p.life >= p.max) continue;
+      p.vy += 900 * p.grav * pdt; p.vx *= 0.99; p.x += p.vx * pdt; p.y += p.vy * pdt; p.rot += p.vr * pdt;
+      shards[j2++] = p;
+    }
+    shards.length = j2; }
+  banners = banners.filter(b => (b.life += pdt) < 1.5);
+  flashA = Math.max(0, flashA - pdt * 2.6);
+
+  for (let k = 0; k < flash.length; k++) if (flash[k] > 0) flash[k] = Math.max(0, flash[k] - pdt * 5);
+  shake = Math.max(0, shake - pdt * 30);
+
+  let j = 0;
+  for (const p of particles) {
+    p.life += pdt;
+    if (p.life >= p.max) continue;
+    p.vy += 260 * pdt; p.vx *= 0.985; p.x += p.vx * pdt; p.y += p.vy * pdt;
+    particles[j++] = p;
+  }
+  particles.length = j;
+  texts = texts.filter(t => (t.life += pdt) < 1.1);
+  rings = rings.filter(r => (r.life += pdt) < 0.45);
+}
+
+// ---------- 描画 ----------
+// 耐久値ごとの色（灰色 → 青 → 濃い紺）
+const HP_PALETTE = ['#9aa2b0', '#8a94a6', '#7a8db2', '#6a86bb', '#5a7ec0', '#4b72c0', '#3f64b8', '#3557aa', '#2d4b9b', '#26408b', '#20367b', '#1b2d6b'];
+function blockColor(v) { return HP_PALETTE[Math.max(0, Math.min(HP_PALETTE.length - 1, v - 1))]; }
+
+const quad = new Float32Array(8);
+function cellQuad(c, r) {        // ゆがんだ 4 隅の座標を quad に入れて、中心へ少し縮める（すき間）
+  const j = r * (COLS + 1) + c, j2 = j + COLS + 1;
+  quad[0] = c * CW + vox[j];            quad[1] = r * CH + voy[j];
+  quad[2] = (c + 1) * CW + vox[j + 1];  quad[3] = r * CH + voy[j + 1];
+  quad[4] = (c + 1) * CW + vox[j2 + 1]; quad[5] = (r + 1) * CH + voy[j2 + 1];
+  quad[6] = c * CW + vox[j2];           quad[7] = (r + 1) * CH + voy[j2];
+  const mx = (quad[0] + quad[2] + quad[4] + quad[6]) / 4, my = (quad[1] + quad[3] + quad[5] + quad[7]) / 4;
+  const sx = 1 - Math.max(3, CW * 0.08) / CW, sy = 1 - Math.max(2, CH * 0.16) / CH;
+  for (let k = 0; k < 8; k += 2) { quad[k] = mx + (quad[k] - mx) * sx; quad[k + 1] = my + (quad[k + 1] - my) * sy; }
+  return [mx, my];
+}
+function quadPath(t0 = 0, t1 = 1) {   // t0〜t1：上辺から下辺までのどの帯を塗るか
+  const lx = (a, b, t) => a + (b - a) * t;
+  ctx.beginPath();
+  ctx.moveTo(lx(quad[0], quad[6], t0), lx(quad[1], quad[7], t0));
+  ctx.lineTo(lx(quad[2], quad[4], t0), lx(quad[3], quad[5], t0));
+  ctx.lineTo(lx(quad[2], quad[4], t1), lx(quad[3], quad[5], t1));
+  ctx.lineTo(lx(quad[0], quad[6], t1), lx(quad[1], quad[7], t1));
+  ctx.closePath();
+}
+
+function draw(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0d1020';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
+  ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, (view.ox + sx) * dpr, (view.oy + sy) * dpr);
+
+  // 床（フィールド）
+  ctx.fillStyle = '#121633';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#2a3266'; ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+
+  // 壁
+  ctx.font = `700 ${Math.max(9, Math.round(Math.min(CH * 0.85, CW * 0.4)))}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const pulse = 0.5 + 0.5 * Math.sin(t * 0.005);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const i = r * COLS + c, v = hp[i];
+    if (v <= 0) continue;
+    const k = kind[i];
+    const [mx, my] = cellQuad(c, r);
+    if (k === K_GOLD) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 205, 60, 0.9)';
+      ctx.shadowBlur = 8 + pulse * 12;
+      const g = ctx.createLinearGradient(mx - CW / 2, my - CH / 2, mx + CW / 2, my + CH / 2);
+      g.addColorStop(0, '#fff1a8'); g.addColorStop(0.45, '#f5c542'); g.addColorStop(1, '#c08a12');
+      ctx.fillStyle = g; quadPath(); ctx.fill();
+      ctx.restore();
+    } else if (k === K_STEEL) {
+      const g = ctx.createLinearGradient(0, my - CH / 2, 0, my + CH / 2);
+      g.addColorStop(0, '#e9edf5'); g.addColorStop(0.5, '#a8afc0'); g.addColorStop(1, '#6f778c');
+      ctx.fillStyle = g; quadPath(); ctx.fill();
+      ctx.fillStyle = 'rgba(40,46,70,0.55)';
+      for (const d of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc(mx + d * CW, my, 1.6, 0, 6.283); ctx.fill(); }
+    } else {
+      ctx.fillStyle = k === K_BOMB ? (pulse > 0.5 ? '#e0503f' : '#c63d33') : k === K_PLUS ? '#33b878' : blockColor(v);
+      quadPath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      quadPath(0, 0.28); ctx.fill();
+    }
+    if (k !== K_STEEL) {   // 耐久値（数字）
+      ctx.fillStyle = k === K_GOLD ? 'rgba(90,55,0,0.85)' : 'rgba(255,255,255,0.88)';
+      ctx.fillText(k === K_BOMB ? '✸' + v : v, mx, my + 1);
+    }
+    if (remaining <= HINT_WALLS && k !== K_STEEL) {   // 残りの壁をチカチカ光らせる
+      ctx.strokeStyle = `rgba(120,240,255,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 2; quadPath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(mx, my, CW * (0.55 + 0.25 * pulse), 0, 6.283); ctx.stroke();
+    }
+    if (flash[i] > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${flash[i] * 0.6})`;
+      quadPath(); ctx.fill();
+    }
+  }
+
+  // バー
+  {
+    const px = padX - PW / 2;
+    ctx.save();
+    ctx.shadowColor = `rgba(120,220,255,${0.45 + padFlash * 0.5})`; ctx.shadowBlur = 10 + padFlash * 14;
+    const g = ctx.createLinearGradient(0, PY, 0, PY + PH);
+    g.addColorStop(0, padFlash > 0 ? '#ffffff' : '#bfeaff'); g.addColorStop(1, '#3d86d6');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(px, PY, PW, PH, PH / 2); else ctx.rect(px, PY, PW, PH);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(px + PH / 2, PY + 2, PW - PH, 2);
+    // 下の端：ここまで落ちるとボールは消える
+    const dg = ctx.createLinearGradient(0, H - CH * 1.6, 0, H);
+    dg.addColorStop(0, 'rgba(255,80,80,0)'); dg.addColorStop(1, 'rgba(255,80,80,0.28)');
+    ctx.fillStyle = dg; ctx.fillRect(0, H - CH * 1.6, W, CH * 1.6);
+  }
+
+  // 爆発の輪
+  for (const rg of rings) {
+    const k = rg.life / 0.45;
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = rg.color || (rg.big ? '#ffb347' : '#ff7a4a'); ctx.lineWidth = rg.width || (rg.big ? 5 : 3);
+    ctx.beginPath(); ctx.ellipse(rg.x, rg.y, rg.rad * (0.3 + 0.7 * k), rg.rad * 0.75 * (0.3 + 0.7 * k), 0, 0, 6.283); ctx.stroke();
+    if (k < 0.3) {
+      ctx.globalAlpha = (0.3 - k) * 2;
+      ctx.fillStyle = '#fff2c2';
+      ctx.beginPath(); ctx.ellipse(rg.x, rg.y, rg.rad * 0.5, rg.rad * 0.38, 0, 0, 6.283); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // 穴の目印（うすく光る）
+  for (let r = 1; r < ROWS; r++) for (let c = 1; c < COLS - 1; c++) {
+    if (!holeAt(c, r)) continue;
+    const cool = gameTime - holeCool[r * COLS + c] < HOLE_COOLDOWN;
+    ctx.fillStyle = cool ? 'rgba(120,140,170,0.06)' : `rgba(110,235,255,${0.12 + 0.12 * pulse})`;
+    ctx.fillRect(c * CW + 2, r * CH, CW - 4, CH);
+  }
+
+  // 壁のかけら（回転する）
+  for (const p of shards) {
+    ctx.globalAlpha = Math.min(1, (1 - p.life / p.max) * 1.6);
+    ctx.fillStyle = p.color;
+    const cs = Math.cos(p.rot), sn = Math.sin(p.rot), hw = p.w / 2, hh = p.h / 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x + cs * -hw - sn * -hh, p.y + sn * -hw + cs * -hh);
+    ctx.lineTo(p.x + cs * hw - sn * -hh, p.y + sn * hw + cs * -hh);
+    ctx.lineTo(p.x + cs * hw - sn * hh, p.y + sn * hw + cs * hh);
+    ctx.lineTo(p.x + cs * -hw - sn * hh, p.y + sn * -hw + cs * hh);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // パーティクル
+  for (const p of particles) {
+    ctx.globalAlpha = 1 - p.life / p.max;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // ボール（まとめて 1 回で塗る）
+  ctx.fillStyle = '#e9fbff';
+  ctx.shadowColor = 'rgba(120, 220, 255, 0.9)';
+  ctx.shadowBlur = nBalls < 120 ? 8 : 0;   // 多いときは軽量化
+  ctx.beginPath();
+  for (let i = 0; i < nBalls; i++) {
+    if (bgold[i]) continue;
+    ctx.moveTo(bx[i] + BALL_RADIUS, by[i]);
+    ctx.arc(bx[i], by[i], BALL_RADIUS, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  for (let k = 0; k < trail.length; k++) {   // 金のボールのしっぽ
+    const q = k / trail.length;
+    ctx.globalAlpha = q * 0.45; ctx.fillStyle = '#ffd23f';
+    ctx.beginPath(); ctx.arc(trail[k].x, trail[k].y, BALL_RADIUS * (0.4 + q * 0.9), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const gi2 = goldIndex();                // 金色のボール：大きめに光らせて見失わないようにする
+  if (gi2 >= 0) {
+    const gx = bx[gi2], gy = by[gi2], gp = 0.5 + 0.5 * Math.sin(t * 0.008);
+    ctx.strokeStyle = `rgba(255, 215, 90, ${0.35 + gp * 0.4})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(gx, gy, BALL_RADIUS * (2.2 + gp * 0.6), 0, Math.PI * 2); ctx.stroke();
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 200, 60, 1)'; ctx.shadowBlur = 16;
+    const gg = ctx.createRadialGradient(gx - 1.5, gy - 1.5, 0.5, gx, gy, BALL_RADIUS * 1.3);
+    gg.addColorStop(0, '#fff6c2'); gg.addColorStop(0.5, '#ffd23f'); gg.addColorStop(1, '#d99a0b');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(gx, gy, BALL_RADIUS * 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // 浮かぶ文字（+5! など）
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const tx of texts) {
+    const k = tx.life / 1.1;
+    const sc = k < 0.15 ? 0.6 + k / 0.15 * 0.6 : 1.2 - (k - 0.15) * 0.25;
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+    ctx.font = `900 ${Math.round(CW * tx.size * sc)}px system-ui, sans-serif`;
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,16,30,0.9)';
+    const yy = tx.y - k * CW * 1.4;
+    ctx.strokeText(tx.text, tx.x, yy);
+    ctx.fillStyle = tx.color;
+    ctx.fillText(tx.text, tx.x, yy);
+  }
+  ctx.globalAlpha = 1;
+
+  // コンボ表示
+  if (combo >= 5 && state === 'play') {
+    const mult = 1 + Math.min(4, Math.floor(combo / 10) * 0.5);
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${Math.round(CW * 0.5)}px system-ui, sans-serif`;
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,16,30,0.9)';
+    const s = `${combo} COMBO` + (mult > 1 ? `  ×${mult}` : '');
+    ctx.strokeText(s, 8, H - CW * 0.5);
+    ctx.fillStyle = mult >= 3 ? '#ff8a5c' : mult > 1 ? '#ffd75a' : '#ffffff';
+    ctx.fillText(s, 8, H - CW * 0.5);
+  }
+
+  // 大きな文字（コンボの節目・クリア）
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  banners.forEach((b, n) => {
+    const k = b.life / 1.5, pop = k < 0.12 ? 0.5 + (k / 0.12) * 0.75 : 1.25 - Math.min(0.25, (k - 0.12) * 0.4);
+    ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+    ctx.font = `900 ${Math.round(Math.min(W * 0.11, CW * 1.5) * b.size * pop)}px system-ui, sans-serif`;
+    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(25,10,40,0.92)'; ctx.lineJoin = 'round';
+    const yy = H * 0.36 + n * CW * 1.6 - k * CW * 0.8;
+    ctx.save(); ctx.translate(W / 2, yy); ctx.rotate((n % 2 ? 1 : -1) * 0.05);
+    ctx.strokeText(b.text, 0, 0); ctx.fillStyle = b.color; ctx.fillText(b.text, 0, 0);
+    ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+
+  // 画面のフラッシュ
+  if (flashA > 0.01) { ctx.fillStyle = `rgba(${flashRGB},${flashA})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- HUD ----------
+const hudCache = {};
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+function updateHud(force) {
+  if (force) for (const k in hudCache) delete hudCache[k];
+  setText('stageNo', stageNo + '/' + STAGES);
+  setText('score', score.toLocaleString());
+  setText('ballCount', String(nBalls));
+  setText('blockCount', String(remaining));
+  setText('bombChip', '💣 ×' + bombs);
+  $('bombChip').classList.toggle('empty', bombs <= 0);
+  $('maxTag').style.visibility = nBalls >= MAX_BALLS ? 'visible' : 'hidden';
+}
+$('ballMax').textContent = ' / ' + MAX_BALLS;
+
+// ---------- 画面サイズ ----------
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = stage.clientWidth, ch = stage.clientHeight;
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  const s = Math.min(cw / W, ch / H);
+  view = { s, ox: (cw - W * s) / 2, oy: (ch - H * s) / 2 };
+}
+window.addEventListener('resize', () => { if (W) resize(); });
+if (window.ResizeObserver) new ResizeObserver(() => { if (W) resize(); }).observe(stage);
+
+// ---------- 入力 ----------
+// マウス：動かすだけでバーがついてくる ／ 指：どこをドラッグしてもバーが左右に動く
+let drag = null;
+function fieldX(e) { return (e.clientX - cv.getBoundingClientRect().left - view.ox) / view.s; }
+function movePaddleTo(x) { padX = x; clampPad(); }
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  unlockAudio();
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  if (state === 'ready') start(); else if (held && state === 'play') launchHeld();
+  drag = { id: e.pointerId, lastX: e.clientX };
+  if (e.pointerType === 'mouse') movePaddleTo(fieldX(e));
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') { movePaddleTo(fieldX(e)); return; }
+  if (!drag || drag.id !== e.pointerId) return;
+  padX += (e.clientX - drag.lastX) / view.s * TOUCH_GAIN; drag.lastX = e.clientX; clampPad();
+});
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => { drag = null; });
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; e.preventDefault(); }
+  else if (k === 'b' || k === 'B' || k === 'ArrowUp') { fireBomb(); e.preventDefault(); }
+  else if (k === ' ' || k === 'Enter') {
+    unlockAudio();
+    if (state === 'ready') start(); else if (held && state === 'play') launchHeld(); else if (k === ' ') fireBomb();
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key;
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
+});
+window.addEventListener('blur', () => { keys.left = keys.right = false; });
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+
+$('speedSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  speedMul = +b.dataset.speed;
+  for (const x of $('speedSeg').children) x.classList.toggle('on', x === b);
+});
+$('startBtn').addEventListener('click', start);
+$('bombChip').addEventListener('click', e => { e.currentTarget.blur(); fireBomb(); });
+$('readyOv').addEventListener('click', e => { if (e.target === $('readyOv')) start(); });
+$('nextBtn').addEventListener('click', nextStage);
+$('againBtn').addEventListener('click', () => { unlockAudio(); newGame(); });
+$('resetBtn').addEventListener('click', () => { unlockAudio(); newGame(); });
+$('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn; $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+});
+
+// ---------- ループ ----------
+let last = performance.now();
+function loop(t) {
+  const dt = (t - last) / 1000; last = t;
+  update(Math.max(0, dt));
+  draw(t);
+  updateHud();
+  requestAnimationFrame(loop);
+}
+newGame();
+requestAnimationFrame(loop);
+
+// 動作確認用
+window.__game = {
+  get balls() { return nBalls; }, get remaining() { return remaining; }, get state() { return state; },
+  get stage() { return stageNo; }, get score() { return score; }, get stageTime() { return stageTime; },
+  get bombs() { return bombs; }, get padX() { return padX; }, get held() { return held; },
+  start, nextStage, fireBomb, movePaddleTo,
+  holeCells() { const a = []; for (let r = 1; r < ROWS; r++) for (let c = 1; c < COLS - 1; c++) if (holeAt(c, r)) a.push([(c + 0.5) * CW, (r + 0.5) * CH]); return a; },
+  dropTestBall(x, y) { addBall(x, y, Math.PI / 2); const k = nBalls - 1; bvx[k] = 0; bvy[k] = 0; },
+  get dims() { return { CW, CH, COLS, ROWS }; },
+  fallingX() {   // バーが向かう先：金色が下りてきたら金色、そうでなければいちばん下の白（テスト用）
+    const g = goldIndex();
+    if (held) return null;
+    if (g >= 0 && bvy[g] > 0 && by[g] > PY - 330) return bx[g];
+    let b = -1;
+    for (let i = 0; i < nBalls; i++) if (!bgold[i] && bvy[i] > 0 && by[i] < PY + PH && (b < 0 || by[i] > by[b])) b = i;
+    return b >= 0 ? bx[b] : (g >= 0 ? bx[g] : null);
+  },
+  get goldBalls() { let n = 0; for (let i = 0; i < nBalls; i++) n += bgold[i]; return n; },
+  lowestBlock() {   // いちばん下にあるこわせる壁の中心（テスト用）
+    for (let r = ROWS - 1; r >= 0; r--) for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c;
+      if (hp[i] > 0 && kind[i] !== K_STEEL) return [(c + 0.5) * CW, (r + 0.5) * CH];
+    }
+    return null;
+  },
+  check() {   // 壁にめり込んでいるボールの数
+    let bad = 0;
+    const R = BALL_RADIUS - 0.5;
+    for (let i = 0; i < nBalls; i++) {
+      for (const [dx, dy] of [[-R, -R], [R, -R], [-R, R], [R, R]])
+        if (solid(Math.floor((bx[i] + dx) / CW), Math.floor((by[i] + dy) / CH))) { bad++; break; }
+      if (bx[i] < 0 || bx[i] > W || by[i] < 0) bad++;
+    }
+    return bad;
+  },
+};
+</script>
+</body>
+</html>
