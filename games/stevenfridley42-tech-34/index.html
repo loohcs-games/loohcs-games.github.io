@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>アムルの隊商</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game" class="hidden">
+  <div id="wrap">
+    <canvas id="screen" width="960" height="720"></canvas>
+    <div id="hud" class="win"></div>
+    <div id="target" class="win hidden"></div>
+    <div id="tut" class="win hidden"></div>
+    <div id="dlg" class="dlgwin hidden"></div>
+    <div id="pad">
+      <div class="dpad"><button data-k="up">▲</button><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="down">▼</button></div>
+      <div class="abtn"><button data-k="ok">話す<br><small>Z</small></button><button data-k="menu">メニュー<br><small>X</small></button></div>
+    </div>
+    <div id="keys">移動：矢印キー　話す・決定：Z / Enter　メニュー：X / Esc　地図：M　走る：Shift</div>
+  </div>
+</div>
+
+<div id="title" class="screen">
+  <div class="title-box win">
+    <div class="title-sub">前十八世紀　メソポタミアとシリア</div>
+    <h1>アムルの隊商</h1>
+    <div class="title-desc">ロバに荷を積み、川と草原と砂漠をこえて、<br>銀を増やし、一族の名をあげよ。</div>
+    <div id="titleBtns"></div>
+    <a class="back" href="../../">← ゲーム一覧にもどる</a>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div id="modalBox" class="win"></div></div>
+<div id="toast"></div>
+
+<script src="data.js"></script>
+<script src="draw.js"></script>
+<script src="sprites.js"></script>
+<script src="events.js"></script>
+<script src="towns.js"></script>
+<script src="game.js"></script>
+<script src="family.js"></script>
+<script src="house.js"></script>
+<script src="royal.js"></script>
+<script src="sites.js"></script>
+<script src="audio.js"></script>
+<script src="tutorial.js"></script>
+</body>
+</html>
