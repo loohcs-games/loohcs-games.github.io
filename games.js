@@ -45,7 +45,7 @@ window.GAMES = [
   { id: "masatotaniguchi-3", title: "Academy Inc.｜街から始める塾経営", author: "MasatoTaniguchi", date: "2026-12-14 20:22", description: "駅前に小さな塾を開き、講座開発や広告、競合校の買収で全国へ。直営8校を引き継ぐシナリオも選べます。スマホ対応・自動保存・音あり。" },
   
   // ---- komasauna ----
-  // { id: "komasauna", title: "ゲームの名前", author: "komasauna", description: "ひとこと説明" },
+  { id: "komasauna", title: "コロコロめいきゅう", author: "komasauna", date: "2026-12-15 16:18", description: "暗い3D迷路からボールを転がして脱出。かげから逃げて、カギを集めよう。矢印/WASDで移動、Spaceでダッシュ。音あり" },
 
   // ---- stevenfridley42-tech ----
   { id: "stevenfridley42-tech", title: "僕の夏休み ― 永遠オリーブ地獄編 ―", author: "stevenfridley42-tech", date: "2026-11-12 14:53", description: "小豆島のオリーブ農園で夏休みを過ごす一人称3D。バスで島をめぐり、観光スタンプを集める。PC版 Chrome / Edge 向け。音あり" },
