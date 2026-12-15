@@ -43,6 +43,16 @@ window.GAMES = [
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },
   { id: "masatotaniguchi-3", title: "Academy Inc.｜街から始める塾経営", author: "MasatoTaniguchi", date: "2026-12-14 20:22", description: "駅前に小さな塾を開き、講座開発や広告、競合校の買収で全国へ。直営8校を引き継ぐシナリオも選べます。スマホ対応・自動保存・音あり。" },
+  { id: "masatotaniguchi-4", title: "三国志 疾風戦陣", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "5人の武将からひとりを選んで三つの戦場へ。敵をまとめて投げ、馬に乗って突進し、武将ごとの奥義で敵将に挑もう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-5", title: "天空特急フォクス", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "空中都市を駆け抜ける横スクロール射撃。3地区を好きな順で巡り、手に入れたボスの技で次の弱点を突こう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-6", title: "まてまてポコ！", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "森に逃げた8匹を100秒以内に捕まえよう。探知機で居場所を探り、木の実で誘って背後からそっと網を振る。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-7", title: "島守りの巨人", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "海から大地を持ち上げ、木を運んで島を育てよう。村人たちが三つの記念塔を建てるとお祭りが始まる。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-8", title: "宝竜と五色の石", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "宝石を指で動かして連鎖を狙うパズル。リーダーを選び、仲間の技と属性を組み合わせて3体の竜を倒そう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-9", title: "ネオン拳闘祭", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "雨の屋上で挑む二本先取の対戦格闘。相手のガードを読んで、足払い、投げ、気弾を使い分けよう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-10", title: "百鬼一閃", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "百を超える紙の鬼を相手に連撃を決めよう。味方の本陣を守りながら南北の砦を奪い、東の大鬼将を討て。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-11", title: "そらいろルル", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "モモンガのルルが空を冒険。吸い込んだ敵を星にして吐くか、飲んで力を手に入れるかを選び、雲の番人に挑もう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-12", title: "まきこみビーチ", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "貝殻から車や家まで、転がすほど大きくなるヤドカリの引っ越し玉。追走と上空の2視点で、120秒以内に直径10mをめざそう。スマホ・PC対応。音あり。" },
+  { id: "masatotaniguchi-13", title: "夜行列車の密室", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "夜行列車で起きた三つの事件を解く推理ゲーム。車内を調べて証拠を乗客に見せ、証言に隠された矛盾を突こう。スマホ・PC対応。音あり。" },
   
   // ---- komasauna ----
   { id: "komasauna", title: "コロコロめいきゅう", author: "komasauna", date: "2026-12-15 16:18", description: "暗い3D迷路からボールを転がして脱出。かげから逃げて、カギを集めよう。矢印/WASDで移動、Spaceでダッシュ。音あり" },
