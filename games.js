@@ -58,6 +58,7 @@ window.GAMES = [
   { id: "masatotaniguchi-13", title: "夜行列車の密室", author: "MasatoTaniguchi", date: "2026-12-15 18:49", description: "夜行列車で起きた三つの事件を解く推理ゲーム。車内を調べて証拠を乗客に見せ、証言に隠された矛盾を突こう。スマホ・PC対応。音あり。" },
   { id: "masatotaniguchi-14", title: "見得拍子", author: "MasatoTaniguchi", date: "2026-12-16 14:10", description: "歌舞伎の舞台で、鼓とツケを拍に合わせて打ち、金色の合図で見得を決めよう。四幕をクリアすると千秋楽が開幕。スマホ・PC対応、音あり。" },
   { id: "masatotaniguchi-15", title: "大坂夏の陣", author: "MasatoTaniguchi", date: "2026-12-16 14:10", description: "真田隊を率いて馬で駆ける3D合戦。豊臣・徳川の両陣営から武将を選び、馬上での戦いと上空からの部隊指揮を切り替えて敵本陣を目指そう。スマホ・PC対応、音あり。" },
+  { id: "masatotaniguchi-16", title: "Loohcs BUZZ!｜リベラルアーツ早押しクイズ", author: "MasatoTaniguchi", date: "2026-12-16 16:35", description: "ガイドブック全36分野から1,008問。答えが浮かんだら早押しして、読みを1文字ずつ選ぼう！ CPUと1対1・4人戦、1台でふたり対戦、自主練に対応。スマホ・PC対応、音あり。" },
   
   // ---- komasauna ----
   { id: "komasauna", title: "コロコロめいきゅう", author: "komasauna", date: "2026-12-15 16:18", description: "暗い3D迷路からボールを転がして脱出。かげから逃げて、カギを集めよう。矢印/WASDで移動、Spaceでダッシュ。音あり" },
