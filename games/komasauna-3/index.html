@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>座りたすぎる山手線</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout idea: a night platform. LED boards frame a wide car-interior stage; choices sit on cards under the seats; a fixed bar holds the decision */
+  --bg:#0e1411;
+  --panel:#162019;
+  --panel-2:#1e2a22;
+  --line:#2c3a31;
+  --ink:#eef3ee;
+  --muted:#9fb0a5;
+  --green:#8fd14f;
+  --green-deep:#2c6d17;
+  --amber:#ffb23f;
+  --red:#ff7a66;
+  --paper:#f3eee0;
+  --paper-ink:#29251e;
+  --font-display:"Dela Gothic One","Hiragino Sans","Yu Gothic",sans-serif;
+  --font-body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;
+  --font-led:"DotGothic16","Osaka-Mono",monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);background-image:radial-gradient(900px 420px at 50% -120px,#1f2d24 0%,transparent 70%);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 150px;display:flex;flex-direction:column;gap:24px}
+.wrap.wide{max-width:1000px}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:0}
+button,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.small{font-size:13px}
+.muted{color:var(--muted)}
+
+/* title */
+.title{display:flex;flex-direction:column;gap:10px;padding-top:14px}
+.kicker{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--muted);font-size:14px}
+.jy{display:inline-grid;place-items:center;width:34px;height:34px;border:3px solid var(--green);border-radius:8px;font-weight:900;color:var(--ink);font-size:13px;background:var(--panel)}
+h1{font-family:var(--font-display);font-weight:400;font-size:clamp(38px,8.5vw,64px);line-height:1.12;letter-spacing:.01em}
+h1 .shake{display:inline-block;color:var(--green);animation:wobble 2.2s ease-in-out infinite;transform-origin:50% 80%}
+h1 .bang{color:var(--amber)}
+@keyframes wobble{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-6deg)}82%{transform:rotate(5deg)}88%{transform:rotate(-3deg)}94%{transform:rotate(2deg)}}
+.subtitle{font-family:var(--font-led);color:var(--amber);font-size:clamp(16px,3.4vw,20px);letter-spacing:.04em}
+.lead{color:#cfd9d2;max-width:36em}
+.sec{font-size:15px;font-weight:900;color:var(--muted);letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sec .hint{font-weight:500;font-size:13px;letter-spacing:0}
+
+/* departure board */
+.board{background:#040605;border:3px solid #2a302c;border-radius:12px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.bh{display:grid;grid-template-columns:96px 1fr 112px;gap:12px;padding:6px 16px;background:#1a201c;color:var(--muted);font-size:12px;font-weight:700}
+.row{appearance:none;display:grid;grid-template-columns:96px 1fr 112px;gap:12px;align-items:center;width:100%;padding:14px 16px;background:transparent;border:0;border-top:1px solid #1a1f1c;color:var(--amber);text-align:left;cursor:pointer;min-height:64px}
+.row:hover{background:#0b120b}
+.row.static{cursor:default;background:#0f1c0c;box-shadow:inset 6px 0 0 var(--green)}
+.row .sel{white-space:nowrap}
+.board-actions{display:flex;justify-content:flex-end;margin-top:10px}
+@media (prefers-reduced-motion: no-preference){.flip .dest,.flip .sel,.flip .kind{animation:flip .45s steps(3) both}}
+@keyframes flip{0%{opacity:0}35%{opacity:1}55%{opacity:.2}100%{opacity:1}}
+.row[aria-pressed="true"]{background:#0f1c0c;box-shadow:inset 6px 0 0 var(--green)}
+.row .kind{font-family:var(--font-led);font-size:22px;color:var(--green)}
+.row .dest{font-family:var(--font-led);font-size:24px;line-height:1.3;display:flex;flex-direction:column;text-shadow:0 0 8px rgba(255,178,63,.45)}
+.row .via{font-family:var(--font-body);font-size:12px;color:#c6d0c9;text-shadow:none;letter-spacing:.02em}
+.row .sel{font-family:var(--font-led);font-size:16px;color:var(--green);text-align:right}
+@media (max-width:480px){.bh,.row{grid-template-columns:58px 1fr 78px;gap:8px}.row .dest{font-size:19px}.row .kind{font-size:17px}.row .sel{font-size:13px}}
+
+/* mode tickets */
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:560px){.modes{grid-template-columns:1fr}}
+.ticket{appearance:none;position:relative;border:0;padding:0;border-radius:12px;background:var(--paper);color:var(--paper-ink);text-align:left;cursor:pointer;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 5px 0 rgba(0,0,0,.45);transition:transform .15s}
+.ticket:hover{transform:translateY(-2px)}
+.ticket[aria-pressed="true"]{outline:4px solid var(--green);outline-offset:3px;transform:translateY(-3px)}
+.ticket .sky{position:relative;display:block;height:64px}
+.ticket .lv{position:absolute;left:10px;bottom:8px;font-family:var(--font-led);font-size:15px;color:#fff;letter-spacing:.14em;background:rgba(10,15,12,.62);border-radius:6px;padding:0 8px}
+.orb{position:absolute;right:16px;top:12px;width:26px;height:26px;border-radius:50%}
+.orb.sun{background:#fff3b0;box-shadow:0 0 18px #fff3b0}
+.orb.dusk{background:#ffd08a;box-shadow:0 0 18px #ff9a52;top:26px}
+.orb.moon{background:#f4f1dc;box-shadow:inset -8px -2px 0 0 #cfc9a8,0 0 14px rgba(244,241,220,.5)}
+.ticket .tb{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;border-top:2px dashed rgba(0,0,0,.18)}
+.ticket strong{font-size:22px;font-weight:900;line-height:1.2}
+.pips{display:flex;gap:4px}
+.pip{width:22px;height:8px;border-radius:4px;background:rgba(0,0,0,.14)}
+.pip.on{background:var(--green-deep)}
+.ticket .sub{font-size:13px;color:#5a5448;line-height:1.6}
+.ticket::before,.ticket::after{content:"";position:absolute;top:56px;width:16px;height:16px;border-radius:50%;background:var(--bg)}
+.ticket::before{left:-8px}
+.ticket::after{right:-8px}
+
+.scenes{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.scenes .lab{font-size:13px;color:var(--muted);font-weight:700;margin-right:4px}
+.chipbtn{appearance:none;border:2px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.chipbtn:hover{border-color:#4a5f50}
+.chipbtn[aria-pressed="true"]{border-color:var(--green);background:#1b2a17}
+.chipbtn .dot{width:12px;height:12px;border-radius:50%}
+
+details.rules{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 16px}
+details.rules summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}
+details.rules ul{margin:8px 0 4px;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:#cfd9d2}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* fixed bar */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(10,15,12,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:12px 16px}
+.bar .in{max-width:1000px;margin:0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar .msg{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;line-height:1.4}
+.bar .msg b{font-size:16px}
+.bar .msg span{font-size:13px;color:var(--muted)}
+.btn{appearance:none;border:0;border-radius:12px;background:var(--green);color:#0d1a08;font-weight:900;font-size:17px;padding:12px 22px;cursor:pointer;min-height:48px;box-shadow:0 4px 0 var(--green-deep)}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 var(--green-deep)}
+.btn:disabled{opacity:.4;cursor:not-allowed;filter:none;transform:none}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);box-shadow:none;font-size:15px}
+.btn.amber{background:var(--amber);color:#2a1a00;box-shadow:0 4px 0 #a86a00;font-size:15px}
+
+/* HUD */
+.hud{display:flex;flex-direction:column;gap:14px}
+.hud-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hud-meta{font-weight:700;font-size:14px;color:var(--muted);flex:1;min-width:0}
+.mode-tag{font-family:var(--font-led);color:#0d1a08;background:var(--green);border-radius:6px;padding:1px 8px;margin-right:8px;font-size:13px}
+.soundbtn{appearance:none;border:2px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 14px;font-weight:700;font-size:13px;cursor:pointer;min-height:36px;color:var(--muted)}
+.soundbtn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
+
+.route{list-style:none;margin:0;padding:0;display:flex;align-items:flex-start}
+.route li{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;font-size:12px;text-align:center;min-width:0;color:var(--muted)}
+.route li::before{content:"";position:absolute;top:8px;left:-50%;width:100%;height:6px;background:var(--line)}
+.route li:first-child::before{display:none}
+.route li.done::before,.route li.now::before{background:var(--green)}
+.route .dot{width:22px;height:22px;border-radius:50%;border:4px solid var(--line);background:var(--bg);position:relative;z-index:1}
+.route li.done .dot{border-color:var(--green);background:var(--green)}
+.route li.next .dot{border-color:var(--amber);animation:blink 1.2s steps(1) infinite}
+.route li.now .dot{border-color:var(--amber);background:var(--amber)}
+.route .nm{font-weight:700;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+.route li.next .nm,.route li.now .nm{color:var(--amber)}
+.route .mk{font-family:var(--font-led);font-size:13px;line-height:1}
+@keyframes blink{50%{background:var(--amber)}}
+
+/* LED */
+.led{background:#040605;border:3px solid #2a302c;border-radius:12px;padding:14px 18px;display:grid;grid-template-columns:minmax(180px,.8fr) 2fr;gap:18px;align-items:center;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+@media (max-width:640px){.led{grid-template-columns:1fr;gap:10px}}
+.led-now{display:flex;flex-direction:column;gap:2px;font-family:var(--font-led);color:var(--amber);min-width:0}
+.led-k{font-size:15px;color:var(--green)}
+.led-name{font-size:clamp(34px,6vw,48px);line-height:1.1;text-shadow:0 0 10px rgba(255,178,63,.55);overflow-wrap:anywhere}
+.led-en{font-size:14px;color:#ffd38a;display:flex;align-items:center;gap:8px}
+.code{display:inline-grid;place-items:center;border:2px solid var(--green);border-radius:6px;padding:0 6px;font-size:12px;color:var(--ink);font-family:var(--font-body);font-weight:900;font-variant-numeric:tabular-nums}
+.led-facts{margin:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#dbe4dd;line-height:1.6;border-left:1px solid #1c231f;padding:0 0 0 18px}
+@media (max-width:640px){.led-facts{border-left:0;padding:10px 0 0;border-top:1px solid #1c231f}}
+.led-facts li{position:relative;padding-left:16px}
+.led-facts li::before{content:"";position:absolute;left:0;top:.62em;width:7px;height:7px;background:var(--green);border-radius:2px}
+.unsure{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:#3a2e12;color:#f2cf80;font-size:12px;font-weight:700}
+
+/* stage */
+.stage{position:relative;border-radius:14px;overflow:hidden;border:3px solid #2a302c;background:#e7eae5;line-height:0;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.stage svg{width:100%;height:auto;display:block}
+.stamp{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;line-height:1.2}
+.stamp b{font-family:var(--font-display);font-weight:400;font-size:clamp(36px,8vw,84px);padding:4px 28px;border:6px solid currentColor;border-radius:18px;background:rgba(10,15,12,.8);transform:rotate(-7deg);animation:stamp .5s cubic-bezier(.2,1.6,.4,1) 3.95s both}
+.stamp.win b{color:var(--green)}
+.stamp.miss b{color:var(--red)}
+@keyframes stamp{from{opacity:0;transform:rotate(-7deg) scale(1.8)}to{opacity:1;transform:rotate(-7deg) scale(1)}}
+
+/* people */
+.people{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}
+@media (max-width:760px){.people{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(240px,80%);overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.people>*{scroll-snap-align:start}}
+.pc{position:relative;background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+label.pc{cursor:pointer}
+label.pc:hover{border-color:#4a5f50}
+.pc input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;width:100%;height:100%}
+.pc:has(input:checked){border-color:var(--green);background:#18260f}
+.pc:has(input:focus-visible){outline:3px solid var(--amber);outline-offset:2px}
+.pc.ruled{opacity:.45}
+.pc.ruled input{cursor:not-allowed}
+.pc .top{display:flex;align-items:center;gap:10px}
+.portrait{width:58px;height:58px;border-radius:50%;flex:none;border:2px solid var(--line);background:#3b5d8a}
+.pc .no{font-family:var(--font-led);color:var(--amber);font-size:20px}
+.flag{margin-left:auto;font-size:12px;font-weight:900;border-radius:999px;padding:2px 10px;white-space:nowrap}
+.flag.stand{background:var(--green);color:#0d1a08;visibility:hidden}
+.pc:has(input:checked) .flag.stand{visibility:visible}
+.flag.nope{background:#3a2e12;color:#f2cf80}
+.flag.off{background:var(--green);color:#0d1a08}
+.flag.stay{background:var(--panel-2);color:var(--muted)}
+.pc p{font-size:14px;line-height:1.7;color:#dbe4dd}
+.pc h3{font-size:16px;font-weight:900}
+.pc .desc{color:var(--muted);font-size:13px}
+.pc .clue{color:var(--ink);border-top:1px dashed var(--line);padding-top:8px}
+.pc.got{border-color:var(--green)}
+.pc.wrong{border-color:var(--red)}
+.you{display:inline-block;font-size:12px;background:var(--amber);color:#2a1a00;border-radius:999px;padding:0 8px;margin-left:6px;vertical-align:2px}
+
+details.memo{border:1px dashed var(--line);border-radius:12px;padding:8px 14px}
+details.memo summary{cursor:pointer;font-weight:700;color:var(--muted);min-height:32px;display:flex;align-items:center}
+textarea{width:100%;min-height:72px;resize:vertical;border:2px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 12px;margin-top:6px}
+
+.verdict{border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;background:var(--panel)}
+.verdict.win{border:2px solid var(--green)}
+.verdict.miss{border:2px solid var(--red)}
+.verdict h2{font-size:22px;font-weight:900}
+.quote{border-left:4px solid var(--amber);padding:2px 14px;color:#cfd9d2}
+.quote span{font-size:12px;color:var(--muted);display:block}
+.stack{display:flex;flex-direction:column;gap:22px}
+
+.journey{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.journey h2{font-size:17px;font-weight:900}
+.jr{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.jr li{display:grid;grid-template-columns:30px 90px 1fr;gap:10px;align-items:baseline}
+.jr .mk{font-family:var(--font-led);font-size:20px;text-align:center}
+.jr li.hit .mk{color:var(--green)}
+.jr li.miss .mk{color:var(--red)}
+.jr .who{font-size:13px;color:var(--muted)}
+
+/* car scene */
+.cand{cursor:pointer;outline:none}
+.cand .fig{transition:filter .2s}
+.cand:hover .fig,.cand:focus-visible .fig{filter:drop-shadow(0 0 4px #80c241) drop-shadow(0 0 2px #80c241)}
+.cand.sel .fig{filter:drop-shadow(0 0 3px #2c6d17) drop-shadow(0 0 9px #80c241)}
+.cand:focus-visible .badge circle{stroke:#ffb23f;stroke-width:5}
+.cand.ruled{opacity:.4;pointer-events:none}
+.stage .muted{opacity:.6;filter:saturate(.35)}
+.you-g{transition:transform .55s cubic-bezier(.3,.7,.3,1)}
+.scroll{animation:scroll 5s linear infinite}
+@keyframes scroll{to{transform:translateX(-1000px)}}
+.strap{transform-box:fill-box;transform-origin:50% 0;animation:sway 2.4s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+.reveal .strap{animation:settle 1.4s ease-out both}
+@keyframes settle{0%{transform:rotate(9deg)}55%{transform:rotate(-3deg)}100%{transform:rotate(0)}}
+.lcd-a{animation:lcdA 5s steps(1) infinite}
+.lcd-b{animation:lcdB 5s steps(1) infinite}
+@keyframes lcdA{0%{opacity:1}50%{opacity:0}}
+@keyframes lcdB{0%{opacity:0}50%{opacity:1}}
+.door-l,.door-r{transform-box:fill-box}
+.door-l{transform-origin:0 50%}
+.door-r{transform-origin:100% 50%}
+.reveal .door-l,.reveal .door-r{animation:dooropen .7s ease-in-out 1.25s both}
+@keyframes dooropen{to{transform:scaleX(.08)}}
+.leave{animation:leave 2s ease-in-out 1.9s both}
+@keyframes leave{0%{transform:none;opacity:1}20%{transform:translate(0,-22px);opacity:1}85%{opacity:1}100%{transform:translate(var(--dx),-22px);opacity:0}}
+.appear{animation:appear .6s ease-out 3.9s both}
+@keyframes appear{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+.vanish{animation:vanish .5s ease-in 3.8s both}
+@keyframes vanish{to{opacity:0}}
+.after-anim{animation:fadeup .4s ease-out 4.2s both}
+@keyframes fadeup{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: no-preference){
+  .fade{animation:fade .35s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion: reduce){
+  .stage *,.after-anim,.stamp b,h1 .shake,.route .dot{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
+}
+.backlink{max-width:1000px;margin:0 auto;padding:12px 16px 0;font-size:13px}
+.backlink a{color:var(--muted);text-decoration:none;font-weight:700}
+.backlink a:hover{color:var(--green);text-decoration:underline}
+</style>
+</head>
+<body>
+<nav class="backlink"><a href="../../">← ゲーム一覧にもどる</a></nav>
+<main class="wrap" id="app"></main>
+
+<script>
+"use strict";
+/* ============ データ ============ */
+// ctx: A=平日朝 D=平日昼 E=平日夕方 N=平日夜 H=休日昼 V=休日夕〜夜 L=金・土の深夜
+const CTX = {
+  A:{name:'平日の朝ラッシュ',time:'火曜 8時ごろ'},
+  D:{name:'平日の昼',time:'水曜 12時ごろ'},
+  E:{name:'平日の夕方',time:'月曜 18時ごろ'},
+  N:{name:'平日の夜',time:'木曜 21時ごろ'},
+  H:{name:'休日の昼',time:'土曜 14時ごろ'},
+  V:{name:'休日の夕方',time:'日曜 17時ごろ'},
+  L:{name:'金曜の深夜',time:'金曜 23時ごろ'}
+};
+// モード: 乗客の人数・ひっかけの確率・ヒント・混雑・時間帯
+const MODES = {
+  easy:  {name:'イージー',en:'EASY',  ctxs:['D','H'],    people:3,fake:0,   sleep:0,  phone:0.2,hints:1,crowd:2,desc:'乗客は3人。ひっかけは少なめで、各駅で1回ヒントが使えます。'},
+  normal:{name:'ノーマル',en:'NORMAL',ctxs:['E','V'],    people:4,fake:0.25,sleep:0.5,phone:0.5,hints:0,crowd:4,desc:'乗客は4人。寝たふりなどのひっかけが入ります。'},
+  hard:  {name:'ハード',  en:'HARD',  ctxs:['A','N','L'],people:4,fake:0.5, sleep:0.7,phone:0.8,hints:0,crowd:6,desc:'乗客は4人。混雑した時間帯で、ひっかけが多め。'}
+};
+const DOW = ['日','月','火','水','木','金','土'];
+function ctxOf(dow, hour){
+  const we = dow===0 || dow===6;
+  if(hour===0) return 'L';
+  if(!we){
+    if(hour<=9) return 'A';
+    if(hour<=15) return 'D';
+    if(hour<=19) return 'E';
+    return dow===5 ? 'L' : 'N';
+  }
+  if(hour<=16) return 'H';
+  if(hour<=21) return 'V';
+  return dow===6 ? 'L' : 'N';
+}
+
+const O = (t,n,l,c)=>({t,n,l,c,off:true});
+const S = (t,n,l,c)=>({t,n,l,c,off:false});
+const F = (n,l,c)=>({t:'ADENHVL',n,l,c,off:true,fake:true});
+const ALL = 'ADENHVL';
+
+const STATIONS = {
+/* ---------- 外回り ---------- */
+harajuku:{name:'原宿',code:'JY19',
+  facts:[
+    ['明治神宮の最寄り駅です。参道の入口が駅のすぐそばにあります。'],
+    ['竹下通りが目の前にあり、ファッションやクレープ、雑貨の店が並ぶ若者の街です。'],
+    ['国立代々木競技場が徒歩圏にあり、ライブやスポーツの開催日は人の流れが変わります。'],
+    ['地下鉄の明治神宮前〈原宿〉駅へは歩いて連絡できます。']
+  ],
+  off:[
+    O('A','アパレル店員風','動きやすいスニーカーに黒いパンツ。肩に大きめのトートを掛け、首から下げていた店のネームタグを外してバッグへ滑り込ませる。','出勤前の身支度です。竹下通りや表参道の店は開店前に出勤する店員が多く、名札をしまう動作は「もうすぐ職場」のサインでした。'),
+    O('DH','旅行者風','リュックの脇に折りたたみ傘。スマホには竹下通りの写真つきの地図を出し、窓の外をきょろきょろ見回している。','観光地図を見ながら外を気にするのは目的地が近い証拠です。原宿は昼間、観光客が多く降りる駅です。'),
+    O('EH','制服の高校生','制服にカーディガン、スクールバッグには大きなキーホルダー。スマホに「いまから原宿!」と打ち、返信を待たずに立つ姿勢を取っている。','放課後に原宿へ遊びに行くパターンです。友人への連絡と「立つ姿勢」が決め手でした。'),
+    O('NL','仕事帰りの住民','ネクタイを緩めた30代。小さなトートからワインのボトルが覗く。アナウンスの前からポケットの中で家の鍵を握っている。','家の鍵を握るのは「もうすぐ帰宅」のしぐさです。駅周辺には住宅もあり、夜は帰宅する人が降ります。'),
+    O('HV','待ち合わせの若者','トレンドのバッグに厚底スニーカー。「着いたら連絡する」と音声メッセージを残し、窓に映る前髪を直している。','待ち合わせ直前の身だしなみチェックは降車前の典型です。'),
+    O('EV','ライブ参加者風','ペンライトとタオルがバッグからはみ出し、推しのロゴ入りTシャツ。チケットのQRコードを何度もスマホで確認している。','国立代々木競技場の公演前の姿です。会場の最寄りとして原宿で降りる人が出る時間帯でした。')
+  ],
+  fake:F('寝たふりの人','腕を組んでうつむき、一見ぐっすり眠っている。ただし膝の上のショッパーの持ち手を指がしっかり握っていて、停車の直前にだけ首が少し上がる。','本当に眠る人は手の力が抜けます。荷物を握り続け、停車前にだけ反応するのは寝たふり(または浅い眠り)でした。'),
+  stay:[
+    S('DEHV','派手な服の会社員','派手な髪色に厚底のブーツ、ピアスも多い。いかにも原宿で降りそうだが、膝にはPCバッグとA4のファイル。スマホのメモには「新宿 15:00 打合せ」とある。','見た目で決めつけないこと。持ち物と予定は新宿での用事を示していました。'),
+    S('DEHV','買い物帰りの人','渋谷の商業施設の袋を3つ膝に抱え、イヤホンで音楽を聴きながら窓をぼんやり眺めている。','買い物を終えて座っている人で、まだ帰りの途中です。原宿は通過点でした。')
+  ]},
+
+yoyogi:{name:'代々木',code:'JY18',
+  facts:[
+    ['都営大江戸線の代々木駅に乗り換えられます。中央・総武線(各駅停車)にも乗り換えられます。'],
+    ['NTTドコモ代々木ビル(ドコモタワー)が駅の近くにそびえています。'],
+    ['服部栄養専門学校など、駅の周辺に専門学校があります。'],
+    ['新宿駅の南口方面へ歩いて行ける距離です。']
+  ],
+  off:[
+    O('A','ネームホルダーの会社員','ネームホルダーを首から下げたままのスーツ姿。窓の外にそびえる高いビルを見て、バッグを肩にかけ直す。','社員証を下げたまま近隣の高層ビルを見て荷物を整えるのは、出勤の最終段階です。'),
+    O('AEH','参考書の学生','大きなリュックに分厚い問題集。単語帳をぱたんと閉じ、ペンケースを内ポケットにしまう。','勉強道具を片付けるのは到着間近のサインです。駅の周辺には専門学校があり、学生が降ります。'),
+    O('DEHV','乗換案内を見る人','スマホに乗換案内の画面。「都営大江戸線」の文字がちらりと見え、降りる側のドアにだけ体を向けている。','乗換案内を出し、降りる側のドアへ体が向いていました。代々木は大江戸線と中央・総武線の乗換駅です。'),
+    O('NL','帰宅途中の会社員','ワイヤレスイヤホンを外してケースにしまい、交通系ICカードを手に持つ。顔つきは「もう家に着く」。','カードを手に持つのは改札を意識した行動です。')
+  ],
+  fake:F('寝たふりの人','ネクタイ姿で首を垂れ、手元のタブレットがスリープで滑り落ちそう。ただしイヤホンの片側が外れていて、アナウンスのたびに指が小さく動く。','アナウンスに指が反応するのは起きている証拠。眠っているふりをして降りる準備をしていました。'),
+  stay:[
+    S('AEH','参考書風の人','分厚い本を抱えた学生風。だが本は資格試験の問題集のカバーを被せた小説で、ページをゆっくりめくっている。リュックにはバンドのステッカー。','参考書の見た目に惑わされないこと。小説に没頭していて、荷物をまとめる素振りがありませんでした。'),
+    S('ADEN','池袋方面へ行く会社員','ノートPCを開いて資料をスクロール中。画面の隅のメモには「池袋 打合せ」と見える。','作業が途中で、次の予定の場所は池袋です。まだ先まで乗ります。')
+  ]},
+
+shinjuku:{name:'新宿',code:'JY17',
+  facts:[
+    ['中央線、埼京線、湘南新宿ライン、小田急線、京王線、東京メトロ丸ノ内線、都営新宿線、都営大江戸線などが集まる大ターミナルです。'],
+    ['世界有数の乗降者数を誇る巨大な駅です。'],
+    ['西口は高層ビル街、東口は歌舞伎町や百貨店、南口はバスタ新宿(高速バスのターミナル)に近い位置にあります。'],
+    ['小田急線の特急ロマンスカーで箱根方面へ向かう人も多い駅です。']
+  ],
+  off:[
+    O('A','西口のオフィスへ向かう人','ビジネスバッグを胸に抱え、ネームホルダーを手に持つ。降りる人が並び始めたドア前に、さりげなく視線を送っている。','新宿は朝に降りる人が最も多い駅のひとつです。ドア前への移動と出社の準備が決め手でした。'),
+    O('DH','買い物に向かう人','大きめのエコバッグを肩に掛け、百貨店のポイントカードのアプリを開いている。','百貨店のアプリを見ているのは、目的地が新宿の大型店であることを示しています。'),
+    O('EV','小田急に乗り換える人','スマホの画面に「ロマンスカー 指定席」の文字。小型のキャリーバッグを足の間に挟み、駅名アナウンスを待っている。','特急の予約画面は乗り換えのサインです。新宿は小田急線の起点でした。'),
+    O('N','京王線で帰る人','スマホで「京王線 急行」の時刻を確認し、ネクタイを緩めて立つ準備をしている。','京王線の時刻を調べているのは新宿で乗り換えるからです。'),
+    O('L','終電を気にする人','腕時計を何度も確認し、スマホには「終電」の乗換結果。降りる側のドアに自然と体を寄せている。','終電を気にして急ぐ人は、乗換駅の新宿で降ります。')
+  ],
+  fake:F('寝たふりの人','眉間にしわを寄せて目を閉じ、頭を垂れている。だが足元のカバンを両足で挟み直し、ドアが開く直前に必ず目がうっすら開く。','寝たふりの特徴は「停車の直前だけ反応する」こと。荷物を足で固定する動作も降りる準備でした。'),
+  stay:[
+    S('ADEH','大学生風の人','大学のロゴ入りトートに教科書。スマホで履修科目の画面を眺めているが、窓の外の駅名を見ようとしない。','大学のある高田馬場まで行くので、新宿は通過点でした。'),
+    S('DEHV','池袋で降りる人','スマホに「池袋 18:30 開場」のチケット画面。足を組み、のんびり窓の外を見ている。','チケットの会場は池袋でした。新宿ではまだ降りません。')
+  ]},
+
+shinokubo:{name:'新大久保',code:'JY16',
+  facts:[
+    ['コリアンタウンとして知られ、韓国料理店、コスメ、K-POP関連のショップが並びます。'],
+    ['山手線のみが停まる駅で、乗り換え路線はありません。徒歩圏にJR大久保駅(中央・総武線)があります。'],
+    ['周辺には専門学校が多くあります。'],
+    ['日本語学校も多いと言われます。',1]
+  ],
+  off:[
+    O('DHV','食べ歩きに行く人','グループトークに「ホットク 先に並んでて」と返信。スマホの検索結果には屋台の料理の写真が並ぶ。','行列の相談と食べ歩きの検索は、目的地がすぐそこにある証拠です。'),
+    O('EV','K-POPファン風','推しのうちわを入れた透明バッグ、スマホケースはアーティストの写真。グッズ店の営業時間を調べている。','グッズ店の営業時間の検索は、閉店前に降りて買い物をする行動です。'),
+    O('A','語学学校の学生風','ノートに外国語と日本語が混じったメモ。蛍光ペンをペンケースに戻し、バッグのファスナーを閉める。','学習道具の片付けは登校直前の動作です。'),
+    O('NL','飲食店のスタッフ','黒いTシャツにヘアゴム。バッグから店のエプロンがはみ出し、スマホに「あと5分で着きます」と打っている。','出勤前の連絡と店のエプロンが決め手です。夜に営業する店が多い街です。'),
+    O('D','買い出しの人','大きめのエコバッグを肩に掛け、手にはスーパーのポイントカード。アナウンスで顔を上げる。','エコバッグとポイントカードは買い物の目的の表れです。')
+  ],
+  fake:F('寝たふりの人','マスクをして頭を窓側に傾け、熟睡のように見える。だがバッグのファスナーを片手で閉めており、アナウンスのたびに肩が小さく動く。','熟睡している人は荷物の整理をしません。ファスナーを閉める動作が、降りる準備でした。'),
+  stay:[
+    S('DEHV','コスメの袋を持つ人','韓国コスメのような袋を膝に載せている。ただし袋の店名は渋谷のドラッグストア。','買い物はもう終わっていて、袋は渋谷の店のものです。ここで降りる用事はありません。'),
+    S('ADEH','高田馬場へ向かう学生','大学のロゴ入りリュック。スマホで講義資料を読み込んでいる。','大学のある高田馬場まで乗ります。新大久保は通過点でした。')
+  ]},
+
+takadanobaba:{name:'高田馬場',code:'JY15',
+  facts:[
+    ['西武新宿線と東京メトロ東西線に乗り換えられます。'],
+    ['学生街として知られます。早稲田大学へは徒歩やバスで向かう人も多い駅です(最寄りは東西線の早稲田駅など)。'],
+    ['学生向けの、安くて量の多い飲食店が多いことで知られます。'],
+    ['発車メロディーに「鉄腕アトム」が使われています。']
+  ],
+  off:[
+    O('AD','大学へ向かう学生','ノートPCの入ったリュック。ゼミの課題らしい資料を閉じ、イヤホンを外して眠そうに伸びをする。ドア側へ重心を移している。','資料を閉じてイヤホンを外す動作は到着前の合図です。学生街の高田馬場で降りる学生の典型でした。'),
+    O('EH','模試・予備校の受験生','受験票を挟んだクリアファイルを膝に置き、直前確認用の暗記ノートをパタンと閉じる。','受験票と暗記ノートをしまう動作は会場や教室が近い証拠です。'),
+    O('NL','西武新宿線で帰る人','スマホで「西武新宿線 急行 本川越行」の時刻を確認している。','乗換案内を見る人は乗換駅で降ります。高田馬場は西武新宿線への乗り換え駅です。'),
+    O('VNL','飲み会に向かう人','ジャケットを羽織り、スマホの予約画面に「個室 20:00」。友人に「もうすぐ着く」とスタンプを送る。','予約時刻と友人への連絡は、目的地の店が近いことを示します。'),
+    O('A','朝の乗換客','スマホに「東西線」の文字。ネームホルダーを手に持ち、降りる側のドアへ向かう人の流れを見ている。','東西線に乗り換える通勤客です。')
+  ],
+  fake:F('寝たふりの人','パーカーのフードを深く被り、腕を組んで寝ている。だがリュックのチェストストラップを留め直し、停車前にだけ足を引く。','リュックの肩ひもを調整する動作は降りる準備でした。眠っている人はそんな整え方をしません。'),
+  stay:[
+    S('ADEH','池袋で乗り換える人','スマホの乗換案内で、池袋で埼京線に乗り換える経路を表示している。','池袋でさらに乗り換える経路で、高田馬場ではまだ降りません。'),
+    S('EVNL','池袋で降りる人','紙袋に家電量販店のロゴ。包みの大きさを気にして足元に置いている。','この袋は池袋方面の店のものと見られ、高田馬場は通過点でした。')
+  ]},
+
+/* ---------- 内回り ---------- */
+ebisu:{name:'恵比寿',code:'JY21',
+  facts:[
+    ['恵比寿ガーデンプレイスの最寄り駅で、駅から動く歩道(恵比寿スカイウォーク)で向かえます。'],
+    ['東京メトロ日比谷線に乗り換えられます。埼京線・湘南新宿ラインも停まります。'],
+    ['発車メロディーはヱビスビールのCMで知られる「第三の男」です。'],
+    ['おしゃれな飲食店や居酒屋が多い街です。']
+  ],
+  off:[
+    O('A','ガーデンプレイス勤務の人','社員証をバッグにしまい、コーヒーのカップを持って窓の外を見る。ドアが開く前から出口の位置を気にしている。','出勤直前の動作です。駅周辺には大きなオフィスビルがあります。'),
+    O('DH','ランチの待ち合わせ','友人に「ランチ 12時 恵比寿駅 東口」と送ったスマホ画面。口紅をさっと直す。','待ち合わせの時間と場所を送り、身だしなみを整えるのは降車直前です。'),
+    O('EHV','日比谷線に乗り換える人','スマホの乗換案内に「日比谷線 六本木方面」の表示。降りる側のドアを見ている。','乗換案内で次の路線を確認している人は乗換駅で降ります。'),
+    O('VNL','飲みに行く人','予約の確認メッセージに「恵比寿横丁」の地図。腕時計を見て「ギリギリ」とつぶやく。','予約時刻を気にして急ぐのは、店が駅のすぐ近くだからです。'),
+    O('N','帰宅する人','小さな紙袋にケーキの箱が覗き、ネクタイを緩めて表情がやわらいでいる。','家族へのおみやげを持つ人は帰宅を前にした表情をします。')
+  ],
+  fake:F('寝たふりの人','帽子を深く被り、腕を組んで頭を垂れている。だが片手でバッグの口を押さえたまま、停車前にだけ靴先がドアの方を向く。','靴先が降りる側のドアに向くのは降車の準備です。深く眠っている人にはできない動きでした。'),
+  stay:[
+    S('ADEHV','目黒線で帰る人','スマホの乗換案内に「目黒」の文字。肩のカバンのストラップを握り直す程度で、降りる気配はない。','恵比寿ではなく、次の目黒で乗り換えます。'),
+    S('EVNL','品川へ向かう旅行者','大きめのスーツケース。スマホには新幹線の予約画面が出ている。','新幹線に乗るなら品川駅です。恵比寿はまだ先でした。')
+  ]},
+
+meguro:{name:'目黒',code:'JY22',
+  facts:[
+    ['東急目黒線に乗り換えられます。東京メトロ南北線と都営三田線に直通します。'],
+    ['駅は品川区上大崎にあり、目黒区ではありません。'],
+    ['結婚式場やホテルで知られる雅叙園が徒歩圏にあります。'],
+    ['目黒通りには家具やインテリアの店が並びます。']
+  ],
+  off:[
+    O('AE','目黒線に乗り換える人','スマホの乗換案内に「目黒線 急行 日吉行」の表示。ネームホルダーを外し、ドア側へ体を寄せる。','乗換案内で次の路線を確認している人が降ります。目黒は目黒線の乗換駅です。'),
+    O('DH','家具を見に行く人','スマホに「目黒通り インテリア」の店舗マップ。手にはメジャーと小さなメモ帳。','メジャーと店舗マップは家具店めぐりの目的を示しています。'),
+    O('HV','結婚式に向かう人','光沢のあるドレスに小さなクラッチ。髪はセット済みで、招待状の案内をスマホで見直している。','結婚式場で知られる雅叙園が徒歩圏にあります。フォーマルな服装と招待状が決め手でした。'),
+    O('NL','帰宅する人','コンビニ袋を提げ、ワイヤレスイヤホンのケースを手に持つ。降りる側のドアを見ている。','ケースにしまう動作は到着直前のサインです。'),
+    O('E','会社帰りの乗換客','スマホに「南北線 浦和美園行」の文字。肩にPCバッグを掛け直す。','直通する地下鉄の行き先を調べている人は乗換駅で降ります。')
+  ],
+  fake:F('寝たふりの人','マフラーに顔をうずめて眠っているように見える。だが膝の上のバッグの持ち手を握った指に力が入り、減速とともに背筋が伸びる。','減速に合わせて姿勢が変わる人は降りるタイミングを測っています。'),
+  stay:[
+    S('ADEH','五反田で降りる人','スマホに「五反田 15:00 訪問」と書かれたカレンダー。名刺入れをいじっている。','目的地は次の次の五反田でした。'),
+    S('EVNL','品川方面の旅行者','キャリーケースに航空会社のタグ。スマホには京急線の乗換案内。','京急線への乗換駅は品川です。目黒ではまだ降りません。')
+  ]},
+
+gotanda:{name:'五反田',code:'JY23',
+  facts:[
+    ['東急池上線と都営浅草線に乗り換えられます。'],
+    ['オフィスビルが多く、夜も賑わう飲食店街があります。'],
+    ['駅の近くにTOCビルがあります。']
+  ],
+  off:[
+    O('A','オフィス街へ向かう人','ネームホルダーをポケットにしまい、片手でバッグのファスナーを閉める。出口に近いドア側へ体を向ける。','出社直前の身支度です。五反田はオフィスビルが多いエリアでした。'),
+    O('D','営業職','名刺入れを胸ポケットに入れ直し、スマホの地図に「訪問先 五反田」の文字。','訪問先を地図で確認し名刺入れを整えるのは、目的地が近いサインです。'),
+    O('EN','浅草線に乗り換える人','スマホの乗換案内に「都営浅草線 押上方面」。足元のバッグを引き寄せる。','乗換案内と荷物の引き寄せは降りる準備です。五反田は浅草線の乗換駅でした。'),
+    O('HV','池上線に乗り換える人','スマホに「東急池上線 蒲田行」の表示。買い物袋を両手に持ち直す。','池上線へ乗り換える人は五反田で降ります。'),
+    O('VNL','飲み会へ向かう人','スマホに「五反田 飲み放題」の予約画面。同僚に「もうすぐ」とメッセージを送っている。','飲食店街の店の予約と同僚への連絡が決め手です。')
+  ],
+  fake:F('寝たふりの人','スーツ姿で腕を組み、頭を垂れて眠って見える。だが足先がドアのほうへ向き、停車直前に腕時計をちらっと見る。','眠っているのに腕時計を見る人は起きています。降りる時刻を確認していました。'),
+  stay:[
+    S('ADEH','大崎へ向かう人','ネームホルダーに「大崎」の文字。PCのバッテリー残量を気にして充電器を取り出す。','勤務先は次の次の大崎でした。'),
+    S('EVNL','品川で新幹線に乗る人','スーツケースに新幹線の座席指定票。スマホで時間をこまめに確認している。','新幹線の乗り場は品川です。五反田ではまだ降りません。')
+  ]},
+
+osaki:{name:'大崎',code:'JY24',
+  facts:[
+    ['りんかい線(臨海副都心方面)に乗り換えられます。埼京線・湘南新宿ラインも乗り入れます。'],
+    ['駅の周辺には、ゲートシティ大崎などの大規模なオフィスビルが多くあります。'],
+    ['りんかい線の国際展示場駅は東京ビッグサイトの最寄りです。']
+  ],
+  off:[
+    O('A','オフィスへ向かう人','社員証を首から外してバッグにしまい、ドアの前の人波に合わせてゆっくり立ち上がる。','出社の最終段階です。大崎はオフィスビルが集まるエリアです。'),
+    O('DE','打合せへ向かう人','タブレットを抱え、スマホに「大崎 打合せ 13:30」の表示。降りるドア側へ視線を送る。','予定の駅名を確認しているのが決め手でした。'),
+    O('HV','イベントへ向かう人','キャリーカートに大きな紙袋、スマホに「国際展示場」の乗換案内。すでに疲れた表情。','ビッグサイトへ行くにはりんかい線に乗り換えます。大崎が乗換駅です。'),
+    O('NL','埼京線で帰る人','スマホに「埼京線 川越行」の表示。ネクタイを緩め、降りる側のドアを見ている。','埼京線への乗り換え駅は大崎です。'),
+    O('E','りんかい線に乗り換える人','スマホに「りんかい線 新木場行」の表示。バッグを胸に抱え直す。','乗換案内と荷物の抱え直しが降車の合図でした。')
+  ],
+  fake:F('寝たふりの人','パーカーのフードを被り、足を投げ出して寝ているよう。だがカバンを足で挟んだまま、停車前にだけ膝を引く。','荷物を足で固定し、停車前にだけ膝を引く動作は寝たふりの典型です。'),
+  stay:[
+    S('ADEH','品川へ向かう会社員','ネームホルダーに「品川」の文字。腕時計を気にしながら資料を読み続ける。','勤務先は次の品川でした。'),
+    S('EVNL','東京駅で乗り換える人','スマホに「東京駅 乗換 京葉線」の表示。のんびり窓の外を見ている。','乗換は東京駅です。大崎はまだ通過点でした。')
+  ]},
+
+shinagawa:{name:'品川',code:'JY25',
+  facts:[
+    ['東海道新幹線が停まります。京急線は羽田空港方面へ直通します。'],
+    ['東海道線・横須賀線・上野東京ラインにも乗り換えられます。'],
+    ['港南口(東口)側には大規模なオフィス街が広がっています。'],
+    ['品川駅があるのは品川区ではなく、港区高輪です。']
+  ],
+  off:[
+    O('A','港南口のオフィスへ向かう人','ネームホルダーを手に持ち、ドア前に並ぶ人波に合わせて足を進める。','出社直前の動作です。品川は港南口のオフィス街が大きいです。'),
+    O('DH','新幹線に乗る人','スーツケースに新幹線のチケット。時間を気にしてスマホの時計を何度も見る。','新幹線に乗るなら品川で乗り換えです。時間を気にする姿が決め手でした。'),
+    O('EV','羽田空港へ向かう人','スマホに「京急 羽田空港」の乗換案内。パスポートケースが胸ポケットに見える。','パスポートケースと京急の乗換案内は空港への移動のサインです。'),
+    O('N','東海道線で帰る人','スマホに「東海道線 小田原行」の時刻表。ネクタイを緩め、降りる側のドアを見ている。','東海道線への乗り換え駅は品川です。'),
+    O('L','終電の人','腕時計を何度も確認し、スマホには京急線の終電時刻。早足で出口へ向かう準備をしている。','終電に間に合わせるために品川で乗り換えます。')
+  ],
+  fake:F('寝たふりの人','マスクをして腕を組み、うつむいている。だが足元のスーツケースのハンドルを握る指に力が入り、減速で顔が上がる。','ハンドルを握る指と減速に合わせた動きは、降りる準備でした。'),
+  stay:[
+    S('ADEH','東京で新幹線に乗る人','スーツケースに「東京発」と書かれた新幹線の座席指定票。品川では降りない様子。','乗車する新幹線は東京発でした。品川はまだ通過点です。'),
+    S('EVNL','新橋で降りる人','スマホに「新橋 20:00 会食」の表示。上着の襟を整えるだけで、降りる気配はない。','目的地は新橋でした。')
+  ]}
+};
+
+const DIRS = {
+  outer:{name:'外回り',stops:['harajuku','yoyogi','shinjuku','shinokubo','takadanobaba']},
+  inner:{name:'内回り',stops:['ebisu','meguro','gotanda','osaki','shinagawa']}
+};
+
+// どの駅でも出てくる「降りない人」
+const GLOBAL = [
+  {id:'sleep',t:ALL,n:'本当に熟睡している人',l:'口を少し開けて完全に熟睡。頭は大きく傾き、膝の上のカバンは腕から滑り落ちかけている。',c:'手の力が抜けてカバンが滑るのは本当の熟睡です。降りる直前の人は荷物をしっかり持ちます。'},
+  {id:'phone',t:ALL,n:'スマホをしまった人',l:'さっきまでスマホを見ていたが、画面が暗くなり、バッテリー切れらしくバッグにしまった。その後はぼんやり窓の外を見ている。',c:'スマホをしまったのは電池切れが理由でした。バッグを開けたままで、荷物をまとめる動作がありません。'},
+  {id:'book',t:ALL,n:'読書に没頭する人',l:'カバーをかけた文庫本を読んでいる。しおりを挟んでいるのは前半のページで、読むペースは一定。',c:'本を閉じる気配がなく、しおりも序盤です。降りるつもりなら、少し前から本を閉じます。'},
+  {id:'video',t:'ADEHVN',n:'動画を見ている人',l:'イヤホンで動画を見て、ときどき小さく笑う。画面の再生バーはまだ半分も進んでいない。',c:'動画の残り時間が長く、降りる準備の素振りがありませんでした。'},
+  {id:'laptop',t:'ADEN',n:'作業中の人',l:'膝の上にノートPCを開き、資料を作っている。保存ボタンは未操作で、タイピングは途中。',c:'作業が途中で、次の予定までまだ時間があります。'},
+  {id:'stroller',t:'DHV',n:'子連れの人',l:'ベビーカーを足元に固定し、膝の上で眠る子どもを抱いている。ストラップはブレーキに掛けたまま。',c:'ベビーカーの降車は準備に手間がかかります。動く気配がないなら、まだ降りません。'},
+  {id:'suitcase',t:'ADEHVNL',no:['shinjuku','shinagawa','tokyo','ueno','nippori','hamamatsucho'],n:'スーツケースの人',l:'大きなスーツケースを足で挟み、搭乗券らしき紙をスマホケースに挟んでいる。',c:'長距離の移動(空港や新幹線)で、乗換の大きな駅まで乗り続けます。'},
+  {id:'uniform',t:'AE',n:'単語帳の高校生',l:'制服姿で単語帳をめくり、赤シートで暗記している。付箋の残りはあとわずか。',c:'テスト前で集中しています。降りるときは勉強道具をしまい始めます。'},
+  {id:'drunk',t:'NVL',n:'ほろ酔いの人',l:'顔が赤く、紙袋の中身は日本酒の瓶らしい。ぼんやり笑いながら窓の外を見ている。',c:'酔いが深く、駅名を見ていません。降りる駅を気にしていない人は動きません。'}
+];
+
+// 渋谷(停車駅として通ることがある)
+STATIONS.shibuya={name:'渋谷',code:'JY20',
+  facts:[
+    ['埼京線・湘南新宿ライン、東急東横線・田園都市線、京王井の頭線、東京メトロ銀座線・半蔵門線・副都心線が集まる大ターミナルです。'],
+    ['ハチ公像とスクランブル交差点で知られます。'],
+    ['駅の周辺では大規模な再開発が続き、渋谷スクランブルスクエアなどの高層ビルが建っています。'],
+    ['IT企業のオフィスが多い街としても知られます。']
+  ],
+  off:[
+    O('A','IT企業風の会社員','パーカーにリュック、首から社員証。ノートPCを閉じてリュックにしまい、ドア側へ体を向ける。','出勤前の片付けです。渋谷はIT企業のオフィスが多い街です。'),
+    O('AE','井の頭線に乗り換える人','スマホの乗換案内に「京王井の頭線 吉祥寺行」の表示。足元のカバンを引き寄せる。','乗換案内と荷物の引き寄せは降車のサイン。渋谷は井の頭線の起点です。'),
+    O('DH','買い物に行く人','ショッピングビルのアプリでクーポン画面を開き、エコバッグを肩に掛け直す。','買い物アプリのクーポンを確認しているのは、目的地の店が近いからです。'),
+    O('EV','ライブに行く人','バンドTシャツにタオルを首掛け。スマホには「渋谷 ライブハウス 開場」のチケット画面。','渋谷にはライブハウスが多く、開場前の時間帯でした。'),
+    O('HV','待ち合わせの若者','スマホに「ハチ公前に着いた?」のメッセージ。前髪を整えて立つ準備をしている。','待ち合わせの定番ハチ公前。返信の前から身支度を始めていました。'),
+    O('NL','東急線で帰る人','スマホに「田園都市線 急行」の時刻。ネクタイを緩め、降りる側のドアを見ている。','東急線への乗り換えは渋谷です。')
+  ],
+  fake:F('寝たふりの人','腕を組んで目を閉じ、首を垂れている。だがリュックの肩ひもを片方だけ腕に通し、停車前に背筋が伸びる。','肩ひもに腕を通すのは降りる準備。寝ているように見せていただけでした。'),
+  stay:[]
+};
+// ---------- 残りの駅(外回りの順: 目白 → … → 高輪ゲートウェイ) ----------
+Object.assign(STATIONS,{
+mejiro:{name:'目白',code:'JY14',
+  facts:[
+    ['学習院大学のキャンパスが駅のすぐそばにあります。'],
+    ['乗り換え路線はなく、山手線だけが停まる駅です。'],
+    ['周辺は落ち着いた住宅街として知られます。']
+  ],
+  off:[
+    O('AD','学習院の学生風','大学のロゴ入りクリアファイルとノートPC。イヤホンを外し、ゼミの資料をリュックにしまう。','大学がすぐそばにある駅です。資料をしまってイヤホンを外すのは到着直前の合図でした。'),
+    O('DH','住宅街の住民','上品なコートの年配の女性。花屋の包みを胸に抱え、降りる側のドアを確かめている。','買い物帰りに住宅街へ戻る人です。ドアの位置を確かめる動作が決め手でした。'),
+    O('EV','サークル帰りの学生','テニスラケットのケースを肩に掛け、グループトークに「もう着く」と送っている。','大学のサークルへ向かう学生です。「もう着く」の連絡が決め手でした。'),
+    O('NL','帰宅する会社員','マンションのカードキーを手に持ち、ネクタイを緩めている。','カードキーを出すのは家が近い証拠。住宅街の駅で降ります。')
+  ],
+  fake:F('寝たふりの人','頬杖をついて目を閉じている。だが反対の手でカバンの持ち手をしっかり握り、停車前に背筋が伸びる。','持ち手を握り続け、停車前に姿勢が変わるのは寝たふりの合図です。'),
+  stay:[]},
+
+ikebukuro:{name:'池袋',code:'JY13',
+  facts:[
+    ['埼京線・湘南新宿ライン、西武池袋線、東武東上線、東京メトロ丸ノ内線・有楽町線・副都心線が集まる大ターミナルです。'],
+    ['東口にはサンシャインシティがあり、水族館や展望台があります。'],
+    ['西口側には東京芸術劇場があり、立教大学も徒歩圏です。'],
+    ['アニメやゲーム関連の店が集まる「乙女ロード」も東口側にあります。']
+  ],
+  off:[
+    O('A','立教大学の学生風','大学のロゴ入りトートに分厚い教科書。単語帳を閉じて、降りる人の列を目で追う。','立教大学は西口から歩いて行けます。勉強道具の片付けと降車の列への視線が決め手でした。'),
+    O('DH','水族館へ行く親子','膝の上の子どもにペンギンのぬいぐるみを持たせ、スマホに水族館のチケットを表示している。','サンシャイン水族館のチケットを確認している人は池袋で降ります。'),
+    O('EV','アニメファン風','キャラクターの缶バッジだらけのリュック。グッズ店の営業時間を検索している。','乙女ロード周辺の店へ向かう人です。営業時間の確認が決め手でした。'),
+    O('NL','西武線で帰る人','スマホに「西武池袋線 急行」の時刻表。ネクタイを緩め、降りる側のドアを見ている。','西武池袋線への乗り換え駅は池袋です。')
+  ],
+  fake:F('寝たふりの人','フードを被って腕を組み、眠っているよう。だが足元の紙袋を両足でしっかり挟み、減速で顔が上がる。','荷物を足で固定し、減速に反応するのは降りる準備です。'),
+  stay:[]},
+
+otsuka:{name:'大塚',code:'JY12',
+  facts:[
+    ['都電荒川線(東京さくらトラム)の大塚駅前停留場に乗り換えられます。'],
+    ['駅の周辺には飲食店が多く集まっています。'],
+    ['JRの路線は山手線だけが停まります。']
+  ],
+  off:[
+    O('AD','都電に乗り換える人','スマホに「都電荒川線」の乗換案内。交通系ICカードをポケットから取り出す。','都電への乗り換えは大塚駅前停留場です。ICカードを出す動作が決め手でした。'),
+    O('DH','路面電車を撮りに来た人','一眼レフを首から下げ、都電の撮影スポットを地図で確認している。','都電の写真を撮りに来た人は大塚で乗り換えます。'),
+    O('EVNL','飲み会に向かう人','スマホの予約画面に「大塚 居酒屋 個室」。友人に「もうすぐ」と送っている。','飲食店の多い駅で、予約時刻を気にしていました。')
+  ],
+  fake:F('寝たふりの人','首を垂れて眠っているように見える。だが靴先が降りる側のドアを向き、アナウンスのたびに指が動く。','アナウンスに反応する指は起きている証拠です。'),
+  stay:[]},
+
+sugamo:{name:'巣鴨',code:'JY11',
+  facts:[
+    ['都営三田線に乗り換えられます。'],
+    ['「おばあちゃんの原宿」と呼ばれる巣鴨地蔵通り商店街があります。'],
+    ['とげぬき地蔵尊(高岩寺)へ向かう人が多く降りる駅です。']
+  ],
+  off:[
+    O('DH','お参りに行く人','小さなリュックを背負った年配の女性。手には地蔵通りの和菓子店の地図と、お線香の包み。','とげぬき地蔵と地蔵通り商店街へ向かう人です。'),
+    O('AEN','三田線に乗り換える人','スマホに「都営三田線」の乗換案内。足元のカバンを引き寄せる。','乗換案内と荷物の引き寄せは降車のサインです。'),
+    O('VL','帰宅する住民','スーパーの袋を提げ、家の鍵をポケットで握っている。','鍵を握るのは帰宅直前のしぐさです。')
+  ],
+  fake:F('寝たふりの人','帽子を目深に被り、うつむいている。だが膝の上の紙袋の口を片手でしっかり閉じ、停車前に足を引く。','紙袋を閉じて足を引くのは降りる準備でした。'),
+  stay:[]},
+
+komagome:{name:'駒込',code:'JY10',
+  facts:[
+    ['東京メトロ南北線に乗り換えられます。'],
+    ['大名庭園の六義園が駅のすぐ近くにあります。'],
+    ['ソメイヨシノの発祥地とされる「染井」の地名で知られます。']
+  ],
+  off:[
+    O('DH','庭園めぐりの人','カメラと庭園のガイドブック。六義園のページに付箋が貼ってある。','六義園は駅のすぐ近く。付箋のページが決め手でした。'),
+    O('AE','南北線に乗り換える人','スマホに「南北線」の乗換案内。社員証を手に持ち、ドア側へ体を寄せる。','乗り換え駅の駒込で降ります。'),
+    O('VNL','帰宅する人','コンビニ袋を提げ、ワイヤレスイヤホンをケースにしまう。','イヤホンをしまう動作は到着直前のサインです。')
+  ],
+  fake:F('寝たふりの人','マフラーに顔をうずめて眠っているよう。だが減速とともにリュックの肩ひもに腕を通す。','肩ひもに腕を通すのは降りる準備です。'),
+  stay:[]},
+
+tabata:{name:'田端',code:'JY09',
+  facts:[
+    ['山手線と京浜東北線が分かれる駅で、京浜東北線に乗り換えられます。'],
+    ['芥川龍之介らが暮らした「田端文士村」として知られ、記念館があります。']
+  ],
+  off:[
+    O('AENL','京浜東北線に乗り換える人','スマホに「京浜東北線 大宮行」の乗換案内。降りる側のドアを見ている。','京浜東北線への乗り換えは田端です。'),
+    O('DH','文学好きの人','芥川龍之介の文庫本と、田端文士村記念館のパンフレットを膝に置いている。','記念館のパンフレットが決め手。田端文士村の駅です。'),
+    O('V','帰宅する人','買い物袋を提げ、交通系ICカードを手に持っている。','ICカードを手に持つのは改札を意識した動作です。')
+  ],
+  fake:F('寝たふりの人','腕を組んで目を閉じている。だがアナウンスで駅名が流れた瞬間、まぶたが薄く開く。','駅名に反応するのは起きている証拠でした。'),
+  stay:[]},
+
+nishinippori:{name:'西日暮里',code:'JY08',
+  facts:[
+    ['東京メトロ千代田線と日暮里・舎人ライナーに乗り換えられます。'],
+    ['開成中学校・高等学校の最寄り駅です。']
+  ],
+  off:[
+    O('A','制服の中学生','学生服に重いリュック。数学の問題集を閉じて、友だちと目で合図する。','開成中学・高校の最寄り駅です。問題集を閉じる動作が決め手でした。'),
+    O('AEN','千代田線に乗り換える人','スマホに「千代田線 代々木上原行」の乗換案内。カバンを肩に掛け直す。','千代田線への乗り換えは西日暮里です。'),
+    O('DHV','舎人ライナーに乗り換える人','スマホに「日暮里・舎人ライナー」の時刻。手提げ袋を持ち直す。','舎人ライナーへの乗換駅で降ります。'),
+    O('L','終電の人','腕時計を何度も確認し、千代田線の終電時刻を調べている。','終電に乗り換えるため、ここで降ります。')
+  ],
+  fake:F('寝たふりの人','うつむいて眠っているよう。だが足元のサブバッグを足で引き寄せ、停車前に首が上がる。','荷物を引き寄せて停車前に反応するのは寝たふりです。'),
+  stay:[]},
+
+nippori:{name:'日暮里',code:'JY07',
+  facts:[
+    ['京成線(スカイライナーで成田空港へ)、日暮里・舎人ライナー、常磐線などに乗り換えられます。'],
+    ['谷中銀座商店街が徒歩圏にあります。'],
+    ['布地の店が集まる日暮里繊維街があります。']
+  ],
+  off:[
+    O('DEV','成田空港へ向かう人','大きなスーツケースに、スカイライナーの特急券。パスポートケースが胸ポケットに見える。','スカイライナーへの乗り換えは日暮里です。'),
+    O('DH','谷中散歩の人','カメラを首から下げ、スマホに谷中銀座の猫の写真スポット。','谷中銀座商店街は日暮里から歩いて行けます。'),
+    O('AN','常磐線に乗り換える人','スマホに「常磐線 取手行」の時刻。ネクタイを緩めて立つ準備をしている。','常磐線への乗り換え駅です。'),
+    O('L','終電の人','京成線の終電時刻を何度も確認している。','京成線への乗換駅で降ります。')
+  ],
+  fake:F('寝たふりの人','腕を組んで目を閉じている。だがスーツケースのハンドルを握った手に力が入り、減速で顔が上がる。','ハンドルを握る手と減速への反応は、降りる準備でした。'),
+  stay:[]},
+
+uguisudani:{name:'鶯谷',code:'JY06',
+  facts:[
+    ['山手線と京浜東北線だけが停まる駅です。'],
+    ['北口から東京国立博物館や寛永寺へ歩いて行けます。'],
+    ['正岡子規が暮らした子規庵が近くにあります。']
+  ],
+  off:[
+    O('DH','博物館へ行く人','美術展のチケットを手帳に挟み、館内マップを眺めている。','東京国立博物館は北口から歩いて行けます。'),
+    O('A','近くの職場へ向かう人','社員証を手に持ち、ドアの近くへ体を向ける。','出勤直前の動作です。'),
+    O('EVNL','大衆酒場へ向かう人','スマホに「鶯谷 大衆酒場」の地図。友人に「北口ね」と送っている。','待ち合わせの出口まで決めていました。')
+  ],
+  fake:F('寝たふりの人','首を垂れて眠っているよう。だが手帳を閉じる音とともに目を開け、停車前にまた閉じる。','一瞬目を開けて様子を確認するのは寝たふりの典型です。'),
+  stay:[]},
+
+ueno:{name:'上野',code:'JY05',
+  facts:[
+    ['東北・山形・秋田・上越・北陸新幹線が停まります。東京メトロ銀座線・日比谷線にも乗り換えられます。'],
+    ['上野恩賜公園には上野動物園、国立西洋美術館、東京国立博物館などがあります。'],
+    ['アメ横商店街が駅のすぐそばにあります。'],
+    ['常磐線の列車も停まります。']
+  ],
+  off:[
+    O('DH','動物園へ行く人','パンダのぬいぐるみをリュックに付け、スマホに上野動物園の入園チケット。','上野動物園へ向かう人は上野で降ります。'),
+    O('EV','新幹線で帰省する人','スーツケースに「東北新幹線」の指定券。おみやげの紙袋も持っている。','東北新幹線に乗るなら上野が便利です。'),
+    O('A','銀座線に乗り換える人','スマホに「銀座線」の乗換案内。社員証を手に持っている。','乗換案内と社員証が決め手でした。'),
+    O('NL','常磐線で帰る人','スマホに「常磐線 土浦行」の時刻。ネクタイを緩めて立つ準備をしている。','常磐線の列車は上野から多く出ます。')
+  ],
+  fake:F('寝たふりの人','腕を組んでうつむいている。だが足元の土産袋を足でそっと寄せ、減速で顔が上がる。','荷物を寄せて減速に反応するのは降りる準備です。'),
+  stay:[]},
+
+okachimachi:{name:'御徒町',code:'JY04',
+  facts:[
+    ['上野から続くアメ横商店街の南側の玄関口です。'],
+    ['宝石や貴金属の店、問屋が集まる街として知られます。'],
+    ['地下鉄の上野御徒町・仲御徒町・上野広小路駅へ歩いて乗り換えられます。']
+  ],
+  off:[
+    O('AD','宝石店のスタッフ','小さなルーペをシャツのポケットに挿し、店名入りのエプロンを畳んでバッグへ入れる。','宝石の店が集まる街。ルーペとエプロンが決め手でした。'),
+    O('DH','アメ横で買い出しする人','大きなエコバッグに、乾物や魚の買い物メモ。','アメ横の買い出しは御徒町からも便利です。'),
+    O('EV','大江戸線に乗り換える人','スマホに「上野御徒町 大江戸線」の乗換案内。','地下鉄への乗り換えで降ります。'),
+    O('NL','ガード下で飲む人','スマホに「御徒町 ガード下 焼き鳥」の予約画面。','予約した店は駅のすぐそばでした。')
+  ],
+  fake:F('寝たふりの人','マスクをして目を閉じている。だがエコバッグの持ち手を指に巻きつけ、停車前に肩が動く。','持ち手を指に巻きつけるのは降りる準備です。'),
+  stay:[]},
+
+akihabara:{name:'秋葉原',code:'JY03',
+  facts:[
+    ['家電やパソコン、アニメやゲームの店が集まる電気街として知られます。'],
+    ['総武線(各駅停車)、東京メトロ日比谷線、つくばエクスプレスに乗り換えられます。']
+  ],
+  off:[
+    O('DH','パーツを買いに行く人','スマホにPCパーツの買い物リスト。メモ帳に型番がびっしり書いてある。','電気街での買い物です。型番のメモが決め手でした。'),
+    O('EV','アニメイベントに行く人','推しキャラのアクリルスタンドをバッグに付け、イベントの整理券を確認している。','アニメ関連の店とイベントが集まる街です。'),
+    O('AN','つくばエクスプレスに乗り換える人','スマホに「つくばエクスプレス」の時刻表。ICカードを手に持つ。','つくばエクスプレスへの乗換駅です。'),
+    O('L','総武線の終電の人','スマホに「総武線 千葉方面 終電」の表示。早足で降りる準備。','総武線への乗り換えは秋葉原です。')
+  ],
+  fake:F('寝たふりの人','ヘッドホンをして目を閉じている。だがヘッドホンの片側が浮いていて、アナウンスで指が動く。','アナウンスを聞いている証拠です。'),
+  stay:[]},
+
+kanda:{name:'神田',code:'JY02',
+  facts:[
+    ['中央線(快速)と東京メトロ銀座線に乗り換えられます。'],
+    ['オフィスが多く、ガード下には居酒屋が並びます。']
+  ],
+  off:[
+    O('A','オフィスへ向かう人','社員証を首から下げ、コーヒーを飲み干す。ドア前の人の流れを見ている。','出勤の最終段階です。神田はオフィスの多い街です。'),
+    O('DEHV','中央線に乗り換える人','スマホに「中央線快速 高尾行」の乗換案内。足元のカバンを引き寄せる。','中央線への乗り換えは神田です。'),
+    O('NL','ガード下で飲む人','同僚に「神田のガード下集合」と送り、ネクタイを緩める。','待ち合わせの場所は駅のすぐそばでした。')
+  ],
+  fake:F('寝たふりの人','腕を組んでうつむいている。だが停車の直前に腕時計をちらっと見る。','眠っているのに時計を見る人は起きています。'),
+  stay:[]},
+
+tokyo:{name:'東京',code:'JY01',
+  facts:[
+    ['東海道・東北・上越・北陸などの新幹線が発着します。'],
+    ['丸の内側の赤レンガ駅舎は国の重要文化財です。'],
+    ['中央線、総武線快速、京葉線、東京メトロ丸ノ内線に乗り換えられます。'],
+    ['八重洲口側には高速バスの乗り場があります。']
+  ],
+  off:[
+    O('A','丸の内のオフィスへ向かう人','上質なコートに社員証。資料を閉じて、ドアの前へ視線を送る。','丸の内のオフィス街へ向かう人です。'),
+    O('DH','新幹線で旅行する人','キャリーバッグに「東京発」の新幹線のきっぷ。駅弁の店を検索している。','東京発の新幹線に乗る人です。'),
+    O('EV','出張に向かう人','スーツにキャリーバッグ。新幹線の発車時刻を気にしてスマホを見る。','新幹線の時刻を気にする人は東京で降ります。'),
+    O('N','京葉線に乗り換える人','スマホに「京葉線 蘇我行」の乗換案内。乗り換えの距離を気にしている。','京葉線への乗り換えは東京駅です。'),
+    O('VL','夜行バスに乗る人','大きなリュックに「八重洲口 夜行バス」の乗車券。','八重洲口のバス乗り場へ向かう人です。')
+  ],
+  fake:F('寝たふりの人','マスクをして腕を組んでいる。だがキャリーバッグのハンドルを伸ばし、停車前に顔が上がる。','ハンドルを伸ばす動作は降りる準備です。'),
+  stay:[]},
+
+yurakucho:{name:'有楽町',code:'JY30',
+  facts:[
+    ['東京メトロ有楽町線に乗り換えられます。日比谷駅・銀座駅へも歩いて行けます。'],
+    ['東京国際フォーラムが駅のすぐそばにあります。'],
+    ['銀座が徒歩圏で、ガード下には飲食店が並びます。']
+  ],
+  off:[
+    O('A','オフィスへ向かう人','社員証を手にして、腕時計を確認している。','出勤直前の動作です。'),
+    O('DH','銀座で買い物する人','百貨店のアプリでクーポンを確認し、エコバッグを肩に掛け直す。','銀座は有楽町から歩いて行けます。'),
+    O('EV','イベントに行く人','スマホに東京国際フォーラムのイベントチケット。','会場は駅のすぐそばです。'),
+    O('NL','ガード下で飲む人','「有楽町 ガード下 焼き鳥」の予約画面を見ている。','予約の店は駅のすぐそばでした。')
+  ],
+  fake:F('寝たふりの人','目を閉じて頭を窓側に傾けている。だが膝の上のバッグの口を片手で閉める。','バッグを閉めるのは降りる準備です。'),
+  stay:[]},
+
+shimbashi:{name:'新橋',code:'JY29',
+  facts:[
+    ['東京メトロ銀座線、都営浅草線、ゆりかもめに乗り換えられます。'],
+    ['SL広場があり、会社員の街として知られます。'],
+    ['汐留のオフィス街が駅の東側にあります。'],
+    ['日本で最初の鉄道の起点だった旧新橋停車場の跡が、汐留側にあります。']
+  ],
+  off:[
+    O('A','汐留のオフィスへ向かう人','社員証を首から下げ、ドア前の人の流れに合わせて立つ準備をしている。','汐留のオフィス街へ向かう人です。'),
+    O('DH','お台場へ行く人','スマホに「ゆりかもめ 豊洲行」の乗換案内。','ゆりかもめへの乗り換えは新橋です。'),
+    O('EVN','SL広場で待ち合わせの人','同僚に「SL広場前で」と送っている。','新橋の定番待ち合わせ場所です。'),
+    O('L','浅草線の終電の人','都営浅草線の終電時刻を確認している。','浅草線への乗換駅で降ります。')
+  ],
+  fake:F('寝たふりの人','ネクタイ姿で首を垂れている。だが停車直前に名刺入れを胸ポケットに戻す。','名刺入れを戻すのは降りる準備です。'),
+  stay:[]},
+
+hamamatsucho:{name:'浜松町',code:'JY28',
+  facts:[
+    ['東京モノレール(羽田空港方面)に乗り換えられます。'],
+    ['都営浅草線・大江戸線の大門駅と連絡しています。'],
+    ['ホームには季節の衣装を着た小便小僧の像があります。'],
+    ['伊豆諸島や小笠原への船が出る竹芝桟橋が近くにあります。']
+  ],
+  off:[
+    O('DEV','羽田空港へ向かう人','キャリーバッグを足元に置き、スマホに東京モノレールの乗換案内。','羽田空港へは浜松町からモノレールで向かいます。'),
+    O('A','オフィスへ向かう人','社員証を手に、駅前の高層ビルを見上げる。','出勤直前の動作です。'),
+    O('H','船旅に出る人','クーラーボックスと、伊豆大島行きの乗船券。','竹芝桟橋は浜松町から歩いて行けます。'),
+    O('NL','大江戸線に乗り換える人','スマホに「大門 大江戸線」の乗換案内。','大門駅への乗り換えで降ります。')
+  ],
+  fake:F('寝たふりの人','帽子を被って腕を組んでいる。だがキャリーバッグのハンドルに手を掛けたまま、停車前に足を引く。','ハンドルに手を掛け、足を引くのは降りる準備です。'),
+  stay:[]},
+
+tamachi:{name:'田町',code:'JY27',
+  facts:[
+    ['都営浅草線・三田線の三田駅と連絡しています。'],
+    ['慶應義塾大学の三田キャンパスの最寄り駅です。'],
+    ['東口の芝浦側にはオフィスビルやタワーマンションが並びます。']
+  ],
+  off:[
+    O('AD','慶應の学生風','講義資料とノートPC。イヤホンを外して資料をしまう。','三田キャンパスの最寄り駅です。'),
+    O('A','芝浦のオフィスへ向かう人','社員証をストラップごと手に持ち、東口方面のドアを見ている。','芝浦のオフィス街へ向かう人です。'),
+    O('DEHV','三田線に乗り換える人','スマホに「三田 都営三田線」の乗換案内。','三田駅への乗り換えで降ります。'),
+    O('NL','タワーマンションに帰る人','カードキーを手に持ち、スーパーの袋を提げている。','カードキーを出すのは帰宅直前のしぐさです。')
+  ],
+  fake:F('寝たふりの人','うつむいて眠っているよう。だがノートPCのバッグのファスナーを閉める音がした。','ファスナーを閉めるのは降りる準備です。'),
+  stay:[]},
+
+takanawagateway:{name:'高輪ゲートウェイ',code:'JY26',
+  facts:[
+    ['2020年に開業した、山手線で最も新しい駅です。'],
+    ['木材を使った大屋根の駅舎は隈研吾が設計に関わりました。'],
+    ['駅に直結する新しい街「TAKANAWA GATEWAY CITY」が2025年3月にまちびらきしました。'],
+    ['山手線のほかは京浜東北線だけが停まります。']
+  ],
+  off:[
+    O('A','新しいオフィスへ向かう人','真新しい社員証を手に持ち、駅の大屋根を見上げている。','駅周辺の新しいオフィスへ向かう人です。'),
+    O('DH','駅舎を見に来た人','カメラを首に下げ、駅舎の写真を撮るポイントを調べている。','新しい駅舎を見に来た人です。'),
+    O('EV','新しい商業施設へ行く人','スマホに商業施設のフロアガイド。','駅前の新しい街へ向かう人です。'),
+    O('NL','帰宅する人','ワイヤレスイヤホンをケースにしまい、ICカードを手に持つ。','ICカードを手に持つのは改札を意識した動作です。')
+  ],
+  fake:F('寝たふりの人','腕を組んで目を閉じている。だが停車前にだけ首を上げ、窓の外の駅名を確認する。','停車前だけ反応するのは寝たふりの典型です。'),
+  stay:[]}
+});
+
+// 先の駅で降りる人が持っていそうなもの(路線に合わせた「降りない人」に使う)
+const LURE={
+  shinagawa:'新幹線の座席指定票',osaki:'りんかい線の乗換案内',gotanda:'池上線の乗換案内',meguro:'目黒線の乗換案内',
+  ebisu:'ガーデンプレイスのレストランの予約画面',shibuya:'「ハチ公前で待ってるね」のメッセージ',harajuku:'竹下通りの店の地図',
+  yoyogi:'大江戸線の乗換案内',shinjuku:'小田急線の乗換案内',shinokubo:'韓国料理店の予約画面',takadanobaba:'西武新宿線の乗換案内',
+  mejiro:'学習院大学のキャンパスマップ',ikebukuro:'サンシャイン水族館のチケット',otsuka:'都電荒川線の乗換案内',
+  sugamo:'地蔵通り商店街の和菓子店の地図',komagome:'六義園の入園案内',tabata:'田端文士村記念館のパンフレット',
+  nishinippori:'千代田線の乗換案内',nippori:'スカイライナーの特急券',uguisudani:'子規庵の案内',ueno:'上野動物園の入園チケット',
+  okachimachi:'宝石店の修理受付票',akihabara:'電気街の店のポイントカード',kanda:'中央線の乗換案内',tokyo:'東京発の新幹線のきっぷ',
+  yurakucho:'東京国際フォーラムのイベントチケット',shimbashi:'ゆりかもめの乗換案内',hamamatsucho:'東京モノレールの乗換案内',
+  tamachi:'三田キャンパスの講義資料',takanawagateway:'TAKANAWA GATEWAY CITYのフロアガイド'
+};
+
+const SD=(d,t,n,l,c)=>({t,n,l,c,off:false,d});
+// 方向で成り立つ「降りない人」: outer=外回り(品川→高田馬場方向) inner=内回り
+const STAYDIR={harajuku:['outer','outer'],yoyogi:[null,'outer'],shinjuku:['outer','outer'],shinokubo:[null,'outer'],takadanobaba:['outer','outer'],ebisu:['inner','inner'],meguro:['inner','inner'],gotanda:['inner','inner'],osaki:['inner','inner'],shinagawa:['inner','inner']};
+Object.entries(STAYDIR).forEach(([sid,ds])=>ds.forEach((d,i)=>{ if(d) STATIONS[sid].stay[i].d=d; }));
+const EXTRA_STAYS={
+  harajuku:[SD('inner',ALL,'渋谷で乗り換える人','スマホの乗換案内に「渋谷 東急東横線」の表示。窓の外をぼんやり眺めていて、立つ気配はない。','乗り換えるのは次の渋谷です。原宿では降りません。')],
+  yoyogi:[SD('inner','DEHVN','渋谷で待ち合わせの人','スマホに「ハチ公前で待ってるね」のメッセージ。返信を打ちながら、座ったまま足を組んでいる。','待ち合わせ場所は渋谷。代々木ではまだ降りません。')],
+  shinjuku:[SD('inner','EV','渋谷のライブに行く人','バンドTシャツの上にパーカー。スマホには「渋谷 18:30 開場」のチケット画面。','会場は渋谷でした。新宿では降りません。')],
+  shinokubo:[SD('inner','DEHV','新宿で乗り換える人','スマホの乗換案内に「新宿 京王線」の表示。イヤホンで音楽を聴き、くつろいでいる。','乗り換えるのは次の新宿でした。')],
+  shibuya:[SD('outer','DHV','原宿で降りる人','スマホに竹下通りの店の地図。まだ座ったまま、店の口コミを読んでいる。','行き先は次の原宿でした。渋谷では降りません。'),
+           SD('inner','DHV','恵比寿で降りる人','スマホに恵比寿ガーデンプレイスのレストランの予約画面。のんびり窓の外を見ている。','行き先は次の恵比寿でした。')],
+  ebisu:[SD('outer',ALL,'渋谷で乗り換える人','スマホの乗換案内に「渋谷 銀座線」の表示。資料を読み続けている。','乗り換えるのは次の渋谷です。恵比寿では降りません。')],
+  meguro:[SD('outer','DH','恵比寿のランチへ行く人','スマホに「恵比寿駅 西口 12:30」と待ち合わせのメッセージ。腕時計を見て、まだ余裕の表情。','待ち合わせは次の恵比寿でした。')],
+  gotanda:[SD('outer','ADEHV','目黒で乗り換える人','スマホに「目黒線 急行」の乗換案内。カバンを膝に乗せたまま、ゆったり座っている。','乗り換えるのは次の目黒でした。')],
+  osaki:[SD('outer','ADEHV','五反田で乗り換える人','スマホに「東急池上線」の乗換案内。まだ降りる準備はしていない。','池上線への乗り換えは次の五反田です。')]
+};
+Object.entries(EXTRA_STAYS).forEach(([sid,arr])=>STATIONS[sid].stay.push(...arr));
+
+// ランダムな路線: 山手線30駅(環状)から、乗る駅と方向を選び、5駅進む。RINGは外回りの順
+const RING=['shinagawa','osaki','gotanda','meguro','ebisu','shibuya','harajuku','yoyogi','shinjuku','shinokubo','takadanobaba','mejiro','ikebukuro','otsuka','sugamo','komagome','tabata','nishinippori','nippori','uguisudani','ueno','okachimachi','akihabara','kanda','tokyo','yurakucho','shimbashi','hamamatsucho','tamachi','takanawagateway'];
+const MAJORS=['shinagawa','shibuya','shinjuku','ikebukuro','ueno','tokyo'];
+const ringAt=i=>RING[((i%30)+30)%30];
+function makeRoute(dir,b){
+  const step=dir==='outer'?1:-1, majors=[];
+  for(let k=1;k<30&&majors.length<2;k++){const id=ringAt(b+step*k); if(MAJORS.includes(id)) majors.push(STATIONS[id].name);}
+  return {dir,b,step,board:STATIONS[ringAt(b)].name,stops:[1,2,3,4,5].map(k=>ringAt(b+step*k)),after:STATIONS[ringAt(b+step*6)].name,dest:majors.join('・')+'方面'};
+}
+function randomRoute(prev){
+  let r;
+  do{ r=makeRoute(Math.random()<.5?'outer':'inner',Math.floor(Math.random()*30)); }
+  while(prev && r.dir===prev.dir && r.b===prev.b);
+  return r;
+}
+// 路線に合わせた「降りない人」: 1〜3駅先で降りる人
+function routeDecoy(route, idx){
+  const k=1+Math.floor(Math.random()*3), id=ringAt(route.b+route.step*(idx+1+k)), a=STATIONS[id], here=STATIONS[route.stops[idx]].name;
+  const where=k===1?'次の'+a.name:k+'駅先の'+a.name;
+  return {id:'route-'+id,t:ALL,off:false,n:a.name+'で降りる人',
+    l:`手元のスマホに${LURE[id]}を表示している。窓の外をちらりと見るが、立つ気配はなく、座ったままくつろいでいる。`,
+    c:`目的地は${where}でした。表示していたのは${LURE[id]}。${here}ではまだ降りません。`};
+}
+
+// 初期化: id と駅IDを付与
+Object.entries(STATIONS).forEach(([sid,st])=>{
+  st.id=sid;
+  st.off.forEach((p,i)=>p.id=sid+'-o'+i);
+  st.stay.forEach((p,i)=>p.id=sid+'-s'+i);
+  st.fake.id=sid+'-f';
+});
+
+/* ============ ゲームロジック ============ */
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const starStr=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+
+// 降りる人を先に決め、そのあと降りない人を並べる。選択後は変更しない。
+function buildTurn(st, ctx, mode, dir, route, idx){
+  const M=MODES[mode];
+  const fits=p=>p.t.includes(ctx);
+  const offs=st.off.filter(fits);
+  const getter=(Math.random()<M.fake)?st.fake:pick(offs.length?offs:st.off);
+  const total=M.people;
+  const used=new Set([getter.id]);
+  const decoys=[];
+  const add=p=>{ if(p && !used.has(p.id) && decoys.length<total-1){used.add(p.id);decoys.push(p);} };
+  const g=GLOBAL.filter(p=>fits(p) && !(p.no||[]).includes(st.id));
+  const gp=id=>g.find(p=>p.id===id);
+  if(Math.random()<M.sleep) add(gp('sleep'));
+  if(Math.random()<M.phone) add(gp('phone'));
+  if(route && Math.random()<0.7) add(routeDecoy(route,idx));
+  shuffle(st.stay.filter(p=>fits(p)&&(!p.d||p.d===dir))).slice(0,1+Math.floor(Math.random()*2)).forEach(add);
+  shuffle(g).forEach(add);
+  const people=shuffle([getter,...decoys]).map(p=>({id:p.id,n:p.n,l:p.l,c:p.c,off:p===getter}));
+  return {people, getterId:getter.id};
+}
+
+/* ============ 車内シーン ============ */
+const EN={mejiro:'Mejiro',ikebukuro:'Ikebukuro',otsuka:'Otsuka',sugamo:'Sugamo',komagome:'Komagome',tabata:'Tabata',nishinippori:'Nishi-Nippori',nippori:'Nippori',uguisudani:'Uguisudani',ueno:'Ueno',okachimachi:'Okachimachi',akihabara:'Akihabara',kanda:'Kanda',tokyo:'Tokyo',yurakucho:'Yurakucho',shimbashi:'Shimbashi',hamamatsucho:'Hamamatsucho',tamachi:'Tamachi',takanawagateway:'Takanawa Gateway',shibuya:'Shibuya',harajuku:'Harajuku',yoyogi:'Yoyogi',shinjuku:'Shinjuku',shinokubo:'Shin-Okubo',takadanobaba:'Takadanobaba',ebisu:'Ebisu',meguro:'Meguro',gotanda:'Gotanda',osaki:'Osaki',shinagawa:'Shinagawa'};
+const SLOTX=[191,294,397,500,603,706,809];
+const SKY={A:['#d6ecf8','#9fd0ee','day'],D:['#c9e7f8','#8cc7ec','day'],H:['#cfe9f8','#93caeb','day'],E:['#f7c88f','#8b7bb0','dusk'],V:['#f4b783','#7a6aa6','dusk'],N:['#27315a','#0d1330','night'],L:['#1b2344','#080c20','night']};
+function hash(s){let h=2166136261;for(const ch of String(s)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const pickR=(r,a)=>a[Math.floor(r()*a.length)];
+const SKIN=['#f3d2b3','#e8bf98','#d9a57c','#c08a5e','#f6dcc4'];
+const HAIR=['#1e1a18','#3a2a20','#5a3b26','#8a6a4a','#2b2b33','#7a7a7a','#9a5a33'];
+const TOPS=['#3b5b8c','#8c3b4a','#2f6b4f','#c9a227','#6b4f8c','#d9d4c7','#2a2a2e','#b85c38','#4f7f8c','#ececec'];
+const BOTS=['#25324a','#2a2a2e','#4a4038','#3d4a3a','#5b5b66','#1f2a3a'];
+const BAGS=['#7a5c3e','#2f3b52','#8c3b4a','#3d5a40','#c2a27a','#1f1f22'];
+
+// 描写文から見た目を決める(同じ人は同じ見た目)
+function looks(p, seed){
+  const r=mulberry(seed), t=p.l||'';
+  const o={skin:pickR(r,SKIN),hair:pickR(r,HAIR),hs:Math.floor(r()*4),top:pickR(r,TOPS),bottom:pickR(r,BOTS),bag:pickR(r,BAGS),shoe:'#1b1b1b',tilt:r()<.5?-1:1,props:[]};
+  o.sleep=/眠|熟睡|寝/.test(t);
+  o.mask=/マスク/.test(t); o.hood=/フード/.test(t); o.cap=/帽子/.test(t);
+  if(/スーツ|ネクタイ/.test(t)){o.top='#2b3448';o.bottom='#2b3448';o.tie=true}
+  if(/制服/.test(t)){o.top='#24304a';o.bottom='#3a3f55';o.ribbon=true}
+  if(/ドレス/.test(t)){o.dress=true;o.top='#b48ac9';o.hs=2}
+  if(/パーカー/.test(t)) o.top='#6f7d8c';
+  if(/黒いTシャツ|黒いパンツ/.test(t)) o.top='#222';
+  if(/ジャケット/.test(t)&&!o.tie) o.top='#5a4632';
+  const P=o.props;
+  if(/ベビーカー/.test(t)) P.push('stroller');
+  if(/スーツケース|キャリー/.test(t)) P.push('suitcase');
+  if(/ノートPC|タブレット/.test(t)) P.push('laptop');
+  else if(/文庫本|小説|単語帳|問題集|暗記ノート/.test(t)) P.push('book');
+  else if(/スマホ/.test(t) && !/しまった|しまい/.test(t) && !o.sleep) P.push('phone');
+  if(/リュック/.test(t)) P.push('backpack');
+  else if(/袋|ショッパー|エコバッグ/.test(t)) P.push('paperbag');
+  if(/ペンライト/.test(t)) P.push('light');
+  if(/コーヒー/.test(t)) P.push('coffee');
+  if(!P.some(x=>['laptop','backpack','stroller'].includes(x))) P.push(o.dress?'clutch':'tote');
+  return o;
+}
+const YOU_LOOK={skin:'#f0c9a5',hair:'#2a1f18',hs:0,top:'#2c6d17',bottom:'#2a2a2e',bag:'#1f1f22',shoe:'#1b1b1b',tilt:1,props:['tote']};
+
+function seatedFig(o){
+  const P=o.props||[], has=k=>P.includes(k);
+  const hy=has('phone')||has('book')?318:has('laptop')?336:346;
+  const legc=o.dress?o.skin:o.bottom;
+  let s='';
+  s+=`<rect x="-21" y="366" width="17" height="74" rx="7" fill="${legc}"/><rect x="4" y="366" width="17" height="74" rx="7" fill="${legc}"/>`;
+  s+=`<ellipse cx="-14" cy="442" rx="13" ry="6" fill="${o.shoe}"/><ellipse cx="14" cy="442" rx="13" ry="6" fill="${o.shoe}"/>`;
+  s+=`<rect x="-31" y="336" width="62" height="40" rx="14" fill="${o.dress?o.top:o.bottom}"/>`;
+  s+=`<rect x="-6" y="258" width="12" height="18" fill="${o.skin}"/>`;
+  s+=`<path d="M-33 350 L-30 290 Q-28 274 -13 272 L13 272 Q28 274 30 290 L33 350 Z" fill="${o.top}"/>`;
+  if(o.tie) s+=`<path d="M-9 273 L0 296 L9 273 Z" fill="#f2f2f2"/><path d="M-3 278 L0 316 L3 278 Z" fill="#a33"/>`;
+  if(o.ribbon) s+=`<path d="M-9 280 L0 286 L9 280 L9 291 L0 286 L-9 291Z" fill="#c33"/>`;
+  // 頭
+  let h=`<g transform="rotate(${o.sleep?16*o.tilt:0} 0 266)">`;
+  if(o.hs===1) h+=`<rect x="-24" y="228" width="48" height="58" rx="16" fill="${o.hair}"/>`;
+  if(o.hs===3) h+=`<rect x="-24" y="228" width="48" height="40" rx="14" fill="${o.hair}"/>`;
+  h+=`<circle cx="0" cy="246" r="21" fill="${o.skin}"/>`;
+  if(!o.hood&&!o.cap){
+    h+=`<path d="M-22 247 Q-23 222 0 222 Q23 222 22 247 Q19 233 0 231 Q-19 233 -22 247Z" fill="${o.hair}"/>`;
+    if(o.hs===2) h+=`<circle cx="0" cy="219" r="9" fill="${o.hair}"/>`;
+  }
+  h+= o.sleep
+    ? `<path d="M-11 249 h6 M5 249 h6" stroke="#3a2a20" stroke-width="2" stroke-linecap="round"/>`
+    : `<circle cx="-8" cy="249" r="2.3" fill="#2a1f18"/><circle cx="8" cy="249" r="2.3" fill="#2a1f18"/>`;
+  if(o.mask) h+=`<rect x="-13" y="251" width="26" height="14" rx="5" fill="#f4f6f8"/>`;
+  else h+=`<path d="M-4 258 Q0 261 4 258" stroke="#8a4a3a" fill="none" stroke-width="1.6"/>`;
+  if(o.cap) h+=`<path d="M-22 242 Q-22 220 0 220 Q22 220 22 242 Z" fill="#33404f"/><rect x="-24" y="238" width="48" height="5" rx="2" fill="#2a3542"/>`;
+  if(o.hood) h+=`<path d="M-27 268 Q-30 214 0 214 Q30 214 27 268 L20 268 Q22 232 0 230 Q-22 232 -20 268 Z" fill="${o.top}"/>`;
+  h+='</g>';
+  s+=h;
+  // 膝の上の荷物
+  if(has('backpack')) s+=`<rect x="-27" y="306" width="54" height="54" rx="13" fill="${o.bag}"/><rect x="-17" y="326" width="34" height="18" rx="6" fill="rgba(0,0,0,.18)"/>`;
+  else if(has('laptop')) s+=`<rect x="-29" y="304" width="58" height="34" rx="3" fill="#c9d0d6" stroke="#9aa4ad"/><circle cx="0" cy="321" r="4" fill="#e9eef2"/><rect x="-32" y="336" width="64" height="5" rx="2" fill="#9aa4ad"/>`;
+  else if(has('tote')) s+=`<rect x="-25" y="330" width="50" height="30" rx="4" fill="${o.bag}"/><path d="M-14 330 Q0 314 14 330" stroke="${o.bag}" stroke-width="3" fill="none"/>`;
+  else if(has('clutch')) s+=`<rect x="-14" y="336" width="28" height="14" rx="3" fill="#d8c27a"/>`;
+  if(has('light')) s+=`<rect x="16" y="300" width="5" height="36" rx="2" fill="#ff5fa2"/>`;
+  // 腕と手
+  s+=`<path d="M-27 286 Q-40 ${hy-10} -13 ${hy}" stroke="${o.top}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M27 286 Q40 ${hy-10} 13 ${hy}" stroke="${o.top}" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+  if(has('phone')) s+=`<rect x="-7" y="${hy-18}" width="14" height="22" rx="3" fill="#1d2530"/>`;
+  if(has('book')) s+=`<path d="M-22 ${hy-14} Q-11 ${hy-18} 0 ${hy-12} Q11 ${hy-18} 22 ${hy-14} L22 ${hy+4} Q11 ${hy} 0 ${hy+6} Q-11 ${hy} -22 ${hy+4} Z" fill="#f1ead8" stroke="#a89f88"/>`;
+  if(has('coffee')) s+=`<rect x="10" y="${hy-18}" width="11" height="15" rx="2" fill="#f4efe6" stroke="#8a6d45"/>`;
+  s+=`<circle cx="-12" cy="${hy}" r="6" fill="${o.skin}"/><circle cx="12" cy="${hy}" r="6" fill="${o.skin}"/>`;
+  // 足元の荷物
+  if(has('suitcase')) s+=`<rect x="-20" y="384" width="40" height="58" rx="6" fill="#4b6584"/><rect x="-20" y="402" width="40" height="3" fill="rgba(0,0,0,.2)"/><path d="M-8 384 v-14 h16 v14" stroke="#2b2f36" stroke-width="4" fill="none"/>`;
+  if(has('stroller')) s+=`<g transform="translate(18 0)"><path d="M-36 392 Q-36 356 -2 356 L-2 392 Z" fill="#6a8caf"/><rect x="-38" y="390" width="46" height="20" rx="6" fill="#58708a"/><path d="M-30 410 L-28 421 M0 410 L2 421" stroke="#2b2f36" stroke-width="3"/><circle cx="-28" cy="430" r="9" fill="none" stroke="#2b2f36" stroke-width="3"/><circle cx="2" cy="430" r="9" fill="none" stroke="#2b2f36" stroke-width="3"/></g>`;
+  if(has('paperbag')) s+=`<path d="M12 406 h26 l-2 36 h-22 Z" fill="#c8a978"/><path d="M18 406 q7 -12 14 0" stroke="#8a6d45" fill="none" stroke-width="2"/>`;
+  return s;
+}
+function backFig(x,y,sc,fill,hair,outline){
+  const st=outline?' stroke="#fff" stroke-width="4"':'';
+  return `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M-46 150 L-44 72 Q-42 46 -16 42 L16 42 Q42 46 44 72 L46 150Z" fill="${fill}"${st}/><circle cx="0" cy="18" r="24" fill="${hair}"${st}/></g>`;
+}
+const badge=n=>`<g class="badge"><circle cx="0" cy="196" r="17" fill="#80c241" stroke="#fff" stroke-width="3"/><text x="0" y="203" text-anchor="middle" font-size="20" font-weight="900" fill="#14210f">${n}</text></g>`;
+const tagSVG=(y,txt,id)=>`<g transform="translate(0 ${y})"><rect x="-62" y="-17" width="124" height="32" rx="16" fill="#fff" stroke="#2c6d17" stroke-width="3"/><text ${id?`id="${id}"`:''} x="0" y="6" text-anchor="middle" font-size="18" font-weight="900" fill="#2c6d17">${txt}</text></g>`;
+
+function scenery(seed, kind){
+  const bc=kind==='night'?['#2c3454','#232a46']:kind==='dusk'?['#6b5f7e','#5a5070']:['#a9b9c6','#93a6b5'];
+  let s='';
+  for(const off of [0,1000]){
+    const rr=mulberry(seed); let x=0;
+    while(x<1000){
+      const w=30+rr()*60, h=30+rr()*100, c=rr()<.5?bc[0]:bc[1];
+      s+=`<rect x="${(off+x).toFixed(1)}" y="${(240-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`;
+      for(let k=0;k<4;k++){const wx=off+x+4+rr()*(w-10), wy=240-h+6+rr()*(h-14); if(kind==='night') s+=`<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="4" height="5" fill="#ffd97a"/>`;}
+      x+=w+2+rr()*8;
+    }
+    for(let px=60;px<1000;px+=250) s+=`<rect x="${off+px}" y="132" width="5" height="120" fill="${kind==='night'?'#151a2e':'#5d6670'}"/>`;
+  }
+  s+=`<rect x="0" y="236" width="2000" height="20" fill="${kind==='night'?'#151a2e':'#7b7f84'}"/><line x1="0" y1="142" x2="2000" y2="142" stroke="${kind==='night'?'#3a4266':'#4a525c'}" stroke-width="1.5"/>`;
+  return `<g class="scroll">${s}</g>`;
+}
+function platformSVG(st, prev, next, sid){
+  let s=`<rect x="0" y="60" width="1000" height="400" fill="#d9d4c8"/><rect x="0" y="210" width="1000" height="50" fill="#bdb6a6"/>`;
+  for(const x of [120,330,670,880]) s+=`<rect x="${x}" y="60" width="18" height="400" fill="#a9a294"/>`;
+  s+=`<g transform="translate(500 158) scale(.8)">
+    <rect x="-86" y="-40" width="172" height="86" rx="3" fill="#fff" stroke="#9aa" />
+    <rect x="-80" y="-34" width="38" height="18" rx="4" fill="#fff" stroke="#80c241" stroke-width="3"/>
+    <text x="-61" y="-20" text-anchor="middle" font-size="11" font-weight="900" fill="#1b1b1b">${st.code}</text>
+    <text x="0" y="4" text-anchor="middle" font-size="28" font-weight="900" fill="#1b1b1b">${esc(st.name)}</text>
+    <text x="0" y="20" text-anchor="middle" font-size="11" fill="#333">${EN[sid]}</text>
+    <rect x="-86" y="27" width="172" height="19" fill="#80c241"/>
+    <text x="-80" y="41" font-size="10" font-weight="700" fill="#fff">◀ ${esc(prev)}</text>
+    <text x="80" y="41" text-anchor="end" font-size="10" font-weight="700" fill="#fff">${esc(next)} ▶</text>
+  </g>`;
+  return s;
+}
+
+function sceneSVG(mode){
+  const sid=game.route.stops[game.idx], st=STATIONS[sid], t=game.turn, ctx=game.ctx;
+  const [s1,s2,kind]=SKY[ctx];
+  const seq=[game.route.board,...game.route.stops.map(s=>STATIONS[s].name),game.route.after];
+  const prev=seq[game.idx], next=seq[game.idx+2];
+  const reveal=mode==='reveal', hit=game.won;
+  const clip=[[160,124],[410,124],[660,124]].map(([x,y])=>`<rect x="${x}" y="${y}" width="180" height="128" rx="10"/>`).join('')+
+    (reveal?'<rect x="22" y="80" width="104" height="364"/><rect x="874" y="80" width="104" height="364"/>'
+           :[32,84,884,936].map(x=>`<rect x="${x}" y="104" width="34" height="150" rx="4"/>`).join(''));
+  let s=`<svg viewBox="0 0 1000 540" class="scene-svg ${mode}" xmlns="http://www.w3.org/2000/svg" font-family="Zen Kaku Gothic New, Hiragino Sans, sans-serif" aria-hidden="false" role="img" aria-label="${reveal?esc(st.name)+'に到着した車内':'走行中の車内。目の前の座席に乗客が座っている'}">
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s2}"/><stop offset="1" stop-color="${s1}"/></linearGradient><clipPath id="carwin">${clip}</clipPath></defs>
+  <rect width="1000" height="540" fill="#e7eae5"/>
+  <g clip-path="url(#carwin)"><rect width="1000" height="540" fill="url(#sky)"/>${reveal?platformSVG(st,prev,next,sid):scenery(hash(sid),kind)}</g>`;
+  // 窓枠
+  s+=[160,410,660].map(x=>`<rect x="${x}" y="124" width="180" height="128" rx="10" fill="none" stroke="#b9bfb8" stroke-width="7"/>`).join('');
+  // 天井・中吊り・つり革・網棚
+  s+=`<rect width="1000" height="44" fill="#f4f5f1"/><rect x="0" y="30" width="1000" height="6" fill="#fffdf0"/>`;
+  s+=[[250,'#f3d9e4'],[500,'#dce9f5'],[750,'#f5ecd2']].map(([x,c])=>`<g><rect x="${x-62}" y="4" width="124" height="38" rx="2" fill="${c}" stroke="#c9c9c0"/><rect x="${x-50}" y="12" width="60" height="6" fill="rgba(0,0,0,.25)"/><rect x="${x-50}" y="24" width="96" height="4" fill="rgba(0,0,0,.15)"/><rect x="${x-50}" y="32" width="80" height="4" fill="rgba(0,0,0,.15)"/></g>`).join('');
+  s+=`<line x1="140" y1="52" x2="860" y2="52" stroke="#b5bcc0" stroke-width="5"/>`;
+  for(let x=170;x<=830;x+=55) s+=`<g class="strap"><line x1="${x}" y1="52" x2="${x}" y2="92" stroke="#cfd3d6" stroke-width="4"/><circle cx="${x}" cy="100" r="8" fill="none" stroke="#f0f0ea" stroke-width="4"/></g>`;
+  s+=`<rect x="150" y="110" width="700" height="7" rx="3" fill="#c3c9c3"/>`;
+  // ドア
+  for(const [a,b] of [[22,74],[874,926]]){
+    if(reveal) s+=`<rect x="${a}" y="80" width="104" height="364" fill="none"/>`;
+    s+=`<path class="door-l" d="M${a} 80 h52 v364 h-52Z M${a+10} 104 h34 v150 h-34Z" fill-rule="evenodd" fill="#cdd2d4" stroke="#aeb5b8"/>`;
+    s+=`<path class="door-r" d="M${b} 80 h52 v364 h-52Z M${b+10} 104 h34 v150 h-34Z" fill-rule="evenodd" fill="#cdd2d4" stroke="#aeb5b8"/>`;
+    s+=`<rect x="${a}" y="80" width="104" height="364" fill="none" stroke="#9aa2a6" stroke-width="3"/>`;
+    s+=`<rect x="${a+4}" y="52" width="96" height="24" rx="3" fill="#111"/>`;
+    s+=reveal
+      ? `<text class="lcd-a" x="${a+52}" y="69" text-anchor="middle" font-size="13" font-weight="700" fill="#ffa726">${esc(st.name)}</text><text class="lcd-b" x="${a+52}" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="#ffa726" textLength="88" lengthAdjust="spacingAndGlyphs">${st.code} ${EN[sid]}</text>`
+      : `<text class="lcd-a" x="${a+52}" y="69" text-anchor="middle" font-size="13" font-weight="700" fill="#ffa726">次は ${esc(st.name)}</text><text class="lcd-b" x="${a+52}" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="#ffa726"${EN[sid].length>8?' textLength="88" lengthAdjust="spacingAndGlyphs"':''}>Next ${EN[sid]}</text>`;
+  }
+  // 座席
+  s+=`<rect x="128" y="240" width="12" height="204" rx="6" fill="#c2c9cd"/><rect x="860" y="240" width="12" height="204" rx="6" fill="#c2c9cd"/>`;
+  s+=`<rect x="140" y="292" width="720" height="60" rx="12" fill="#3b5d8a"/>`;
+  for(let i=1;i<7;i++) s+=`<line x1="${140+i*103}" y1="298" x2="${140+i*103}" y2="346" stroke="#33527a" stroke-width="2"/>`;
+  s+=`<rect x="136" y="346" width="728" height="26" rx="8" fill="#2c4a72"/><rect x="140" y="372" width="720" height="72" fill="#d3d6d0"/>`;
+  s+=`<rect x="0" y="444" width="1000" height="96" fill="#b8b4a8"/><rect x="0" y="444" width="1000" height="4" fill="#9e998c"/>`;
+  s+=`<line x1="134" y1="44" x2="134" y2="444" stroke="#d5d9dc" stroke-width="6"/><line x1="866" y1="44" x2="866" y2="444" stroke="#d5d9dc" stroke-width="6"/>`;
+  // 座っている人
+  const n=t.people.length, start=t.start;
+  const fillers=['','スマホを見る','眠っている','リュック','文庫本','マスク'];
+  for(let i=0;i<7;i++){
+    const x=SLOTX[i], ci=i-start;
+    if(ci>=0 && ci<n){
+      const p=t.people[ci], o=looks(p,hash(p.id)), sel=game.picked===p.id;
+      if(!reveal){
+        s+=`<g transform="translate(${x} 0)"><g class="cand${sel?' sel':''}${t.hint===p.id?' ruled':''}" data-id="${p.id}" tabindex="0" role="radio" aria-checked="${sel}" aria-label="席${ci+1}"><rect x="-48" y="176" width="96" height="270" fill="transparent"/><g class="fig">${seatedFig(o)}</g>${badge(ci+1)}</g></g>`;
+      }else if(p.off){
+        const door=x<500?74:926;
+        s+=`<g transform="translate(${x} 0)"><g class="leave" style="--dx:${door-x}px">${seatedFig(o)}${badge(ci+1)}</g></g>`;
+        if(p.id===game.picked) s+=`<g transform="translate(${x} 0)"><g class="appear">${seatedFig(YOU_LOOK)}${tagSVG(196,'あなた')}</g></g>`;
+        else s+=`<g transform="translate(${x} 0)"><g class="appear"><g class="muted">${seatedFig(looks({l:fillers[i%fillers.length]},hash('x'+sid+i)))}</g></g></g>`;
+      }else{
+        s+=`<g transform="translate(${x} 0)">${seatedFig(o)}${badge(ci+1)}</g>`;
+      }
+    }else{
+      const r=mulberry(hash(sid+'f'+i+game.idx));
+      s+=`<g transform="translate(${x} 0)" class="muted">${seatedFig(looks({l:pickR(r,fillers)},hash(sid+i+game.idx)))}</g>`;
+    }
+  }
+  // 立っている乗客
+  const cnt=ctx==='A'?7:MODES[game.mode].crowd;
+  const cols=[['#3a4150','#1e1a18'],['#4b3f39','#2a1f18'],['#2d3a33','#3a2a20'],['#56505c','#1e1a18'],['#40465a','#5a3b26'],['#5a4a3a','#1e1a18'],['#334048','#2b2b33']];
+  [935,160,845,330,670,500,30].slice(0,cnt).forEach((x,i)=>{s+=backFig(x,410+(i%2)*12,1,cols[i][0],cols[i][1],false)});
+  // あなた
+  const pi=t.people.findIndex(p=>p.id===game.picked);
+  const yx=pi>=0?SLOTX[start+pi]:70;
+  s+=`<g id="you" class="you-g" style="transform:translateX(${yx}px)"><g class="${reveal&&hit?'vanish':''}">${backFig(0,396,1.05,'#2c6d17','#2a1f18',true)}${tagSVG(372,pi>=0?'あなた':'どこに立つ?','youtag')}</g></g>`;
+  s+=`</svg>`;
+  return s;
+}
+function updateSceneSel(){
+  const t=game.turn, i=t.people.findIndex(p=>p.id===game.picked);
+  const you=document.getElementById('you'); if(!you) return;
+  you.style.transform=`translateX(${i>=0?SLOTX[t.start+i]:70}px)`;
+  const tag=document.getElementById('youtag'); if(tag) tag.textContent=i>=0?'あなた':'どこに立つ?';
+  document.querySelectorAll('.cand').forEach(g=>{const on=g.dataset.id===game.picked;g.classList.toggle('sel',on);g.setAttribute('aria-checked',String(on))});
+}
+
+/* ============ 音(ブラウザ内で合成) ============ */
+const Sound={
+  ctx:null, master:null, on:true, runNodes:null, timer:null,
+  load(){ try{const v=localStorage.getItem('seat-game-sound'); if(v!==null) this.on=v==='1'}catch(e){} },
+  init(){
+    if(this.ctx){ if(this.ctx.state==='suspended') this.ctx.resume().catch(()=>{}); return true; }
+    try{
+      const C=window.AudioContext||window.webkitAudioContext; if(!C) return false;
+      this.ctx=new C(); this.master=this.ctx.createGain(); this.master.gain.value=this.on?0.7:0; this.master.connect(this.ctx.destination);
+      return true;
+    }catch(e){ this.ctx=null; return false; }
+  },
+  setOn(v){ this.on=v; try{localStorage.setItem('seat-game-sound',v?'1':'0')}catch(e){}
+    if(v) this.init();
+    if(this.ctx) this.master.gain.setTargetAtTime(v?0.7:0,this.ctx.currentTime,0.05);
+    if(!v) speechStop();
+  },
+  noise(sec,brown){
+    const c=this.ctx, b=c.createBuffer(1,Math.floor(c.sampleRate*sec),c.sampleRate), d=b.getChannelData(0);
+    let last=0; for(let i=0;i<d.length;i++){const w=Math.random()*2-1; if(brown){last=(last+0.02*w)/1.02; d[i]=last*3.5}else d[i]=w}
+    return b;
+  },
+  // 走行音: 低いうなり + レールの継ぎ目の「ガタン、ゴトン」
+  startRun(){
+    if(!this.init()||this.runNodes) return;
+    const c=this.ctx, src=c.createBufferSource(); src.buffer=this.noise(3,true); src.loop=true;
+    const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=380;
+    const g=c.createGain(); g.gain.value=0; g.gain.setTargetAtTime(0.5,c.currentTime,0.8);
+    src.connect(lp).connect(g).connect(this.master); src.start();
+    const motor=c.createOscillator(); motor.type='sawtooth'; motor.frequency.value=70; motor.frequency.setTargetAtTime(140,c.currentTime,2.5);
+    const mf=c.createBiquadFilter(); mf.type='bandpass'; mf.frequency.value=300; mf.Q.value=4;
+    const mg=c.createGain(); mg.gain.value=0.012; motor.connect(mf).connect(mg).connect(this.master); motor.start();
+    this.runNodes={src,g,motor,mg};
+    const clack=(t,amp)=>{const s=c.createBufferSource(); s.buffer=this.noise(0.12,false);
+      const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=260;
+      const e=c.createGain(); e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(amp,t+0.005); e.gain.exponentialRampToValueAtTime(0.001,t+0.11);
+      s.connect(f).connect(e).connect(this.master); s.start(t); s.stop(t+0.13);};
+    const beat=()=>{ if(!this.runNodes) return; const t=c.currentTime+0.05; clack(t,0.9); clack(t+0.16,0.7); clack(t+0.62,0.9); clack(t+0.78,0.7); };
+    beat(); this.timer=setInterval(beat,1700);
+  },
+  stopRun(fade){
+    if(!this.runNodes) return; const c=this.ctx, n=this.runNodes; this.runNodes=null; clearInterval(this.timer);
+    n.g.gain.setTargetAtTime(0,c.currentTime,fade/3); n.mg.gain.setTargetAtTime(0,c.currentTime,fade/3);
+    n.motor.frequency.setTargetAtTime(50,c.currentTime,fade/2);
+    n.src.stop(c.currentTime+fade+0.5); n.motor.stop(c.currentTime+fade+0.5);
+  },
+  brake(){
+    if(!this.init()) return; const c=this.ctx, t=c.currentTime;
+    const o=c.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(2600,t); o.frequency.linearRampToValueAtTime(2150,t+1.1);
+    const vib=c.createOscillator(); vib.frequency.value=7; const vg=c.createGain(); vg.gain.value=25; vib.connect(vg).connect(o.frequency);
+    const e=c.createGain(); e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(0.035,t+0.3); e.gain.linearRampToValueAtTime(0.02,t+0.9); e.gain.linearRampToValueAtTime(0,t+1.2);
+    o.connect(e).connect(this.master); o.start(t); vib.start(t); o.stop(t+1.3); vib.stop(t+1.3);
+    this.stopRun(1.1);
+  },
+  chime(delay){
+    if(!this.init()) return; const c=this.ctx, t0=c.currentTime+(delay||0);
+    [[880,0],[698,0.42]].forEach(([f,dt])=>{const o=c.createOscillator(); o.type='triangle'; o.frequency.value=f;
+      const e=c.createGain(); const t=t0+dt; e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(0.18,t+0.01); e.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+      o.connect(e).connect(this.master); o.start(t); o.stop(t+1);});
+  },
+  air(delay){
+    if(!this.init()) return; const c=this.ctx, t=c.currentTime+(delay||0);
+    const s=c.createBufferSource(); s.buffer=this.noise(0.8,false);
+    const f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2200; f.Q.value=0.8;
+    const e=c.createGain(); e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(0.12,t+0.05); e.gain.exponentialRampToValueAtTime(0.001,t+0.7);
+    s.connect(f).connect(e).connect(this.master); s.start(t); s.stop(t+0.8);
+  }
+};
+Sound.load();
+function speak(text){
+  if(!Sound.on) return;
+  try{ const ss=window.speechSynthesis; if(!ss) return; ss.cancel();
+    const u=new SpeechSynthesisUtterance(text); u.lang='ja-JP'; u.rate=0.95; u.pitch=1.1; u.volume=0.9;
+    const v=ss.getVoices().find(v=>/ja/i.test(v.lang)); if(v) u.voice=v; ss.speak(u);
+  }catch(e){}
+}
+function speechStop(){ try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){} }
+function soundBtnHTML(){ return `<button type="button" class="chip soundbtn" id="snd" aria-pressed="${Sound.on}">${Sound.on?'音 オン':'音 オフ'}</button>`; }
+function wireSoundBtn(onTurnOn){
+  const b=document.getElementById('snd'); if(!b) return;
+  b.onclick=()=>{ Sound.setOn(!Sound.on); b.setAttribute('aria-pressed',String(Sound.on)); b.textContent=Sound.on?'音 オン':'音 オフ'; if(Sound.on&&onTurnOn) onTurnOn(); };
+}
+
+/* ============ 状態と画面 ============ */
+const app=document.getElementById('app');
+const setup={route:randomRoute(),mode:'normal',ctx:null};
+let game=null;
+const MODE_KEYS=['easy','normal','hard'];
+const SKYDOT={A:'#9fd0ee',D:'#8cc7ec',H:'#93caeb',E:'#f7a35c',V:'#f4a06b',N:'#4a5aa0',L:'#2f3a72'};
+
+function loadStats(){try{return JSON.parse(localStorage.getItem('seat-game-stats-v2'))||{}}catch(e){return {}}}
+function addStat(mode,won){const s=loadStats();const m=s[mode]||{played:0,won:0};m.played++;if(won)m.won++;s[mode]=m;try{localStorage.setItem('seat-game-stats-v2',JSON.stringify(s))}catch(e){}}
+function skyBg(ctx){const [a,b]=SKY[ctx];return `background:linear-gradient(180deg,${b},${a})`}
+function orb(ctx){const k=SKY[ctx][2];return `<span class="orb ${k==='night'?'moon':k==='dusk'?'dusk':'sun'}"></span>`}
+const pips=n=>`<span class="pips" aria-label="難しさ ${n}/3">${[1,2,3].map(i=>`<span class="pip ${i<=n?'on':''}"></span>`).join('')}</span>`;
+function focusSel(sel){const el=document.querySelector(sel);if(el)el.focus({preventScroll:true})}
+
+function renderSetup(){
+  speechStop();
+  const M=MODES[setup.mode], stats=loadStats();
+  app.className='wrap';
+  const R=setup.route;
+  app.innerHTML=`
+  <header class="title fade">
+    <p class="kicker"><span class="jy">JY</span>山手線 ・ ${esc(R.board)}駅から乗車</p>
+    <h1><span class="shake">座りたすぎる</span><br>山手線<span class="bang">!!</span></h1>
+    <p class="subtitle">次で降りる人を見抜け! 席取り推理ゲーム</p>
+    <p class="lead">満員の車内、足はもう限界。次の駅で降りそうな人を見抜いて、その人の前に立とう。座れたら勝ち。5駅過ぎても座れなければ負け。</p>
+  </header>
+
+  <section class="fade" aria-labelledby="h-dir">
+    <h2 id="h-dir" class="sec">1 ・ 今日の電車 <span class="hint">乗る駅と停車駅はランダム</span></h2>
+    <div class="board">
+      <div class="bh"><span>種別</span><span>行先 ・ 停車駅</span><span>乗車駅</span></div>
+      <div class="row static flip" aria-live="polite"><span class="kind">${DIRS[R.dir].name}</span><span class="dest">${R.dest}<span class="via">${R.stops.map(s=>STATIONS[s].name).join(' → ')}</span></span><span class="sel">${esc(R.board)}発</span></div>
+    </div>
+    <div class="board-actions"><button type="button" class="btn ghost" id="shuffle">別の電車にする</button></div>
+  </section>
+
+  <section class="fade" aria-labelledby="h-mode">
+    <h2 id="h-mode" class="sec">2 ・ モード</h2>
+    <div class="modes">
+      ${MODE_KEYS.map((k,i)=>{const m=MODES[k],c=k==='hard'?'N':m.ctxs[0];return `<button type="button" class="ticket" data-mode="${k}" aria-pressed="${setup.mode===k}"><span class="sky" style="${skyBg(c)}">${orb(c)}<span class="lv">${m.en}</span></span><span class="tb">${pips(i+1)}<strong>${m.name}</strong><span class="sub">${m.desc}</span></span></button>`}).join('')}
+    </div>
+    <div class="scenes" role="group" aria-label="時間帯">
+      <span class="lab">時間帯</span>
+      <button type="button" class="chipbtn" data-ctx="" aria-pressed="${!setup.ctx}">おまかせ</button>
+      ${M.ctxs.map(c=>`<button type="button" class="chipbtn" data-ctx="${c}" aria-pressed="${setup.ctx===c}"><span class="dot" style="background:${SKYDOT[c]}"></span>${CTX[c].name}</button>`).join('')}
+    </div>
+  </section>
+
+  <details class="rules fade"><summary>ルール</summary><ul>
+    <li>次の駅の特徴と、目の前の席にいる乗客の服装・持ち物・しぐさから、降りる人を推理します。</li>
+    <li>降りる人は描写の前に決まっていて、あなたの答えで変わりません。降りるのは毎回1人だけです。</li>
+    <li>寝たふりや、スマホをしまったのに降りない人など、ひっかけが入ることがあります。</li>
+    <li>モードで乗客の人数とひっかけの多さが変わります。イージーでは各駅で1回ヒントが使えます。</li>
+    <li>降りる人の前に立てたら勝ち。5駅過ぎても座れなければ負けです。</li>
+    <li>駅の情報に自信がないものには「不確か」と表示します。</li>
+  </ul></details>
+
+  <div class="stats fade" aria-label="戦績">${MODE_KEYS.map(k=>{const s=stats[k]||{played:0,won:0};return `<span class="stat">${MODES[k].name} <b>${s.played}</b>戦 <b>${s.won}</b>勝</span>`}).join('')}</div>
+
+  <div class="bar"><div class="in">
+    <div class="msg"><b>${esc(R.board)}発 ${DIRS[R.dir].name} ・ ${M.name}</b><span>${setup.ctx?CTX[setup.ctx].name+'('+CTX[setup.ctx].time+')':'時間帯はおまかせ'}</span></div>
+    <button type="button" class="btn" id="start">乗車する</button>
+  </div></div>`;
+  document.getElementById('shuffle').onclick=()=>{setup.route=randomRoute(setup.route);renderSetup();focusSel('#shuffle')};
+  app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{setup.mode=b.dataset.mode;setup.ctx=null;renderSetup();focusSel(`[data-mode="${setup.mode}"]`)});
+  app.querySelectorAll('[data-ctx]').forEach(b=>b.onclick=()=>{const v=b.dataset.ctx;setup.ctx=v||null;renderSetup();focusSel(`[data-ctx="${v}"]`)});
+  document.getElementById('start').onclick=startGame;
+}
+
+function startGame(){
+  const ctx=setup.ctx||pick(MODES[setup.mode].ctxs);
+  game={route:setup.route,dir:setup.route.dir,mode:setup.mode,ctx,idx:0,phase:'pick',turn:null,picked:null,reason:'',log:[],won:false};
+  newTurn(); renderPlay(); window.scrollTo(0,0); departSounds(0);
+}
+// 発車: ドアチャイム → ドアが閉まる音 → 走行音 → 車内放送
+function departSounds(delay){
+  if(!Sound.on) return;
+  Sound.chime(delay); Sound.air(delay+0.9);
+  setTimeout(()=>{ if(game&&game.phase==='pick'){ Sound.startRun(); setTimeout(()=>{ if(game&&game.phase==='pick') speak('次は、'+curStation().name+'、'+curStation().name+'。'); },1500); } },(delay+1.4)*1000);
+}
+function curStation(){return STATIONS[game.route.stops[game.idx]]}
+function newTurn(){
+  game.turn=buildTurn(curStation(),game.ctx,game.mode,game.route.dir,game.route,game.idx);
+  game.turn.start=game.turn.people.length===3?pick([1,2,3]):pick([1,2]);
+  game.turn.hint=null; game.picked=null; game.reason=''; game.phase='pick';
+}
+function selectP(id){
+  if(game.phase!=='pick'||game.turn.hint===id) return;
+  game.picked=id;
+  const r=document.querySelector(`input[name=p][value="${id}"]`); if(r) r.checked=true;
+  const go=document.getElementById('go'); if(go) go.disabled=false;
+  const bm=document.getElementById('barmsg'); if(bm) bm.innerHTML=barPickMsg();
+  updateSceneSel();
+}
+
+function routeHTML(){
+  const names=[game.route.board,...game.route.stops.map(s=>STATIONS[s].name)];
+  return `<ol class="route" aria-label="停車駅">`+names.map((n,i)=>{
+    let cls='';
+    if(i<=game.idx) cls='done';
+    if(i===game.idx+1) cls=game.phase==='pick'?'next':'now';
+    const lg=i>0?game.log[i-1]:null;
+    const mk=lg?`<span class="mk" style="color:${lg.hit?'var(--green)':'var(--red)'}" aria-label="${lg.hit?'当たり':'外れ'}">${lg.hit?'○':'×'}</span>`:'';
+    return `<li class="${cls}"><span class="dot"></span><span class="nm">${esc(n)}</span>${mk}</li>`;
+  }).join('')+`</ol>`;
+}
+function hudHTML(mode){
+  const sid=game.route.stops[game.idx], st=STATIONS[sid], M=MODES[game.mode];
+  const facts=st.facts.map(f=>`<li>${esc(f[0])}${f[1]?'<span class="unsure">不確か</span>':''}</li>`).join('');
+  return `<div class="hud fade">
+    <div class="hud-top"><span class="hud-meta"><span class="mode-tag">${M.en}</span>${esc(game.route.board)}発 ${DIRS[game.dir].name} ・ ${CTX[game.ctx].name}(${CTX[game.ctx].time})</span>${soundBtnHTML()}</div>
+    ${routeHTML()}
+  </div>
+  <section class="led fade" aria-labelledby="st">
+    <div class="led-now"><span class="led-k">${mode==='pick'?'次は':'到着 ・ ドアが開きます'}</span><span class="led-name" id="st">${esc(st.name)}</span><span class="led-en"><span class="code">${st.code}</span>${EN[sid]}</span></div>
+    <ul class="led-facts" aria-label="駅の特徴">${facts}</ul>
+  </section>`;
+}
+function portrait(p){return `<svg class="portrait" viewBox="-40 204 80 80" aria-hidden="true"><rect x="-40" y="204" width="80" height="80" fill="#3b5d8a"/>${seatedFig(looks(p,hash(p.id)))}</svg>`}
+function barPickMsg(){
+  const i=game.turn.people.findIndex(p=>p.id===game.picked);
+  return i>=0?`<b>席${i+1}の前に立つ</b><span>決めたら右のボタンを押してください</span>`:`<b>降りそうな人を選んでください</b><span>車内の座席か、下のカードをタップ</span>`;
+}
+
+function renderPlay(){
+  const t=game.turn, M=MODES[game.mode], n=t.people.length;
+  app.className='wrap wide';
+  const cards=t.people.map((p,i)=>{const ruled=t.hint===p.id;return `
+    <label class="pc ${ruled?'ruled':''}">
+      <input type="radio" name="p" value="${p.id}" ${game.picked===p.id?'checked':''} ${ruled?'disabled':''} aria-label="席${i+1}">
+      <span class="top">${portrait(p)}<span class="no">席${i+1}</span>${ruled?'<span class="flag nope">この人は降りない</span>':'<span class="flag stand">ここに立つ</span>'}</span>
+      <p>${esc(p.l)}</p>
+    </label>`}).join('');
+  const hintBtn=M.hints?`<button type="button" class="btn amber" id="hint" ${t.hint?'disabled':''}>${t.hint?'ヒント使用済み':'ヒント(1回)'}</button>`:'';
+  app.innerHTML=`${hudHTML('pick')}
+  <div class="stage fade">${sceneSVG('pick')}</div>
+  <form id="form" class="stack">
+    <div>
+      <h2 class="sec">誰の前に立つ? <span class="hint">車内の座席をタップしても選べます</span></h2>
+      <div class="people" style="--n:${n}">${cards}</div>
+    </div>
+    <details class="memo" ${game.reason?'open':''}><summary>推理メモを書く(任意)</summary><label for="why" class="small muted">選んだ理由を書くと、結果発表でいっしょに振り返れます。</label><textarea id="why">${esc(game.reason)}</textarea></details>
+    <div class="bar"><div class="in"><div class="msg" id="barmsg" aria-live="polite">${barPickMsg()}</div>${hintBtn}<button type="submit" class="btn" id="go" ${game.picked?'':'disabled'}>この人の前に立つ</button></div></div>
+  </form>`;
+  const form=document.getElementById('form');
+  form.querySelectorAll('input[name=p]').forEach(r=>r.onchange=()=>selectP(r.value));
+  app.querySelectorAll('.cand').forEach(g=>{
+    g.addEventListener('click',()=>selectP(g.dataset.id));
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectP(g.dataset.id)}});
+  });
+  document.getElementById('why').oninput=e=>{game.reason=e.target.value};
+  form.onsubmit=e=>{e.preventDefault();if(!game.picked)return;reveal()};
+  const hb=document.getElementById('hint');
+  if(hb) hb.onclick=()=>{
+    const pool=t.people.filter(p=>!p.off&&p.id!==game.picked);
+    if(!pool.length) return;
+    t.hint=pick(pool).id;
+    const y=window.scrollY; renderPlay(); window.scrollTo(0,y);
+  };
+  wireSoundBtn(()=>{ if(game.phase==='pick') Sound.startRun(); });
+}
+
+function reveal(){
+  const t=game.turn;
+  const me=t.people.find(p=>p.id===game.picked);
+  const hit=game.picked===t.getterId;
+  const getter=t.people.find(p=>p.off);
+  game.log.push({station:curStation().name,mine:me.n,getter:getter.n,hit});
+  game.phase='reveal';
+  if(hit){game.won=true;addStat(game.mode,true)}
+  else if(game.idx===4){addStat(game.mode,false)}
+  renderReveal();
+  window.scrollTo(0,0);
+  // 到着: ブレーキ → 放送 → ドアチャイム → ドアが開く
+  if(Sound.on){
+    Sound.brake();
+    speak(curStation().name+'、'+curStation().name+'。');
+    Sound.chime(1.0); Sound.air(1.25);
+  }
+}
+
+function renderReveal(){
+  const st=curStation(), t=game.turn, hit=game.won, last=game.idx===4, n=t.people.length;
+  app.className='wrap wide';
+  const myIdx=t.people.findIndex(p=>p.id===game.picked);
+  const cards=t.people.map((p,i)=>{const mine=p.id===game.picked;return `
+    <article class="pc ${p.off?'got':''} ${mine&&!p.off?'wrong':''}">
+      <div class="top">${portrait(p)}<span class="no">席${i+1}</span><span class="flag ${p.off?'off':'stay'}">${p.off?st.name+'で降りた':'乗り続けた'}</span></div>
+      <h3>${esc(p.n)}${mine?'<span class="you">あなた</span>':''}</h3>
+      <p class="desc">${esc(p.l)}</p>
+      <p class="clue">${esc(p.c)}</p>
+    </article>`}).join('');
+  let head, barB, barS;
+  if(hit){
+    head=`<h2>座れました! あなたの勝ちです</h2><p>${esc(st.name)}で席${myIdx+1}の人が降り、目の前の席が空きました。${game.idx+1}駅目で着席です。足が喜んでいます。</p>`;
+    barB='着席成功!'; barS=`${MODES[game.mode].name} ・ ${game.idx+1}駅目で着席`;
+  }else if(last){
+    head=`<h2>5駅立ちっぱなし…あなたの負けです</h2><p>最後まで席は取れませんでした。手がかりを振り返って、もう一度挑戦しましょう。</p>`;
+    barB='ゲームオーバー'; barS=`${MODES[game.mode].name} ・ 5駅とも外れ`;
+  }else{
+    head=`<h2>外れ。${esc(st.name)}では座れませんでした</h2><p>あと${4-game.idx}駅あります。見落とした手がかりを、次の駅で活かしましょう。</p>`;
+    barB=`あと${4-game.idx}駅`; barS='次の駅でリベンジ';
+  }
+  const why=game.reason.trim();
+  const buttons=(hit||last)
+    ? '<button type="button" class="btn ghost" id="copy">結果をコピー</button><button type="button" class="btn ghost" id="menu">モードを選び直す</button><button type="button" class="btn" id="again">別の電車でもう一度</button>'
+    : '<button type="button" class="btn" id="next">次の駅へ</button>';
+  app.innerHTML=`${hudHTML('reveal')}
+  <div class="stage">${sceneSVG('reveal')}<div class="stamp ${hit?'win':'miss'}" aria-hidden="true"><b>${hit?'着席!':last?'無念…':'ざんねん'}</b></div></div>
+  <div class="after-anim stack">
+    <div class="verdict ${hit?'win':'miss'}" role="status">${head}</div>
+    ${why?`<p class="quote"><span>あなたの推理メモ</span>${esc(why)}</p>`:''}
+    <div><h2 class="sec">答え合わせ</h2><div class="people" style="--n:${n}">${cards}</div></div>
+    ${hit||last?journeyHTML():''}
+    <p class="small muted" id="copymsg" aria-live="polite"></p>
+  </div>
+  <div class="bar after-anim"><div class="in"><div class="msg"><b>${barB}</b><span>${barS}</span></div>${soundBtnHTML()}${buttons}</div></div>`;
+  wireSoundBtn(null);
+  const nx=document.getElementById('next');
+  if(nx)nx.onclick=()=>{game.idx++;newTurn();renderPlay();window.scrollTo(0,0);departSounds(0)};
+  const a=document.getElementById('again');
+  if(a)a.onclick=()=>{setup.route=randomRoute(game.route);setup.mode=game.mode;startGame()};
+  const m=document.getElementById('menu');
+  if(m)m.onclick=()=>{Sound.stopRun(0.3);setup.route=randomRoute(game.route);setup.mode=game.mode;renderSetup();window.scrollTo(0,0)};
+  const c=document.getElementById('copy');
+  if(c)c.onclick=copyResult;
+}
+
+function journeyHTML(){
+  const rows=game.log.map(r=>`<li class="${r.hit?'hit':'miss'}"><span class="mk">${r.hit?'○':'×'}</span><strong>${esc(r.station)}</strong><span class="who">あなた: ${esc(r.mine)} / 降りた人: ${esc(r.getter)}</span></li>`).join('');
+  return `<section class="journey"><h2>今回の乗車記録</h2><p class="small muted">${MODES[game.mode].name} ・ ${esc(game.route.board)}発 ${DIRS[game.dir].name} ・ ${CTX[game.ctx].name}</p><ol class="jr">${rows}</ol></section>`;
+}
+
+function copyResult(){
+  const text=`座りたすぎる山手線(${MODES[game.mode].name} ・ ${game.route.board}発 ${DIRS[game.dir].name} ・ ${CTX[game.ctx].name})\n`+
+    (game.won?`${game.log.length}駅目で座れました!`:'5駅立ちっぱなしでした…')+'\n'+
+    game.log.map(r=>`${r.hit?'○':'×'} ${r.station}`).join('\n');
+  const msg=document.getElementById('copymsg');
+  try{
+    navigator.clipboard.writeText(text).then(()=>{msg.textContent='結果をコピーしました。'},()=>{msg.textContent=text});
+  }catch(e){msg.textContent=text}
+}
+
+renderSetup();
+</script>
+</body>
+</html>
