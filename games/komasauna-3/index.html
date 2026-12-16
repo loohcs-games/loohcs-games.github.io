@@ -186,6 +186,10 @@ label.pc:hover{border-color:#4a5f50}
 .flag.stay{background:var(--panel-2);color:var(--muted)}
 .pc p{font-size:14px;line-height:1.7;color:#dbe4dd}
 .pc h3{font-size:16px;font-weight:900}
+.clues{display:grid;gap:6px;margin:0}
+.clues div{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:baseline}
+.clues dt{font-size:11px;font-weight:900;color:var(--muted);border:1px solid var(--line);border-radius:999px;text-align:center;padding:1px 0}
+.clues dd{margin:0;font-size:15px;font-weight:700;color:var(--ink);line-height:1.5}
 .pc .desc{color:var(--muted);font-size:13px}
 .pc .clue{color:var(--ink);border-top:1px dashed var(--line);padding-top:8px}
 .pc.got{border-color:var(--green)}
@@ -276,9 +280,9 @@ const CTX = {
 };
 // モード: 乗客の人数・ひっかけの確率・ヒント・混雑・時間帯
 const MODES = {
-  easy:  {name:'イージー',en:'EASY',  ctxs:['D','H'],    people:4,fake:0.15,sleep:0.3,phone:0.3,ready:0.5,route:0.8,hints:1,crowd:3,desc:'乗客は4人。ひっかけは少しだけ。各駅で1回ヒントが使えます。'},
-  normal:{name:'ノーマル',en:'NORMAL',ctxs:['E','V'],    people:4,fake:0.4, sleep:0.6,phone:0.6,ready:1,  route:0.9,hints:0,crowd:4,desc:'乗客は4人。寝たふりや、降りそうで降りない人が混ざります。'},
-  hard:  {name:'ハード',  en:'HARD',  ctxs:['A','N','L'],people:5,fake:0.6, sleep:0.7,phone:0.8,ready:2,  route:1,  hints:0,crowd:6,desc:'乗客は5人。混雑した時間帯で、ひっかけだらけ。'}
+  easy:  {name:'イージー',en:'EASY',  ctxs:['D','H'],    people:4,fake:0,   twin:0,   ready:0.15,hints:1,crowd:3,desc:'乗客は4人。降りない人の多くは、のんびりした素振り。各駅で1回ヒントが使えます。'},
+  normal:{name:'ノーマル',en:'NORMAL',ctxs:['E','V'],    people:4,fake:0.25,twin:0.5, ready:0.5, hints:0,crowd:4,desc:'乗客は4人。降りそうな素振りのひっかけや、寝たふりが混ざります。'},
+  hard:  {name:'ハード',  en:'HARD',  ctxs:['A','N','L'],people:5,fake:0.4, twin:0.9, ready:0.85,hints:0,crowd:6,desc:'乗客は5人。ほぼ全員が降りそうな素振り。持ち物と素振りの両方で見抜こう。'}
 };
 
 const DOW = ['日','月','火','水','木','金','土'];
@@ -904,26 +908,163 @@ const READY = [
   {id:'r-map',t:ALL,n:'路線図を数える人',l:'ドアの上の路線図を見上げ、指で駅を1つ、2つ、3つと数えている。',c:'指で3駅数えていたのは、降りる駅がまだ先だからでした。'},
   {id:'r-stretch',t:ALL,n:'伸びをした人',l:'大きく伸びをして、カバンを膝の上に抱え直した。そのまま腕を組んで、背もたれに深くもたれる。',c:'伸びをしたのは姿勢を変えただけ。背もたれに深くもたれる人はまだ降りません。'}
 ];
+/* ============ 持ち物と素振り ============
+   乗客は「持ち物」と「素振り」だけで表す。説明文は出さない。
+   - 降りる人: 持ち物がこの駅の特徴に合う。素振りは降りる準備(寝たふりのこともある)
+   - 同じ駅に合う持ち物の人: 長く乗るつもりの素振り(お弁当を広げた等)で見分ける
+   - ほかの人: 持ち物がこの駅に合わない(先の駅に合うことが多い)
+*/
+const ITEMS = {
+  suitcase:{n:'大きなスーツケース',prop:'suitcase',fit:{
+    shinagawa:'品川は新幹線が停まり、京急線で羽田空港へも行けます',
+    tokyo:'東京は新幹線が発着し、八重洲口には高速バスの乗り場もあります',
+    ueno:'上野は東北・上越・北陸新幹線が停まります',
+    nippori:'日暮里は京成のスカイライナーで成田空港へ向かえます',
+    hamamatsucho:'浜松町は東京モノレールで羽田空港へ向かえます',
+    shinjuku:'新宿はバスタ新宿の高速バスやロマンスカーで遠くへ向かえます'}},
+  idcard:{n:'首から下げた社員証',prop:'idcard',fit:{
+    shinagawa:'品川の港南口には大きなオフィス街があります',
+    osaki:'大崎の駅周辺は大きなオフィスビルが多い街です',
+    gotanda:'五反田はオフィスビルが多い街です',
+    shibuya:'渋谷はIT企業のオフィスが多い街です',
+    shimbashi:'新橋は会社員の街で、汐留のオフィス街もあります',
+    kanda:'神田はオフィスが多い街です',
+    tamachi:'田町の芝浦側にはオフィスビルが並びます'}},
+  textbook:{n:'大学の分厚い教科書',prop:'book',fit:{
+    takadanobaba:'高田馬場は早稲田大学へ向かう学生が多い学生街です',
+    mejiro:'目白は学習院大学のキャンパスがすぐそばです',
+    ikebukuro:'池袋の西口側には立教大学があります',
+    tamachi:'田町は慶應義塾大学の三田キャンパスの最寄りです'}},
+  knife:{n:'調理実習用の包丁ケース',prop:'case',fit:{
+    yoyogi:'代々木には服部栄養専門学校があります'}},
+  senmon:{n:'専門学校のテキスト',prop:'book',fit:{
+    yoyogi:'代々木の駅周辺には専門学校があります',
+    shinokubo:'新大久保の周辺には専門学校が多くあります'}},
+  goshuin:{n:'御朱印帳',prop:'smallbook',fit:{
+    harajuku:'原宿は明治神宮の最寄り駅です',
+    sugamo:'巣鴨はとげぬき地蔵尊へお参りに行く人が降ります'}},
+  penlight:{n:'ペンライトとうちわ',prop:'light',fit:{
+    harajuku:'原宿からは国立代々木競技場へ歩けて、ライブの日は人が向かいます',
+    shinokubo:'新大久保はK-POPのショップが並ぶ街です'}},
+  animebag:{n:'アニメキャラの缶バッジだらけのバッグ',prop:'animebag',fit:{
+    akihabara:'秋葉原はアニメやゲームの店が集まる街です',
+    ikebukuro:'池袋の東口には乙女ロードがあります'}},
+  pcparts:{n:'パソコンの部品のメモ',prop:'paper',fit:{
+    akihabara:'秋葉原は家電やパソコンの店が集まる電気街です'}},
+  aquarium:{n:'水族館の年間パスポート',prop:'pass',fit:{
+    ikebukuro:'池袋のサンシャインシティには水族館があります'}},
+  sketch:{n:'スケッチブックと鉛筆',prop:'sketch',fit:{
+    ueno:'上野公園には美術館や博物館が集まっています',
+    uguisudani:'鶯谷の北口から東京国立博物館へ歩けます'}},
+  zoo:{n:'動物園の年間パスポート',prop:'pass',fit:{
+    ueno:'上野公園には上野動物園があります'}},
+  haiku:{n:'俳句の本',prop:'smallbook',fit:{
+    uguisudani:'鶯谷の近くには正岡子規が暮らした子規庵があります'}},
+  akutagawa:{n:'芥川龍之介の短編集',prop:'smallbook',fit:{
+    tabata:'田端は芥川龍之介らが暮らした「田端文士村」として知られます'}},
+  camera:{n:'一眼レフカメラ',prop:'camera',fit:{
+    komagome:'駒込のすぐ近くには大名庭園の六義園があります',
+    takanawagateway:'高輪ゲートウェイには2025年にまちびらきした新しい街があります'}},
+  fabric:{n:'布の見本帳',prop:'paperbag',fit:{
+    nippori:'日暮里には布地の店が集まる繊維街があります'}},
+  loupe:{n:'宝石用のルーペ',prop:'small',fit:{
+    okachimachi:'御徒町は宝石や貴金属の店、問屋が集まる街です'}},
+  gakuran:{n:'中学校の制服と通学カバン',prop:'uniform',fit:{
+    nishinippori:'西日暮里は開成中学校・高等学校の最寄り駅です'}},
+  shugi:{n:'ご祝儀袋とフォーマルな服',prop:'formal',fit:{
+    meguro:'目黒の近くには結婚式場で知られる雅叙園があります'}},
+  furniture:{n:'家具のカタログ',prop:'paper',fit:{
+    meguro:'目黒通りには家具やインテリアの店が並びます'}},
+  bigsight:{n:'展示会の入場パス',prop:'pass',fit:{
+    osaki:'大崎からりんかい線で東京ビッグサイトのある国際展示場駅へ行けます'}},
+  hakone:{n:'箱根の温泉ガイド',prop:'smallbook',fit:{
+    shinjuku:'新宿からは小田急の特急ロマンスカーで箱根へ向かえます'}},
+  toden:{n:'都電の一日乗車券',prop:'pass',fit:{
+    otsuka:'大塚は都電荒川線(東京さくらトラム)に乗り換えられます'}},
+  wine:{n:'手土産のワイン',prop:'bottle',fit:{
+    ebisu:'恵比寿はおしゃれな飲食店が多い街です',
+    otsuka:'大塚の駅周辺には飲食店が多く集まっています'}},
+  concert:{n:'コンサートのチケットとオペラグラス',prop:'pass',fit:{
+    yurakucho:'有楽町は東京国際フォーラムがすぐそばです',
+    ikebukuro:'池袋の西口側には東京芸術劇場があります'}},
+  railbook:{n:'日本の鉄道の歴史の本',prop:'smallbook',fit:{
+    shimbashi:'新橋には日本で最初の鉄道の起点、旧新橋停車場の跡があります'}},
+  redbrick:{n:'赤レンガ駅舎のガイドブック',prop:'smallbook',fit:{
+    tokyo:'東京駅の丸の内側には重要文化財の赤レンガ駅舎があります'}},
+  cooler:{n:'釣り竿とクーラーボックス',prop:'cooler',fit:{
+    hamamatsucho:'浜松町の近くの竹芝桟橋から伊豆諸島への船が出ます'}},
+  ameyoko:{n:'空の大きな買い物袋',prop:'paperbag',fit:{
+    ueno:'上野駅のすぐそばにアメ横商店街があります',
+    okachimachi:'御徒町はアメ横商店街の南側の玄関口です'}},
+  laptopbag:{n:'ステッカーだらけのノートPCリュック',prop:'backpack',fit:{
+    shibuya:'渋谷はIT企業のオフィスが多い街です',
+    gotanda:'五反田はオフィスビルが多い街です'}}
+};
+// 素振り。go=降りる準備 / soft=どちらとも取れる / firm=しばらく降りない
+const GESTURES = {
+  hug:   {k:'go',  n:'荷物を膝の上に抱え直した', w:'荷物を抱え直すのは降りる準備の動きです'},
+  watch: {k:'go',  n:'腕時計をちらっと見た',     w:'到着時刻を気にしていました'},
+  earoff:{k:'go',  n:'イヤホンを片方外した',     w:'駅名の放送を聞き逃さないようにしていました'},
+  phoneaway:{k:'go',n:'スマホをポケットにしまった',w:'手を空けて、降りる準備をしていました'},
+  window:{k:'go',  n:'窓の外を何度か確かめている',w:'今どこを走っているか確かめていました'},
+  button:{k:'go',  n:'上着のボタンを留めた',     w:'外に出る準備でした'},
+  eyes:  {k:'soft',n:'目を閉じている',           w:''},
+  read:  {k:'soft',n:'本を読んでいる',           w:''},
+  arms:  {k:'soft',n:'腕を組んでいる',           w:''},
+  bento: {k:'firm',n:'お弁当を広げて食べ始めた', w:'お弁当を食べ始めたのは、しばらく降りないからです'},
+  pcopen:{k:'firm',n:'ノートPCを開いて作業を始めた',w:'作業を始めたのは、まだしばらく乗るからです'},
+  movie: {k:'firm',n:'長い映画を最初から再生した',w:'映画を最初から見始めたのは、まだ先まで乗るからです'},
+  rack:  {k:'firm',n:'荷物を網棚に上げた',       w:'荷物を網棚に上げたのは、しばらく座っているつもりだからです'}
+};
+const GK=k=>Object.keys(GESTURES).filter(id=>GESTURES[id].k===k);
+
 function buildTurn(st, ctx, mode, dir, route, idx){
-  const M=MODES[mode];
-  const fits=p=>p.t.includes(ctx);
-  const offs=st.off.filter(fits);
-  const getter=(Math.random()<M.fake)?st.fake:pick(offs.length?offs:st.off);
-  const total=M.people;
-  const used=new Set([getter.id]);
-  const decoys=[];
-  const add=p=>{ if(p && !used.has(p.id) && decoys.length<total-1){used.add(p.id);decoys.push(p);} };
-  const g=GLOBAL.filter(p=>fits(p) && !(p.no||[]).includes(st.id));
-  const gp=id=>g.find(p=>p.id===id);
-  if(Math.random()<M.sleep) add(gp('sleep'));
-  if(Math.random()<M.phone) add(gp('phone'));
-  const nReady=Math.floor(M.ready)+(Math.random()<M.ready%1?1:0);
-  shuffle(READY).slice(0,nReady).forEach(add);
-  if(route && Math.random()<M.route) add(routeDecoy(route,idx));
-  shuffle(st.stay.filter(p=>fits(p)&&(!p.d||p.d===dir))).slice(0,1+Math.floor(Math.random()*2)).forEach(add);
-  shuffle(g).forEach(add);
-  const people=shuffle([getter,...decoys]).map(p=>({id:p.id,n:p.n,l:p.l,c:p.c,off:p===getter}));
-  return {people, getterId:getter.id};
+  const M=MODES[mode], sid=st.id;
+  const fitIds=Object.keys(ITEMS).filter(i=>ITEMS[i].fit[sid]);
+  const other=Object.keys(ITEMS).filter(i=>!ITEMS[i].fit[sid]);
+  // 先の駅に合う持ち物を優先する(ルートから見た「何駅先」)
+  const ahead=i=>{ if(!route) return 99; for(let k=1;k<=8;k++){ if(ITEMS[i].fit[ringAt(route.b+route.step*(idx+1+k))]) return k; } return 99; };
+  const people=[];
+  const usedItems=new Set();
+  // 降りる人
+  const gItem=pick(fitIds); usedItems.add(gItem);
+  const fake=Math.random()<M.fake;
+  people.push({item:gItem, g: fake?'eyes':pick(GK('go')), off:true, fake});
+  // 同じ駅に合う持ち物だが、しばらく降りない人
+  if(Math.random()<M.twin){
+    const pool=fitIds.filter(i=>i!==gItem);
+    const ti=pool.length&&Math.random()<.7?pick(pool):gItem;
+    usedItems.add(ti);
+    people.push({item:ti, g:pick(GK('firm')), off:false, twin:true});
+  }
+  // ほかの人: 先の駅に合う持ち物を多めに
+  const others=shuffle(other).sort((a,b)=>(ahead(a)<99?0:1)-(ahead(b)<99?0:1)+(Math.random()-.5)*0.8);
+  for(const it of others){
+    if(people.length>=M.people) break;
+    if(usedItems.has(it)) continue;
+    usedItems.add(it);
+    const r=Math.random();
+    const g = r<M.ready ? pick(GK('go')) : r<M.ready+(1-M.ready)*.6 ? pick(GK('soft')) : pick(GK('firm'));
+    people.push({item:it, g, off:false, k:ahead(it)});
+  }
+  const sname=st.name;
+  const out=shuffle(people).map((p,i)=>{
+    const I=ITEMS[p.item], G=GESTURES[p.g];
+    const id=p.item+'-'+p.g+'-'+i;
+    let c;
+    if(p.off){
+      c=`${I.n}が決め手。${I.fit[sid]}。`+(p.fake?'目を閉じていたのは寝たふりで、ドアが開くとすぐ立ち上がりました。':G.w+'。');
+    }else if(p.twin){
+      c=`${I.n}は${sname}に合う持ち物でしたが、${G.w}。`;
+    }else{
+      const k=p.k, dest=k<99?STATIONS[ringAt(route.b+route.step*(idx+1+k))].name:null;
+      const why=dest?ITEMS[p.item].fit[ringAt(route.b+route.step*(idx+1+k))]:'';
+      c=`${I.n}は${sname}とは結びつきません。`+(dest?`目的地は${k===1?'次の':k+'駅先の'}${dest}でした(${why})。`:'もっと先まで乗る人でした。')
+        +(G.k==='go'?`「${G.n}」は、降りそうに見せるひっかけでした。`:'');
+    }
+    return {id, item:p.item, g:p.g, n:I.n+'の人', off:p.off, c, fake:!!p.fake, twin:!!p.twin};
+  });
+  return {people:out, getterId:out.find(p=>p.off).id};
 }
 
 /* ============ 車内シーン ============ */
@@ -941,6 +1082,7 @@ const BAGS=['#7a5c3e','#2f3b52','#8c3b4a','#3d5a40','#c2a27a','#1f1f22'];
 
 // 描写文から見た目を決める(同じ人は同じ見た目)
 function looks(p, seed){
+  if(p.item) return itemLooks(p, seed);
   const r=mulberry(seed), t=p.l||'';
   const o={skin:pickR(r,SKIN),hair:pickR(r,HAIR),hs:Math.floor(r()*4),top:pickR(r,TOPS),bottom:pickR(r,BOTS),bag:pickR(r,BAGS),shoe:'#1b1b1b',tilt:r()<.5?-1:1,props:[]};
   o.sleep=/眠|熟睡|寝/.test(t);
@@ -962,6 +1104,31 @@ function looks(p, seed){
   if(/ペンライト/.test(t)) P.push('light');
   if(/コーヒー/.test(t)) P.push('coffee');
   if(!P.some(x=>['laptop','backpack','stroller'].includes(x))) P.push(o.dress?'clutch':'tote');
+  return o;
+}
+function itemLooks(p, seed){
+  const r=mulberry(seed);
+  const o={skin:pickR(r,SKIN),hair:pickR(r,HAIR),hs:Math.floor(r()*4),top:pickR(r,TOPS),bottom:pickR(r,BOTS),bag:pickR(r,BAGS),shoe:'#1b1b1b',tilt:r()<.5?-1:1,props:[]};
+  const pr=ITEMS[p.item].prop, P=o.props;
+  if(pr==='idcard'||pr==='formal'){o.top='#2b3448';o.bottom='#2b3448';o.tie=pr==='idcard'||r()<.5;}
+  if(pr==='formal'&&!o.tie){o.dress=true;o.top='#b48ac9';o.hs=2}
+  if(pr==='uniform'){o.top='#1f2433';o.bottom='#1f2433';o.collar=true;o.hs=0}
+  o.sleep=p.g==='eyes';
+  // 手に持つもの(素振りが優先)
+  const hand={read:'book',pcopen:'laptop',movie:'phone',bento:'bento'}[p.g];
+  if(hand) P.push(hand);
+  else if(['book','smallbook','sketch','camera','pass','paper','small','bottle','light'].includes(pr)) P.push(pr==='light'?'light':'hand-'+pr);
+  // 荷物
+  if(pr==='suitcase') P.push('suitcase');
+  if(pr==='cooler') P.push('cooler');
+  if(pr==='backpack') P.push('backpack');
+  else if(pr==='animebag') P.push('animebag');
+  else if(pr==='paperbag') P.push('paperbag');
+  else if(pr==='case') P.push('knifecase');
+  if(pr==='idcard') P.push('idcard');
+  if(pr==='uniform') P.push('schoolbag');
+  if(p.g==='rack') P.push('rackbag');
+  if(!P.some(x=>['laptop','backpack','animebag','schoolbag','knifecase'].includes(x))) P.push(o.dress?'clutch':'tote');
   return o;
 }
 const YOU_LOOK={skin:'#f0c9a5',hair:'#2a1f18',hs:0,top:'#2c6d17',bottom:'#2a2a2e',bag:'#1f1f22',shoe:'#1b1b1b',tilt:1,props:['tote']};
@@ -1001,16 +1168,31 @@ function seatedFig(o){
   else if(has('laptop')) s+=`<rect x="-29" y="304" width="58" height="34" rx="3" fill="#c9d0d6" stroke="#9aa4ad"/><circle cx="0" cy="321" r="4" fill="#e9eef2"/><rect x="-32" y="336" width="64" height="5" rx="2" fill="#9aa4ad"/>`;
   else if(has('tote')) s+=`<rect x="-25" y="330" width="50" height="30" rx="4" fill="${o.bag}"/><path d="M-14 330 Q0 314 14 330" stroke="${o.bag}" stroke-width="3" fill="none"/>`;
   else if(has('clutch')) s+=`<rect x="-14" y="336" width="28" height="14" rx="3" fill="#d8c27a"/>`;
+  if(has('animebag')) s+=`<rect x="-26" y="328" width="52" height="32" rx="6" fill="#f4e6f0"/><circle cx="-14" cy="340" r="5" fill="#ff7aa8"/><circle cx="0" cy="346" r="5" fill="#7ac8ff"/><circle cx="13" cy="338" r="5" fill="#ffd24a"/><circle cx="-4" cy="334" r="4" fill="#9be07a"/>`;
+  if(has('schoolbag')) s+=`<rect x="-26" y="326" width="52" height="34" rx="4" fill="#1b1b1f"/><rect x="-26" y="326" width="52" height="8" fill="#2c2c33"/>`;
+  if(has('knifecase')) s+=`<rect x="-30" y="332" width="60" height="22" rx="5" fill="#2f2f36"/><rect x="-22" y="339" width="44" height="3" rx="1" fill="#6a6a75"/>`;
+  if(has('idcard')) s+=`<path d="M-10 274 L0 306 L10 274" stroke="#3a7bd5" stroke-width="2.5" fill="none"/><rect x="-7" y="304" width="14" height="18" rx="2" fill="#fff" stroke="#3a7bd5"/><rect x="-4" y="308" width="8" height="5" fill="#9fb8d8"/>`;
+  if(o.collar) s+=`<path d="M-12 272 L0 284 L12 272" stroke="#c9c9d0" stroke-width="3" fill="none"/><circle cx="0" cy="296" r="2" fill="#d9c27a"/><circle cx="0" cy="310" r="2" fill="#d9c27a"/>`;
+  if(has('rackbag')) s+=`<rect x="-24" y="150" width="48" height="26" rx="5" fill="${o.bag}"/>`;
   if(has('light')) s+=`<rect x="16" y="300" width="5" height="36" rx="2" fill="#ff5fa2"/>`;
   // 腕と手
   s+=`<path d="M-27 286 Q-40 ${hy-10} -13 ${hy}" stroke="${o.top}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M27 286 Q40 ${hy-10} 13 ${hy}" stroke="${o.top}" stroke-width="12" fill="none" stroke-linecap="round"/>`;
   if(has('phone')) s+=`<rect x="-7" y="${hy-18}" width="14" height="22" rx="3" fill="#1d2530"/>`;
   if(has('book')) s+=`<path d="M-22 ${hy-14} Q-11 ${hy-18} 0 ${hy-12} Q11 ${hy-18} 22 ${hy-14} L22 ${hy+4} Q11 ${hy} 0 ${hy+6} Q-11 ${hy} -22 ${hy+4} Z" fill="#f1ead8" stroke="#a89f88"/>`;
+  if(has('bento')) s+=`<rect x="-20" y="${hy-12}" width="40" height="16" rx="3" fill="#2a2a2a"/><rect x="-17" y="${hy-10}" width="16" height="11" fill="#f5f2e8"/><rect x="1" y="${hy-10}" width="16" height="11" fill="#e8a23a"/><circle cx="9" cy="${hy-5}" r="3" fill="#c33"/>`;
+  if(has('hand-book')||has('hand-smallbook')){const w=has('hand-book')?20:13, c=has('hand-book')?'#7a3b2e':'#2e5a7a'; s+=`<rect x="${-w}" y="${hy-16}" width="${2*w}" height="20" rx="2" fill="${c}"/><rect x="${-w+3}" y="${hy-13}" width="${2*w-6}" height="3" fill="rgba(255,255,255,.35)"/>`;}
+  if(has('hand-sketch')) s+=`<rect x="-22" y="${hy-20}" width="44" height="26" rx="2" fill="#fbfaf4" stroke="#9a937e"/><path d="M-14 ${hy-6} q6 -10 12 -2 t12 -4" stroke="#777" fill="none"/><rect x="18" y="${hy-26}" width="3" height="20" fill="#e3b341" transform="rotate(20 19 ${hy-16})"/>`;
+  if(has('hand-camera')) s+=`<rect x="-16" y="${hy-16}" width="32" height="20" rx="4" fill="#222"/><circle cx="0" cy="${hy-6}" r="7" fill="#444" stroke="#888" stroke-width="2"/><rect x="-12" y="${hy-20}" width="9" height="5" rx="1" fill="#222"/>`;
+  if(has('hand-pass')) s+=`<rect x="-11" y="${hy-14}" width="22" height="14" rx="2" fill="#f2c94c" stroke="#a7832a"/><rect x="-7" y="${hy-10}" width="10" height="2" fill="#a7832a"/>`;
+  if(has('hand-paper')) s+=`<rect x="-10" y="${hy-20}" width="20" height="24" rx="1" fill="#fff" stroke="#bbb"/><path d="M-6 ${hy-14} h12 M-6 ${hy-9} h12 M-6 ${hy-4} h8" stroke="#aaa"/>`;
+  if(has('hand-small')) s+=`<circle cx="0" cy="${hy-8}" r="6" fill="none" stroke="#c9a227" stroke-width="3"/><rect x="5" y="${hy-6}" width="10" height="3" rx="1" fill="#c9a227" transform="rotate(35 5 ${hy-6})"/>`;
+  if(has('hand-bottle')) s+=`<rect x="-6" y="${hy-30}" width="12" height="34" rx="4" fill="#5a1f2e"/><rect x="-3" y="${hy-38}" width="6" height="10" fill="#5a1f2e"/><rect x="-6" y="${hy-18}" width="12" height="9" fill="#e9dfc8"/>`;
   if(has('coffee')) s+=`<rect x="10" y="${hy-18}" width="11" height="15" rx="2" fill="#f4efe6" stroke="#8a6d45"/>`;
   s+=`<circle cx="-12" cy="${hy}" r="6" fill="${o.skin}"/><circle cx="12" cy="${hy}" r="6" fill="${o.skin}"/>`;
   // 足元の荷物
   if(has('suitcase')) s+=`<rect x="-20" y="384" width="40" height="58" rx="6" fill="#4b6584"/><rect x="-20" y="402" width="40" height="3" fill="rgba(0,0,0,.2)"/><path d="M-8 384 v-14 h16 v14" stroke="#2b2f36" stroke-width="4" fill="none"/>`;
   if(has('stroller')) s+=`<g transform="translate(18 0)"><path d="M-36 392 Q-36 356 -2 356 L-2 392 Z" fill="#6a8caf"/><rect x="-38" y="390" width="46" height="20" rx="6" fill="#58708a"/><path d="M-30 410 L-28 421 M0 410 L2 421" stroke="#2b2f36" stroke-width="3"/><circle cx="-28" cy="430" r="9" fill="none" stroke="#2b2f36" stroke-width="3"/><circle cx="2" cy="430" r="9" fill="none" stroke="#2b2f36" stroke-width="3"/></g>`;
+  if(has('cooler')) s+=`<rect x="-24" y="398" width="48" height="44" rx="5" fill="#e8eef2" stroke="#9fb0bd"/><rect x="-24" y="398" width="48" height="12" rx="4" fill="#3a8fd0"/><line x1="26" y1="440" x2="44" y2="250" stroke="#555" stroke-width="2.5"/>`;
   if(has('paperbag')) s+=`<path d="M12 406 h26 l-2 36 h-22 Z" fill="#c8a978"/><path d="M18 406 q7 -12 14 0" stroke="#8a6d45" fill="none" stroke-width="2"/>`;
   return s;
 }
@@ -1265,9 +1447,9 @@ function renderSetup(){
   </section>
 
   <details class="rules fade"><summary>ルール</summary><ul>
-    <li>次の駅の特徴と、目の前の席にいる乗客の服装・持ち物・しぐさから、降りる人を推理します。</li>
+    <li>乗客について分かるのは「持ち物」と「素振り」だけ。次の駅の特徴と照らし合わせて、降りる人を推理します。</li>
     <li>降りる人は描写の前に決まっていて、あなたの答えで変わりません。降りるのは毎回1人だけです。</li>
-    <li>寝たふりの人や、降りそうな動きをしても降りない人など、ひっかけが入ります。</li>
+    <li>降りそうな素振りでも、持ち物が駅に合わなければ降りません。駅に合う持ち物でも、しばらく乗るつもりの人もいます。寝たふりにも注意。</li>
     <li>モードで乗客の人数とひっかけの多さが変わります。イージーでは各駅で1回ヒントが使えます。</li>
     <li>降りる人の前に立てたら勝ち。5駅過ぎても座れなければ負けです。</li>
     <li>駅の情報に自信がないものには「不確か」と表示します。</li>
@@ -1335,6 +1517,9 @@ function hudHTML(mode){
   </section>`;
 }
 function portrait(p){return `<svg class="portrait" viewBox="-40 204 80 80" aria-hidden="true"><rect x="-40" y="204" width="80" height="80" fill="#3b5d8a"/>${seatedFig(looks(p,hash(p.id)))}</svg>`}
+function clueChips(p){
+  return `<dl class="clues"><div><dt>持ち物</dt><dd>${esc(ITEMS[p.item].n)}</dd></div><div><dt>素振り</dt><dd>${esc(GESTURES[p.g].n)}</dd></div></dl>`;
+}
 function barPickMsg(){
   const i=game.turn.people.findIndex(p=>p.id===game.picked);
   return i>=0?`<b>席${i+1}の前に立つ</b><span>決めたら右のボタンを押してください</span>`:`<b>降りそうな人を選んでください</b><span>車内の座席か、下のカードをタップ</span>`;
@@ -1347,7 +1532,7 @@ function renderPlay(){
     <label class="pc ${ruled?'ruled':''}">
       <input type="radio" name="p" value="${p.id}" ${game.picked===p.id?'checked':''} ${ruled?'disabled':''} aria-label="席${i+1}">
       <span class="top">${portrait(p)}<span class="no">席${i+1}</span>${ruled?'<span class="flag nope">この人は降りない</span>':'<span class="flag stand">ここに立つ</span>'}</span>
-      <p>${esc(p.l)}</p>
+      ${clueChips(p)}
     </label>`}).join('');
   const hintBtn=M.hints?`<button type="button" class="btn amber" id="hint" ${t.hint?'disabled':''}>${t.hint?'ヒント使用済み':'ヒント(1回)'}</button>`:'';
   app.innerHTML=`${hudHTML('pick')}
@@ -1405,7 +1590,7 @@ function renderReveal(){
     <article class="pc ${p.off?'got':''} ${mine&&!p.off?'wrong':''}">
       <div class="top">${portrait(p)}<span class="no">席${i+1}</span><span class="flag ${p.off?'off':'stay'}">${p.off?st.name+'で降りた':'乗り続けた'}</span></div>
       <h3>${esc(p.n)}${mine?'<span class="you">あなた</span>':''}</h3>
-      <p class="desc">${esc(p.l)}</p>
+      ${clueChips(p)}
       <p class="clue">${esc(p.c)}</p>
     </article>`}).join('');
   let head, barB, barS;
