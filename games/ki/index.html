@@ -46,7 +46,6 @@ button:hover,button:focus-visible{background:rgba(255,255,255,.26);outline:none}
     <button id="kGo"><span></span><kbd>Enter</kbd></button>
     <button id="kM"><span></span><kbd>M</kbd></button>
     <button id="kH"><span>文字をかくす（もう一度で出す）</span><kbd>H</kbd></button>
-    <a id="fast"></a>
     <a id="back" href="../../" hidden>← ゲーム一覧にもどる</a>
   </div>
   <div id="mid" hidden>
@@ -483,7 +482,6 @@ function updateUI(){
   $('s1').textContent=s1;$('s2').textContent=s2;setLine(line);
   $('mid').hidden=!mid;$('mid').style.opacity=S.phase==='done'&&t-S.houseAt>BUILD_MS+25000&&performance.now()-lastAct>8000?0:1;btn.hidden=!label;if(label)btn.textContent=label;
   $('kGo').hidden=!label;$('kGo').firstChild.textContent=label;$('kM').firstChild.textContent=muted?'音を出す':'音を消す';
-  const fast=$('fast');fast.hidden=!(SPEED!==1||S.phase==='title');fast.textContent=SPEED!==1?'早回し中。ふつうの時間にもどる':'早回しで見る（12時間を1分で）';fast.href=SPEED!==1?location.pathname:'?speed=720';
   const ag=$('again');ag.hidden=!(S.phase==='done'&&t-S.houseAt>BUILD_MS+4000);
   ag.textContent=againArmed?'もう一度おすと、最初の苗木にもどります':'はじめから';
 }
