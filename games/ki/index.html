@@ -97,11 +97,11 @@ function fmt(ms){ms=Math.max(0,ms);const h=Math.floor(ms/HOUR),m=Math.floor(ms%H
 /* ---------- 木の種類 ---------- */
 const K=4;
 const SP=[
- {name:'桜',season:'春',ord:'一本目',trunk:.25,w:.06,counts:[4,3,3,3,3,2],a0:.62,a1:.42,r0:.70,r1:.12,rt:.98,up:.05,droop:.09,wig:.30,leaf:.0135,
-  bark:[78,44,60],cols:[[150,228,78],[255,206,232],[255,142,200],[255,92,166]],fall:6,fallFrom:.5},
- {name:'楠',season:'夏',ord:'二本目',trunk:.28,w:.076,counts:[5,3,3,3,3,2],a0:.56,a1:.42,r0:.68,r1:.10,rt:.78,up:.08,droop:.02,wig:.28,leaf:.0135,
+ {name:'桜',season:'春',ord:'一本目',trunk:.25,w:.06,sag:0.34,counts:[4,3,3,3,3,2],a0:.62,a1:.42,r0:.70,r1:.12,rt:.98,up:.05,droop:.09,wig:.30,leaf:.0135,
+  bark:[78,44,60],cols:[[150,228,78],[255,222,238],[255,176,216],[255,132,190]],fall:6,fallFrom:.5},
+ {name:'楠',season:'夏',ord:'二本目',trunk:.28,w:.076,sag:0.16,counts:[5,3,3,3,3,2],a0:.56,a1:.42,r0:.68,r1:.10,rt:.78,up:.08,droop:.02,wig:.28,leaf:.0135,
   bark:[98,62,36],cols:[[212,248,60],[58,206,84],[16,152,76],[76,214,70]],fall:.35,fallFrom:.3},
- {name:'楓',season:'秋',ord:'三本目',trunk:.33,w:.052,counts:[4,3,3,3,3,2],a0:.50,a1:.42,r0:.68,r1:.12,rt:.70,up:.06,droop:.03,wig:.34,leaf:.013,
+ {name:'楓',season:'秋',ord:'三本目',trunk:.33,w:.052,sag:0.26,counts:[4,3,3,3,3,2],a0:.50,a1:.42,r0:.68,r1:.12,rt:.70,up:.06,droop:.03,wig:.34,leaf:.013,
   bark:[76,58,54],cols:[[112,204,60],[255,216,40],[255,134,26],[238,36,50]],fall:3.2,fallFrom:.6}
 ];
 const SHADE=[.56,.76,1,1.13,1.27];
@@ -117,7 +117,18 @@ function buildTree(si,seed){
       px:new Float32Array(K+1),py:new Float32Array(K+1),sa:new Float32Array(K),ph:R()*6.283,lf:0,wn:0,tr:.12,leaves:[]};
     let a=abs0;
     for(let k=0;k<K;k++){let d=0;if(k>0)d=(R()-.5)*sp.wig*(lvl?1:.4)-a*sp.up+Math.sign(a||1)*sp.droop*lvl/6;a+=d;b.bend[k]=d;b.abs[k]=a}
+    // 育ちきったときの先の位置（枝の向きをえらぶのに使う）
+    b.ex=par?par.gx(f):0;b.ey=par?par.gy(f):0;const gx=[b.ex],gy=[b.ey];for(let k=0;k<K;k++){gx.push(gx[k]+Math.sin(b.abs[k])*len/K);gy.push(gy[k]+Math.cos(b.abs[k])*len/K)}
+    const at=(A,q)=>{const k=Math.min(K-1,Math.floor(q*K-1e-7)),i=Math.max(0,k);return A[i]+(A[i+1]-A[i])*(q*K-i)};b.gx=q=>at(gx,q);b.gy=q=>at(gy,q);
+    (tips[lvl]||(tips[lvl]=[])).push(gx[K],gy[K]);
     B.push(b);return b};
+  const tips=[];
+  // 空いていて明るい側へのびる：いくつか向きをためし、ほかの枝先から遠く、上を向くものをえらぶ
+  const seek=(b,f,len,lvl,base,gen)=>{let best=0,bs=-1e9;const x0=b.gx(f),y0=b.gy(f),L=tips[lvl]||[];
+    for(let i=0;i<5;i++){const rel=gen(),a=base+rel,x=x0+Math.sin(a)*len,y=y0+Math.cos(a)*len;let d=len*len*1.4;
+      for(let j=0;j<L.length;j+=2){const q=(L[j]-x)**2+(L[j+1]-y)**2;if(q<d)d=q}
+      const sc=Math.sqrt(d)/len+.22*Math.cos(a)-(y<sp.trunk*.8?1.2:0)+R()*.25;if(sc>bs){bs=sc;best=rel}}
+    return best};
   const lean=(R()-.5)*.14;
   mk(null,0,0,lean,sp.trunk,-.08,.3,sp.w,false,lean);
   for(let i=0;i<B.length;i++){const b=B[i];if(b.lvl>=LM)continue;
@@ -127,9 +138,9 @@ function buildTree(si,seed){
       const cont=j===n-1;
       const f=cont?1:lerp(b.lvl===0?.5:.28,.9,(j+R()*.7)/(n-1));
       const sgn=(j%2?1:-1)*s0;
-      const rel=cont?(R()-.5)*(b.lvl===0?.7:.45):sgn*(sp.a0+R()*sp.a1);
       const kk=Math.max(0,Math.min(K-1,Math.floor(f*K-1e-7)));
       const len=b.len*(sp.r0+R()*sp.r1)*(b.lvl===0?sp.rt/.74:1)*(cont?1:.88);
+      const rel=seek(b,f,len,b.lvl+1,b.abs[kk],()=>cont?(R()-.5)*(b.lvl===0?.7:.45):sgn*(b.lvl>1&&R()<.3?-1:1)*(sp.a0+R()*sp.a1));
       const tf=b.t0+(b.t1-b.t0)*(1-Math.sqrt(1-f*.998));
       const t0=tf+R()*.012;
       const t1=Math.min(.992,Math.max(t0+.006,t0+(.975-t0)*(.4+R()*.15)));
@@ -137,7 +148,7 @@ function buildTree(si,seed){
       mk(b,f,b.lvl+1,rel,len,t0,t1,w,cont,b.abs[kk]+rel);
       if(cont)b.tipR=.72;
     }}
-  const CL=3,tr={si,sp,B,seed,cx:0,cy:.6,cr:.4,nLeaf:0,ground:[],cl:[{z:.45,sx:0,sy:0,n:0,cx:0,cy:.6,cr:.4}]};
+  const CL=3,aMax=B.length*1.7,tr={aMax,si,sp,B,seed,cx:0,cy:.6,cr:.4,nLeaf:0,ground:[],cl:[{z:.45,sx:0,sy:0,n:0,cx:0,cy:.6,cr:.4}]};
   // 高さを 1 にそろえる
   pose(tr,1,0,0);let top=0;for(const b of B)for(let k=0;k<=K;k++)top=Math.max(top,b.py[k]);
   for(const b of B)b.len/=top;
@@ -146,11 +157,11 @@ function buildTree(si,seed){
   let sx=0,sy=0,sn=0;const keep=[];
   for(const b of B){
     let fr,ci=0;if(b.lvl>=CL){let q=b;while(q.lvl>CL)q=q.par;if(q.ci==null){q.ci=tr.cl.length;tr.cl.push({z:R(),sx:0,sy:0,n:0,cx:0,cy:0,cr:.1})}ci=q.ci}
-    if(b.lvl===0)fr=[.1,.16,.22,.4,.58,.76,.95];
-    else{const n=b.lvl>=LM-1?6:b.lvl>=LM-2?4:12;fr=[];for(let i=0;i<n;i++)fr.push(b.lvl===LM?.25+.75*Math.sqrt(R()):.25+.75*R())}
+    if(b.lvl===0)fr=[.1,.16,.22,.3,.36,.42,.48,.54,.6,.66,.72,.78,.84,.9,.96];
+    else{const n=b.lvl>=LM-1?6:b.lvl>=LM-2?5:b.lvl===1?26:18;fr=[];for(let i=0;i<n;i++)fr.push(b.lvl===LM?.25+.75*Math.sqrt(R()):.25+.75*R())}
     for(const f of fr){
       const birth=b.t0+(b.t1-b.t0)*(1-Math.sqrt(1-Math.min(f,.998)))+.004;
-      const l={f,o:(R()<.5?-1:1)*(.006+R()*(b.lvl&&b.lvl<LM-2?.055:.03)),r:sp.leaf*(.7+R()*.6),rot:R()*3.1416,ph:R()*6.283,b:birth,
+      const l={f,o:(R()<.5?-1:1)*(b.lvl<LM-2?.006+R()*.007:.005+R()*.027),r:sp.leaf*(.7+R()*.6),jit:(R()-.5)*(b.lvl<LM-2?.7:1.7),ph:R()*6.283,b:birth,
         d:b.lvl===0?.14+R()*.14:b.lvl<LM-2?b.t0+.38+R()*.3:9,th1:9,s1:0,th2:9,s2:0,c:ci};
       if(si===0){if(R()>.07){l.th1=Math.max(birth+.03,.36+.6*Math.pow(R(),.8));const q=R();l.s1=q<.5?1:q<.8?2:3}}
       else if(si===1){l.th1=birth+.012+R()*.02;l.s1=3;l.th2=l.th1+.02+R()*.05;l.s2=R()<.62?2:1}
@@ -176,20 +187,24 @@ function buildTree(si,seed){
 
 // 枝の形をその時点の育ちと風で決める
 function pose(tr,g,T,wind){
-  for(const b of tr.B){
-    if(g<=b.t0){b.lf=0;continue}
+  const B=tr.B,sw=tr.sp.w;
+  // 太さ：枝の断面は、その先にある枝の断面の合計（先の枝がふえるほど、もとが太る）
+  for(const b of B){b.ar=0;b.ca=0;b.on=g>b.t0&&(!b.par||b.par.on&&b.par.lf>=b.f-1e-4);b.lf=0;if(!b.on)continue;
+    const u=Math.min(1,(g-b.t0)/(b.t1-b.t0));b.u=u;b.lf=1-(1-u)*(1-u);b.age=Math.min(1,(g-b.t0)/(1-b.t0));b.ar=b.lf*(.3+1.4*b.age)}
+  for(let i=B.length-1;i>0;i--){const b=B[i];if(!b.on)continue;b.par.ar+=b.ar;if(b.cont)b.par.ca=b.ar}
+  for(const b of B){
+    if(!b.on)continue;
     const p=b.par;let sx=0,sy=0,pa=0,wmax=1e9;
-    if(p){if(p.lf<b.f-1e-4){b.lf=0;continue}
-      ptAt(p,b.f);sx=PX;sy=PY;pa=PA;wmax=p.wn*(1-(1-p.tr)*(b.f/p.lf))*(b.cont?1:.8)}
-    const u=Math.min(1,(g-b.t0)/(b.t1-b.t0));b.lf=1-(1-u)*(1-u);
-    const age=Math.min(1,(g-b.t0)/(1-b.t0));
-    b.wn=Math.min(wmax,b.w*(.03+.97*Math.pow(age,1.25)));
-    b.tr=.12+(b.tipR-.12)*u*u*u;
+    if(p){ptAt(p,b.f);sx=PX;sy=PY;pa=PA;wmax=p.wn*(1-(1-p.tr)*(b.f/p.lf))*(b.cont?1:.86)}
+    b.wn=Math.min(wmax,Math.max(.0016,sw*Math.pow(b.ar/tr.aMax,.46),b.w*.66*Math.pow(b.age,1.15)));
+    b.tr=b.ca?clamp(Math.pow(b.ca/b.ar,.46),.2,.94):.2;
     const flex=.085*.003/(.003+b.wn);
-    let a=pa+b.rel;
+    // 若い枝は立ち、年をとると開いて、重みで少し垂れる
+    const op=smooth(b.age);let a=pa+b.rel*(b.cont?1:.68+.32*op);
+    const sag=b.cont||b.lvl>3?0:Math.sign(a)*tr.sp.sag*op*Math.abs(Math.sin(a))/K;
     const own=flex*(wind*.6*Math.cos(a)+Math.sin(T*1.9+b.ph)*.12*(.5+Math.abs(wind)));
     const seg=b.len/K;b.px[0]=sx;b.py[0]=sy;
-    for(let k=0;k<K;k++){a+=b.bend[k]+own*.5;b.sa[k]=a;b.px[k+1]=b.px[k]+Math.sin(a)*seg;b.py[k+1]=b.py[k]+Math.cos(a)*seg}
+    for(let k=0;k<K;k++){a+=b.bend[k]+sag+own*.5;b.sa[k]=a;b.px[k+1]=b.px[k]+Math.sin(a)*seg;b.py[k+1]=b.py[k]+Math.cos(a)*seg}
   }
 }
 function treeStats(tr,g){pose(tr,g,0,0);let h=0,nb=0,nl=0;
@@ -214,10 +229,22 @@ function resize(){
   flowers=[0,1,2].map(s=>{const a=[];for(let i=0;i<[170,70,90][s];i++){const d=Math.pow(R(),1.3);
     a.push({x:(R()*2-1)*XR,y:groundY+6+d*(H-groundY)*.95,r:(1.2+R()*1.6)*(.5+1.2*d)*H/800,c:R()*3|0})}return a});
   stars=[];for(let i=0;i<170;i++)stars.push({x:R(),y:Math.pow(R(),1.3)*.95,r:.5+R()*1.3,ph:R()*6.283});
-  if(!clouds.length)for(let i=0;i<7;i++)clouds.push({x:R()*1.4,y:.1+R()*.5,s:.5+R()*1.0,v:.004+R()*.006,k:i%3});
+  if(!clouds.length)for(let i=0;i<7;i++){const hi=i<3,y=hi?.1+i*.11+R()*.05:.4+(i-3)*.1+R()*.06;clouds.push({x:((i*.618+R()*.12)%1)*1.4,y,s:hi?1.25+R()*.6:1.15-(y-.4)*1.5+R()*.2,v:(hi?.003:.0045)+R()*.002,k:i%3+(hi?3:0)})};
+  grove=[mkGrove(.2,4.2,hz+H*.025,H*.032,26,5,11),mkGrove(.45,8.8,hz+H*.07,H*.03,60,9,23)];
   fire=[];for(let i=0;i<34;i++)fire.push({x:(R()*2-1),y:R(),ph:R()*6.283,sp:.3+R()*.6});
   snow=[];for(let i=0;i<170;i++)snow.push({x:R(),y:R(),r:.8+R()*2.2,v:.03+R()*.05,ph:R()*6.283});
 }
+/* 遠くの木立：輪郭だけ木の形にして、中は塗りつぶす */
+let grove=[];
+function mkGrove(par,s,y0,amp,step,size,seed){const P=new Path2D(),R=rng(seed*91),X=U*par+W*.6+60,k=H/800;
+  const blob=(x,y,r)=>{P.moveTo(x+r,y);P.arc(x,y,r,0,6.2832)};
+  for(let x=-X;x<X;){x+=step*(R()<.38?.28+R()*.2:1+R()*2.4)*k;let y=ridge(x,s,y0,amp)+2*k,r=size*(.65+R()*.75)*k,w=.8+R()*.45,h=r*(1.02+R()*.4),q=R();
+    P.moveTo(x-r*.1,y+r*.2);P.lineTo(x-r*.07,y-h*.6);P.lineTo(x+r*.07,y-h*.6);P.lineTo(x+r*.1,y+r*.2);
+    if(q<.2){ // 針葉樹
+      h=r*(1.6+R()*.6);for(let i=0;i<5;i++){const a=y-h*(.16+i*.24),b=r*(.72-.13*i);P.moveTo(x-b,a+R()*r*.1);P.lineTo(x-b*.1,a-h*.42);P.lineTo(x+b*.1,a-h*.42);P.lineTo(x+b,a+R()*r*.1)}}
+    else{const cy=y-h;blob(x,cy,r*.62);const n=9;for(let i=0;i<n;i++){const a=i/n*6.283+R()*.5,d=r*(.5+R()*.18);blob(x+Math.cos(a)*d*w,cy+Math.sin(a)*d*.78,r*(.26+R()*.16))}
+      for(let i=0;i<20;i++){const a=R()*6.283,d=r*(.82+R()*.16);blob(x+Math.cos(a)*d*w,cy+Math.sin(a)*d*.8,r*(.05+R()*.08))}}}
+  return P}
 /* 空 */
 const NIGHT=['#070a34','#141a62','#2c2a86',[.38,.46,.80],1,'#2c3272','#141a4a'];
 const KF=[[0,...NIGHT],[4.6,...NIGHT],
@@ -243,19 +270,39 @@ function seasonAt(f){f=clamp(f,0,3);const i=Math.min(2,Math.floor(f)),t=f-i,a=SE
   return{far:mix(a.far,b.far,t),mid:mix(a.mid,b.mid,t),near:mix(a.near,b.near,t),m0:mix(a.m0,b.m0,t),m1:mix(a.m1,b.m1,t),gr:[0,1,2].map(k=>mix(a.gr[k],b.gr[k],t))}}
 const FLOW=[[[255,255,255],[255,226,60],[255,130,190]],[[255,255,240],[255,240,90],[120,200,255]],[[255,70,60],[255,170,40],[250,240,220]]];
 
-/* 雲 */
-const cloudSpr=[];
-function mkCloud(seed){const c=document.createElement('canvas');c.width=480;c.height=150;const x=c.getContext('2d'),R=rng(seed);
-  for(let i=0;i<22;i++){const u=R(),cx=60+u*360,hump=Math.sin(u*Math.PI),r=(14+R()*26)*(.5+.7*hump),cy=104-r*.55-R()*hump*34;
-    const g=x.createRadialGradient(cx,cy,r*.5,cx,cy,r);g.addColorStop(0,'rgba(255,255,255,.96)');g.addColorStop(1,'rgba(255,255,255,0)');
-    x.fillStyle=g;x.fillRect(cx-r,cy-r,r*2,r*2)}
-  x.globalCompositeOperation='destination-out';const g=x.createLinearGradient(0,96,0,118);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');
-  x.fillStyle=g;x.fillRect(0,90,480,60);
-  const t=document.createElement('canvas');t.width=480;t.height=150;return{base:c,tint:t,key:''}}
-function tintCloud(s,cl,cs){const key=css(cl)+css(cs);if(s.key===key)return;s.key=key;const x=s.tint.getContext('2d');
-  x.globalCompositeOperation='source-over';x.clearRect(0,0,480,150);x.drawImage(s.base,0,0);
-  x.globalCompositeOperation='source-in';const g=x.createLinearGradient(0,40,0,112);g.addColorStop(0,css(cl));g.addColorStop(1,css(cs));
-  x.fillStyle=g;x.fillRect(0,0,480,150)}
+/* 雲：ノイズで濃さを作り、左右それぞれの光が雲の中をどれだけ通るかを先に計算しておく */
+const CW=640,CH=240,cloudSpr=[];
+function mkCloud(seed,thin){
+  const R=rng(seed),P=new Float32Array(65536);for(let i=0;i<65536;i++)P[i]=R();
+  const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
+    const a=P[(j&255)<<8|i&255],b=P[(j&255)<<8|i+1&255],c=P[(j+1&255)<<8|i&255],d=P[(j+1&255)<<8|i+1&255];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+  const fbm=(x,y,n)=>{let s=0,a=.5,t=0;for(let i=0;i<n;i++){s+=a*noise(x,y);t+=a;a*=.5;x=x*2.03+17.1;y=y*2.03+9.7}return s/t};
+  const D=new Float32Array(CW*CH),puffs=[];
+  if(!thin){const n=5+(R()*3|0);for(let i=0;i<n;i++){const u=(i+.5+(R()-.5)*.7)/n,h=Math.pow(Math.sin(Math.PI*u),.8);puffs.push([.2+.6*u,.72-.15*h*(.3+R()),.07+.06*h+R()*.03,.1+.2*h*(.45+R()*.7)])}}
+  for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const u=x/CW,v=y/CH;let d;
+    if(thin){ // すじ雲：横に長く引きのばす
+      const wx=fbm(u*3,v*3+5,3)-.5,yy=v+.16*Math.sin(u*3.1+seed)+wx*.22;
+      const n=fbm(u*5+wx*2,yy*15,5),m=fbm(u*3+40,yy*4+8,3);
+      const e=smooth(u/.3)*smooth((1-u)/.3)*smooth(v/.35)*smooth((1-v)/.35);
+      d=clamp((n*.6+m*.6-.5)*2.6)*e*.62}
+    else{let e=0;const wx=(fbm(u*9,v*4,4)-.5)*.09,wy=(fbm(u*9+31,v*4+7,4)-.5)*.2;
+      for(const q of puffs){const a=(u+wx-q[0])/q[2],b=(v+wy-q[1])/q[3];e=Math.max(e,1-Math.sqrt(a*a+b*b)*.72)}
+      const n=fbm(u*17,v*8.5,4);let f=e*1.5-.46+(n-.5)*.95;
+      f*=1-smooth((v+wy*.35-.7)/.2);d=smooth(f*2.7)*smooth(u/.08)*smooth((1-u)/.08)*smooth(v/.08);
+      const st=fbm(u*5+70,v*34+wx*30,4),sv=1-Math.abs(v-.7+wx*.5)/.15;if(sv>0)d=Math.max(d,clamp((st-.4)*3)*smooth(sv)*smooth(u/.25)*smooth((1-u)/.25)*.6)}
+    D[y*CW+x]=d}
+  const mk=()=>{const c=document.createElement('canvas');c.width=CW;c.height=CH;return c};
+  const bake=f=>{const c=mk(),x=c.getContext('2d'),im=x.createImageData(CW,CH);for(let i=0;i<CW*CH;i++){im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=255;im.data[i*4+3]=255*clamp(f(i))}x.putImageData(im,0,0);return c};
+  const light=dx=>{const L=new Float32Array(CW*CH);for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const i=y*CW+x;if(D[i]<=0)continue;let q=0;
+      for(let k=1;k<=7;k++){const X=x+dx*k*5|0,Y=y-k*6;if(X<0||X>=CW||Y<0)break;q+=D[Y*CW+X]}let l=Math.exp(-q*(thin?.25:.26));if(!thin){const w=fbm(x/CW*13+60,y/CH*9+60,4)-.5;l=clamp(l*(1+w*1.5)+w*.22);const z=l*3,b=Math.floor(z);l=lerp(l,(b+smooth((z-b-.2)/.6))/3,.6)}L[i]=D[i]*l}return bake(i=>L[i])};
+  return{thin,base:bake(i=>D[i]*(thin?.8:.95)),L:light(-1),R:light(1),tint:mk(),tmp:mk(),key:''}}
+function tintCloud(s,sk){const r=Math.round(clamp(.5+SUND*.5)*24)/24,key=css(sk.cl)+css(sk.cs)+css(sk.bot)+r+sk.lowSun.toFixed(2);if(s.key===key)return;s.key=key;
+  const x=s.tint.getContext('2d'),y=s.tmp.getContext('2d');
+  const fill=(c,f)=>{c.globalCompositeOperation='source-in';c.fillStyle=f;c.fillRect(0,0,CW,CH);c.globalCompositeOperation='source-over'};
+  x.globalCompositeOperation='source-over';x.clearRect(0,0,CW,CH);x.drawImage(s.base,0,0);
+  const g=x.createLinearGradient(0,CH*.3,0,CH*.85);g.addColorStop(0,css(mix(sk.cs,sk.cl,.22)));g.addColorStop(.6,css(mix(sk.cs,sk.mid,.25)));g.addColorStop(1,css(mix(sk.cs,sk.bot,.45)));fill(x,g);
+  for(const[m,a]of[[s.L,1-r],[s.R,r]]){if(a<.01)continue;y.clearRect(0,0,CW,CH);y.drawImage(m,0,0);fill(y,css(mix(mix(sk.cl,[255,255,255],.12),mix(sk.bot,sk.cl,.25),sk.lowSun)));x.globalAlpha=a;x.drawImage(s.tmp,0,0)}
+  x.globalAlpha=1}
 
 /* カメラ */
 let camX=0,zoom=2.3,camInit=false;
@@ -272,13 +319,21 @@ function spawnLeaf(x,y,col,r,vx,vy){if(parts.length>260)return;
   parts.push({x,y,vx:vx||0,vy:vy||0,rot:Math.random()*6.28,vr:(Math.random()-.5)*4,r,col,gy:baseY-TS*.01+Math.random()*TS*.1,rest:0,ph:Math.random()*6.28,chip:false})}
 
 
+// 葉の形。桜と楠は先のとがった葉、楓は切れこみのある葉
+const MAPLE=[-1,0,-.42,.3,-.5,.92,.02,.5,.42,.86,.4,.32,1.25,0,.4,-.32,.42,-.86,.02,-.5,-.5,-.92,-.42,-.3];
+function leafPath(x,y,r,ro,si){const c=Math.cos(ro)*r,s=Math.sin(ro)*r;
+  if(si===2){ctx.moveTo(x-c,y-s);for(let i=2;i<24;i+=2){const a=MAPLE[i],b=MAPLE[i+1];ctx.lineTo(x+a*c-b*s,y+a*s+b*c)}return}
+  const w=si===1?.86:1;ctx.moveTo(x-c,y-s);ctx.quadraticCurveTo(x-.1*c-w*s,y-.1*s+w*c,x+1.3*c,y+1.3*s);ctx.quadraticCurveTo(x-.1*c+w*s,y-.1*s-w*c,x-c,y-s)}
+// 桜の花：五弁
+function flowerPath(x,y,r,ro){const q=1.25664;let a=ro;ctx.moveTo(x+Math.cos(a)*r*.5,y+Math.sin(a)*r*.5);
+  for(let i=0;i<5;i++){const b=a+q,m=a+q*.12,n=b-q*.12;ctx.bezierCurveTo(x+Math.cos(m)*r*1.36,y+Math.sin(m)*r*1.36,x+Math.cos(n)*r*1.36,y+Math.sin(n)*r*1.36,x+Math.cos(b)*r*.5,y+Math.sin(b)*r*.5);a=b}}
 function drawTree(tr,g,T,wind,x,y,rot,alpha,pop){
   const sp=tr.sp;pose(tr,g,T,wind);
   const acc=tr.acc;acc.fill(0);for(const A of tr.bk)for(let i=0;i<20;i++)A[i].length=0;
   const hl=SUND>=0?.1:.62,hr=hl+.28;
-  const ls=(.55+.45*smooth(g/.3))*TS,sh=.0026*(.4+Math.abs(wind));
+  const ls=(.5+.5*smooth(g/.6))*TS,sh=.0026*(.4+Math.abs(wind));
   samples.length=0;let cnt=0;
-  const bark=new Path2D(),hi=new Path2D();
+  const bark=new Path2D(),hi=new Path2D(),vein=new Path2D();let vA=0;
   for(const b of tr.B){const lf=b.lf;if(lf<=0)continue;
     const n=Math.max(1,Math.ceil(lf*K-1e-6));
     const lx=[],ly=[],rx=[],ry=[];
@@ -288,10 +343,13 @@ function drawTree(tr,g,T,wind,x,y,rot,alpha,pop){
       if(w<.35)w=.35;
       const cx=PX*TS,cy=-PY*TS,nx=Math.cos(PA)*w,ny=Math.sin(PA)*w;
       lx.push(cx-nx);ly.push(cy-ny);rx.push(cx+nx);ry.push(cy+ny)}
-    bark.moveTo(lx[0],ly[0]);for(let j=1;j<=n;j++)bark.lineTo(lx[j],ly[j]);for(let j=n;j>=0;j--)bark.lineTo(rx[j],ry[j]);bark.closePath();
+    bark.moveTo(lx[0],ly[0]);for(let j=1;j<=n;j++)bark.lineTo(lx[j],ly[j]);for(let j=n;j>=0;j--)bark.lineTo(rx[j],ry[j]);
     if(b.lvl<=2&&b.wn*TS>3){hi.moveTo(lerp(lx[0],rx[0],hl),lerp(ly[0],ry[0],hl));
       for(let j=1;j<=n;j++)hi.lineTo(lerp(lx[j],rx[j],hl),lerp(ly[j],ry[j],hl));
-      for(let j=n;j>=0;j--)hi.lineTo(lerp(lx[j],rx[j],hr),lerp(ly[j],ry[j],hr));hi.closePath()}
+      for(let j=n;j>=0;j--)hi.lineTo(lerp(lx[j],rx[j],hr),lerp(ly[j],ry[j],hr))}
+    const bw=b.wn*TS;if(b.lvl<=2&&bw>7){if(!b.lvl)vA=clamp((bw-7)/12);const P=(s,u)=>{const q=s*n,k=Math.min(n-1,q|0),t=q-k;return[lerp(lerp(lx[k],lx[k+1],t),lerp(rx[k],rx[k+1],t),u),lerp(lerp(ly[k],ly[k+1],t),lerp(ry[k],ry[k+1],t),u)]};
+      if(tr.si===0){const m=Math.floor(b.len*lf*TS/8);for(let i=0;i<m;i++){const s=(i+.5)/m,u=.12+.5*((i*.618+b.ph)%1),q=.12+.2*((i*.37+b.ph)%1),A=P(s,u),C=P(s,u+q);vein.moveTo(A[0],A[1]);vein.lineTo(C[0],C[1])}}
+      else{const m=tr.si===1?6:4;for(let i=0;i<m;i++)for(let z=0;z<3;z++){const s0=(z+.12+.3*((i*.618+z*.37+b.ph)%1))/3,s1=Math.min(1,s0+.12+.1*((i*.41+z*.7)%1));for(let k=0;k<=4;k++){const s=lerp(s0,s1,k/4),A=P(s,(i+.7+.22*Math.sin(s*17+i*2+b.ph))/(m+.4));k?vein.lineTo(A[0],A[1]):vein.moveTo(A[0],A[1])}}}}
     for(const l of b.leaves){if(lf<l.f||g<=l.b||g>=l.d)continue;
       let sz=Math.min(1,(g-l.b)/.025);if(l.d<9)sz*=Math.min(1,(l.d-g)/.03);
       ptAt(b,l.f);
@@ -299,19 +357,19 @@ function drawTree(tr,g,T,wind,x,y,rot,alpha,pop){
       const st=leafState(l,g);
       let sv=(.5+.42*l.ly+.22*l.ny-.25*(l.lx*.6+l.nx*.4)*SUND+l.nz*.3)*5|0;if(sv<0)sv=0;else if(sv>4)sv=4;
       const o=l.c*8;acc[o]+=X;acc[o+1]+=Y;acc[o+2]+=X*X+Y*Y;acc[o+3]++;acc[o+4+st]++;
-      tr.bk[l.c][st*5+sv].push(X,Y,l.r*sz*ls,l.rot+Math.sin(T*1.3+l.ph)*.25);
+      tr.bk[l.c][st*5+sv].push(X,Y,l.r*sz*ls,PA-1.5708+(l.o>0?.9:-.9)+l.jit+Math.sin(T*1.3+l.ph)*.2);
       if((cnt++&31)===0)samples.push(X,Y,st)}}
   ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);if(pop!==1)ctx.scale(pop,pop);ctx.globalAlpha=alpha;
   const blossom=tr.si===0;let barkDone=false;
-  const drawBark=()=>{barkDone=true;ctx.fillStyle=lit(sp.bark);ctx.fill(bark);ctx.fillStyle=lit(sp.bark,1.55,.6);ctx.fill(hi)};
+  const drawBark=()=>{barkDone=true;ctx.fillStyle=lit(sp.bark);ctx.fill(bark);ctx.fillStyle=lit(sp.bark,1.55,.6);ctx.fill(hi);if(vA>0){ctx.strokeStyle=lit(sp.bark,.55,.55*vA);ctx.lineWidth=Math.max(.8,TS*.0021);ctx.lineCap='round';ctx.stroke(vein)}};
   for(const ci of tr.order){const c=tr.cl[ci];if(!barkDone&&c.z>=.4)drawBark();
     const o=ci*8,n=acc[o+3];if(!n)continue;const A=tr.bk[ci],k=.62+.38*smooth(c.z),blue=.18*(1-c.z);
-    const col=(st,s,al)=>{const q=sp.cols[st],m=SHADE[s]*k;return css(mix(litv([q[0]*m+(s>2?10:0),q[1]*m+(s>2?8:0),q[2]*m]),litv([40,50,120]),blue),al)};
+    const col=(st,s,al)=>{const q=sp.cols[st],fl=blossom&&st>0,m=fl?lerp(SHADE[s]*k,1,.42):SHADE[s]*k;const v=mix(litv([q[0]*m+(s>2?10:0),q[1]*m+(s>2?8:0),q[2]*m]),litv([40,50,120]),blue);return css(fl?mix(v,[232*m,196*m,226*m],.42*ADD[2]/38):v,al)};
     if(ci&&n>14){const mx=acc[o]/n,my=acc[o+1]/n,r=Math.sqrt(Math.max(0,acc[o+2]/n-mx*mx-my*my))*1.2;let ds=0;for(let q=1;q<4;q++)if(acc[o+4+q]>acc[o+4+ds])ds=q;
-      const ba=.45*clamp((n-40)/120);if(ba>.01){ctx.fillStyle=col(ds,0,ba);ctx.beginPath();ctx.ellipse(mx,my+r*.12,r,r*.82,0,0,6.2832);ctx.fill()}}
+      const ba=.45*clamp((n-40)/120)*clamp((n*1e-4*TS*TS/(r*r)-1.6)/1.4);if(ba>.01){ctx.fillStyle=col(ds,0,ba);ctx.beginPath();ctx.ellipse(mx,my+r*.12,r,r*.82,0,0,6.2832);ctx.fill()}}
     for(let st=0;st<4;st++)for(let s=0;s<5;s++){const a=A[st*5+s];if(!a.length)continue;
-      ctx.fillStyle=col(st,s);ctx.beginPath();const e=blossom&&st>0?.86:.6;
-      for(let i=0;i<a.length;i+=4){const r=a[i+2],ro=a[i+3];ctx.moveTo(a[i]+r*Math.cos(ro),a[i+1]+r*Math.sin(ro));ctx.ellipse(a[i],a[i+1],r,r*e,ro,0,6.2832)}
+      ctx.fillStyle=col(st,s);ctx.beginPath();const e=blossom&&st>0?.86:0;
+      for(let i=0;i<a.length;i+=4){const r=a[i+2],ro=a[i+3];if(!e){leafPath(a[i],a[i+1],r,ro,tr.si);continue}if(r>2){flowerPath(a[i],a[i+1],r,ro);continue}ctx.moveTo(a[i]+r*Math.cos(ro),a[i+1]+r*Math.sin(ro));ctx.ellipse(a[i],a[i+1],r,r*e,ro,0,6.2832)}
       ctx.fill()}}
   if(!barkDone)drawBark();
   ctx.restore();
@@ -528,6 +586,7 @@ function render(T,dt){
   let g=gOv!=null&&S.phase==='grow'?gOv:growth(S,t);
   const cutting=anim!=null;
   if((S.phase==='grow'||cutting)&&(!tree||tree.si!==S.stage||tree.seed!==S.seeds[S.stage]))tree=buildTree(S.stage,S.seeds[S.stage]);
+  sk.lowSun=.75*Math.max(clamp(1-Math.abs(h-18)/1.5),clamp(1-Math.abs(h-5.9)/1.2));
   // 季節・カメラ
   {const sd=(h-6)/12,md=(((h-18)%24)+24)%24/12,day=sd>0&&sd<1;SUND=Math.cos(Math.PI*(day?sd:md));SUNEL=day?Math.sin(Math.PI*sd):.45*Math.sin(Math.PI*md)}
   ADD=[9*night,15*night,38*night];
@@ -544,7 +603,8 @@ function render(T,dt){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   let gr=ctx.createLinearGradient(0,0,0,hz+H*.06);gr.addColorStop(0,css(sk.top));gr.addColorStop(.6,css(sk.mid));gr.addColorStop(1,css(sk.bot));
   ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
-  if(sk.star>.02){ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=sk.star*(s.ph<1.3?.6+.4*Math.sin(T*.4+s.ph*9):.55+.4*s.r/1.8);ctx.beginPath();ctx.arc(s.x*W,s.y*hz,s.r,0,6.2832);ctx.fill()}ctx.globalAlpha=1}
+  const mq=(((h-18)%24)+24)%24/12,moonX=mq<=1?lerp(.12,.88,mq)*W:-999,moonY=hz-Math.sin(Math.PI*mq)*hz*.78;
+  if(sk.star>.02){ctx.fillStyle='#fff';for(const s of stars){if(Math.hypot(s.x*W-moonX,s.y*hz-moonY)<Math.min(W,H)*.03+s.r+1)continue;ctx.globalAlpha=sk.star*(s.ph<1.3?.6+.4*Math.sin(T*.4+s.ph*9):.55+.4*s.r/1.8);ctx.beginPath();ctx.arc(s.x*W,s.y*hz,s.r,0,6.2832);ctx.fill()}ctx.globalAlpha=1}
   const M=Math.min(W,H);
   {const sd=(h-6)/12;if(sd>-.08&&sd<1.08){const sx=lerp(.08,.92,sd)*W,el=Math.sin(Math.PI*sd),sy=hz+H*.03-el*hz*.82,low=1-clamp(el*2.2);
      const sc=mix([255,250,220],[255,120,60],low),r=M*(.034+.02*low);
@@ -559,20 +619,21 @@ function render(T,dt){
   if(dayA>.3){const bt=(T%47)/47;if(bt<.5){const bx=lerp(-.1,1.1,bt*2)*W,by=hz*(.3+.1*Math.sin(bt*9));ctx.strokeStyle=css(mix(sk.top,[20,20,60],.7),.7);ctx.lineWidth=1.3;ctx.beginPath();
     for(let i=0;i<5;i++){const x=bx-i*22+(i%2)*9,y=by+(i%3)*11+i*3,f=Math.sin(T*7+i)*4;ctx.moveTo(x-7,y-f);ctx.quadraticCurveTo(x-3,y-2,x,y);ctx.quadraticCurveTo(x+3,y-2,x+7,y-f)}ctx.stroke()}}
   // 雲
-  for(const c of clouds){const sp=cloudSpr[c.k];tintCloud(sp,sk.cl,sk.cs);const w=(300*c.s+90)*Math.max(.7,W/1280),x=((c.x+T*c.v*.4)%1.4-.2)*W-w/2;
-    ctx.globalAlpha=.94;ctx.drawImage(sp.tint,x,c.y*hz-w*.2,w,w*.3125)}ctx.globalAlpha=1;
+  for(const c of clouds){const sp=cloudSpr[c.k];tintCloud(sp,sk);const w=(300*c.s+90)*Math.max(.7,W/1280),x=((c.x+T*c.v*.4)%1.4-.2)*W-w/2;
+    ctx.globalAlpha=sp.thin?.62:.94;ctx.drawImage(sp.tint,x,c.y*hz-w*.2,w,w*CH/CW)}ctx.globalAlpha=1;
   // 遠景
   hill(.06,1.7,hz-H*.075,H*.085,lit(mix(se.far,sk.bot,.42),1.02));
   layer(.1);gr=ctx.createLinearGradient(0,hz-H*.02,0,hz+H*.09);gr.addColorStop(0,css(mix(sk.bot,sk.mid,.2)));gr.addColorStop(1,css(mix(sk.mid,sk.top,.5)));
   ctx.fillStyle=gr;ctx.fillRect(camX*.1-W,hz-H*.02,W*2,H*4);
   ctx.strokeStyle=css(mix(sk.bot,[255,255,255],.5),.5);ctx.lineWidth=1;ctx.beginPath();
   for(let i=0;i<26;i++){const y=hz-H*.012+((i*37)%23)/23*H*.07,x=camX*.1+(((i*.618+T*.004*(1+i%3))%1)-.5)*W*1.3,l=10+i%5*9+Math.sin(T+i)*4;ctx.moveTo(x,y);ctx.lineTo(x+l,y)}ctx.stroke();
-  {const[x0,x1]=hill(.2,4.2,hz+H*.025,H*.032,lit(mix(se.mid,sk.bot,.22)));
-   ctx.fillStyle=lit(mix(se.mid,sk.bot,.12),.8);ctx.beginPath();
-   for(let i=Math.floor(x0/46);i<x1/46;i++){if(Math.abs(i*2654435761%7)<3)continue;const x=i*46+(Math.abs(i*7919)%17),y=ridge(x,4.2,hz+H*.025,H*.032)+2,r=5+(Math.abs(i*31)%7);ctx.moveTo(x+r,y-r*.8);ctx.arc(x,y-r*.8,r,0,6.2832)}ctx.fill()}
-  {const[x0,x1]=hill(.45,8.8,hz+H*.07,H*.03,lit(mix(se.near,sk.bot,.1)));
-   ctx.fillStyle=lit(se.near,.78);ctx.beginPath();
-   for(let i=Math.floor(x0/90);i<x1/90;i++){if(Math.abs(i*40503%5)<2)continue;const x=i*90+(Math.abs(i*104729)%41),y=ridge(x,8.8,hz+H*.07,H*.03)+3,r=9+(Math.abs(i*53)%9);ctx.moveTo(x+r,y-r);ctx.arc(x,y-r,r,0,6.2832);ctx.moveTo(x+r*1.5,y-r*.5);ctx.arc(x+r*.8,y-r*.5,r*.7,0,6.2832)}ctx.fill()}
+  // 日と月の光の帯
+  {const sd=(h-6)/12,path=(x,c,a)=>{if(a<.02)return;ctx.strokeStyle=css(c,a);ctx.lineWidth=Math.max(1,H*.0017);ctx.lineCap='round';ctx.beginPath();const X=camX*.1+(x-W/2);
+     for(let i=0;i<30;i++){const q=i/30,y=hz-H*.017+q*H*.085,l=W*(.006+.02*q)*(.45+.55*Math.abs(Math.sin(i*2.4+T*(.5+i%3*.17)))),o=Math.sin(i*5.1+T*.35)*W*(.004+.016*q);ctx.moveTo(X+o-l,y);ctx.lineTo(X+o+l,y)}ctx.stroke()};
+   if(sd>-.04&&sd<1.04){const el=Math.max(0,Math.sin(Math.PI*sd));path(lerp(.08,.92,sd)*W,mix([255,255,235],[255,214,130],1-clamp(el*2)),(.42+.4*(1-clamp(el*1.6)))*clamp(el*9))}
+   if(mq<=1)path(moonX,[255,248,214],.72*sk.star)}
+  hill(.2,4.2,hz+H*.025,H*.032,lit(mix(se.mid,sk.bot,.22)));ctx.fillStyle=lit(mix(se.mid,sk.bot,.12),.8);ctx.fill(grove[0]);
+  hill(.45,8.8,hz+H*.07,H*.03,lit(mix(se.near,sk.bot,.1)));ctx.fillStyle=lit(se.near,.78);ctx.fill(grove[1]);
   // かすみ
   ctx.setTransform(DPR,0,0,DPR,0,0);gr=ctx.createLinearGradient(0,hz-H*.1,0,hz+H*.12);gr.addColorStop(0,css(sk.bot,0));gr.addColorStop(.6,css(sk.bot,.38));gr.addColorStop(1,css(sk.bot,.12));
   ctx.fillStyle=gr;ctx.fillRect(0,hz-H*.1,W,H*.22);
@@ -622,6 +683,10 @@ function render(T,dt){
         for(let i=0;i<n;i++){const q=tree.ground[i];if(q.c!==c)continue;const px=x+q.dx*TS*.5,py=baseY+TS*.035+q.dy*TS*.055,r=TS*.007*q.r;ctx.moveTo(px+r,py);ctx.ellipse(px,py,r,r*.5,q.rot,0,6.2832)}ctx.fill()}}
       const ty=cutting?baseY-TS*.04:baseY;
       drawTree(tree,gd,T,wind+gust(x),x,ty,rot,al,pop);
+      // 根元の草
+      if(!cutting&&gd>.04){const rw=tree.sp.w*TS*(.15+gd*1.05),q=smooth(gd/.2);for(let c=0;c<3;c++){ctx.fillStyle=lit(se.gr[c],.92);ctx.beginPath();
+        for(let i=c;i<27;i+=3){const u=(i+.5)/27*2-1,bx=x+u*rw*1.25,by=baseY+TS*.008*(1-u*u)+2,bh=TS*(.013+.013*((i*37)%11)/11)*q,ln=u*bh*.5+(wind+gust(x))*bh*.18+((i*53)%7-3)*bh*.07,bw=TS*.0021;
+          ctx.moveTo(bx-bw,by);ctx.quadraticCurveTo(bx-bw*.4+ln*.2,by-bh*.6,bx+ln,by-bh);ctx.quadraticCurveTo(bx+bw*.6+ln*.2,by-bh*.5,bx+bw,by)}ctx.fill()}}
       // 舞う花びら・落ち葉
       if(!cutting&&fa>0&&samples.length&&Math.random()<tree.sp.fall*fa*dt*(.5+Math.max(0,wind))){
         const i=(Math.random()*samples.length/3|0)*3;if(samples[i+2]>0||tree.si===1)spawnLeaf(x+samples[i],ty+samples[i+1],tree.sp.cols[samples[i+2]],TS*.0085)}
@@ -704,7 +769,7 @@ function selfTest(){
 
 /* ---------- はじめる ---------- */
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
-for(let i=0;i<3;i++)cloudSpr.push(mkCloud(31+i*7));
+for(let i=0;i<6;i++)cloudSpr.push(mkCloud(31+i*7,i>2));
 resize();init();updateUI();
 if(Q.has('test'))selfTest();
 requestAnimationFrame(ts=>{lastT=ts/1000;if(S.phase==='grow')plantT=-99;requestAnimationFrame(frame)});
