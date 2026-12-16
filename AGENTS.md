@@ -74,7 +74,7 @@ git checkout -b <id>-<何をするか>      # 例：mochirunner-add-game、mochi
   // { id: "<id>", title: "ゲームの名前", author: "<ユーザー名>", description: "ひとこと説明" },
 ```
 
-- 行の先頭の `// ` を消し、`title` と `description` を書く。`description` は1〜2文。操作や「音あり」を入れると親切
+- 行の先頭の `// ` を消し、`title` と `description` を書く。`description` は1〜2文。操作や「音あり」を入れると親切。スマホで遊べないゲームには「PC 向け」と書く（トップのカードに印が出る）
 - `author` の後ろに `date: "YYYY-MM-DD HH:MM"` を足す。いまの日本時間（`TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'`）。最初に出した日時なので、あとから変えない
 - 2本目からは、同じ枠の中に `{ id: "<id>-2", ... },` の行を足す
 - 枠が無いときは、配列の最後（`];` の前）に `// ---- <id> ----` の行と自分の行を足す
