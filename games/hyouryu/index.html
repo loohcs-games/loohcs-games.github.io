@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>千年漂流</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+canvas{display:block}#c,#ov{position:fixed;inset:0;width:100%;height:100%}#c{touch-action:none;cursor:grab}#c.grab{cursor:grabbing}#c.cube{cursor:pointer}#ov{pointer-events:none;transition:opacity 1.2s}
+body{color:#e9edf5;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;-webkit-font-smoothing:antialiased}
+#ui{position:fixed;inset:0;pointer-events:none;text-shadow:0 0 12px #000,0 0 3px rgba(0,0,0,.8);transition:opacity .9s}
+#ui.hide{opacity:0}#ui.hide *{pointer-events:none!important}
+[hidden]{display:none!important}
+button,a.k{pointer-events:auto;font:inherit;color:inherit;background:none;border:none;cursor:pointer;text-shadow:inherit;text-decoration:none}
+button:focus{outline:none}button:focus-visible,a:focus-visible{outline:1px solid rgba(200,220,255,.9);outline-offset:3px;opacity:1}
+.v{transition:opacity 1.1s;opacity:0;visibility:hidden}.v.on{opacity:1;visibility:visible}.v:not(.on) *{pointer-events:none!important}
+#clock{position:absolute;left:max(26px,env(safe-area-inset-left));top:22px;line-height:1.5}
+#clock b{font-weight:normal;font-size:30px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+#clock span{display:block;font-size:13px;opacity:.72;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+#keys{position:absolute;right:max(18px,env(safe-area-inset-right));top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+#keys>*{font-size:13px;letter-spacing:.06em;padding:3px 8px;border-radius:6px;opacity:.66;transition:opacity .3s,background .3s}
+#keys>*:hover,#keys>*:focus-visible{opacity:1;background:rgba(255,255,255,.12)}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid rgba(255,255,255,.42);border-radius:4px;padding:1px 6px;margin-left:8px;text-shadow:none}
+#info{position:absolute;left:max(26px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));width:min(350px,40vw);line-height:1.85}
+#info small{display:block;font-size:12px;letter-spacing:.14em;opacity:.7}
+#info h2{font-weight:normal;font-size:21px;letter-spacing:.12em;margin:.1em 0 .35em}
+#info p{margin:0 0 .35em;font-size:14px;opacity:.9}
+#info p.f{font-size:12.5px;opacity:.68}
+#mini{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:190px;height:190px;pointer-events:auto;cursor:pointer}
+#mini canvas{width:100%;height:100%}
+#say{position:absolute;left:0;right:0;top:21%;text-align:center;font-size:19px;letter-spacing:.2em;line-height:2;padding:0 24px}
+#low{position:absolute;left:0;right:0;bottom:max(34px,env(safe-area-inset-bottom));text-align:center}
+.go{font-size:18px;letter-spacing:.3em;padding:.72em 1.5em .72em 1.8em;border:1px solid rgba(255,255,255,.4);border-radius:2px;background:rgba(4,7,14,.34);transition:background .4s,border-color .4s,opacity .8s}
+.go:hover,.go:focus-visible,.go.sel{background:rgba(220,230,255,.16);border-color:rgba(255,255,255,.95)}
+.go:disabled{opacity:.28;cursor:default}
+.go kbd{letter-spacing:0;vertical-align:2px;opacity:.75}
+#meet{position:absolute;left:0;right:0;bottom:15%;text-align:center}
+#meet p{font-size:18px;letter-spacing:.16em;margin:0 0 1.5em;padding:0 20px;line-height:1.9}
+#meet .go{margin:0 10px 12px}#meet small{display:block;font-size:12px;letter-spacing:.12em;opacity:.65;margin-top:.5em}
+.mid{position:absolute;left:0;right:0;top:17%;text-align:center;padding:0 20px}
+.mid h1{font-weight:normal;font-size:min(15vw,82px);letter-spacing:.34em;margin:0 0 .3em .34em}
+.mid p{font-size:min(4vw,17px);letter-spacing:.2em;line-height:2.1;margin:.2em 0;opacity:.88}
+#tlow{position:absolute;left:0;right:0;bottom:11%;text-align:center}
+#about{font-size:12.5px;letter-spacing:.12em;opacity:.66;margin-top:18px;padding:6px 12px}
+.sheet{position:absolute;inset:0;background:rgba(0,2,7,.80);overflow:auto;display:flex;pointer-events:none}.sheet.on{pointer-events:auto}
+.box{margin:auto;width:min(760px,90vw);padding:34px 0}
+.box h2{font-weight:normal;letter-spacing:.3em;font-size:24px;text-align:center;margin:0 0 1em}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 24px;margin-bottom:26px}
+.how div{text-align:center;font-size:14px;line-height:1.8}.how svg{display:block;width:100%;height:104px;margin-bottom:8px}.how b{font-weight:normal;font-size:16px;letter-spacing:.1em;display:block}.how kbd{margin:0 2px}
+.row{text-align:center;font-size:14px;line-height:2.3;margin-bottom:24px;opacity:.9}.row kbd{margin:0 5px 0 16px}
+.box .t{font-size:14px;line-height:2;margin:0 0 1em}.box a{color:#b9cdf5;pointer-events:auto}
+.c{text-align:center}
+#big{background:#01030a}#bigc{position:absolute;inset:0;width:100%;height:100%}
+#list{position:absolute;left:max(22px,env(safe-area-inset-left));top:64px;bottom:20px;width:250px;overflow:auto;scrollbar-width:thin;scrollbar-color:#345 transparent}
+#list button{display:flex;justify-content:space-between;width:100%;text-align:left;font-size:13.5px;padding:4.5px 9px;border-radius:3px;opacity:.72;gap:8px}
+#list button i{font-style:normal;opacity:.6;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#list button.sel{background:rgba(170,200,255,.17);opacity:1}#list button{position:relative}#list button.been::before{content:"";position:absolute;left:1px;top:50%;width:4px;height:4px;margin-top:-2px;border-radius:9px;background:#ffe0b0}
+#bt{position:absolute;left:max(30px,env(safe-area-inset-left));top:22px;font-size:17px;letter-spacing:.2em}
+#card{position:absolute;right:max(30px,env(safe-area-inset-right));bottom:34px;width:min(350px,42vw);line-height:1.85}
+#card small{font-size:12px;letter-spacing:.14em;opacity:.7}#card h2{font-weight:normal;font-size:22px;letter-spacing:.1em;margin:.1em 0 .35em}#card p{font-size:14px;margin:0 0 .4em;opacity:.9}#card .go{font-size:15px;margin-top:12px}
+#bx{position:absolute;right:max(24px,env(safe-area-inset-right));top:18px;font-size:13px;opacity:.75;padding:4px 8px}
+#end{position:absolute;inset:0}
+#end .a::before,#end .z::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:min(1100px,130vw);height:210%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(0,3,10,.26),rgba(0,3,10,.15) 45%,rgba(0,3,10,.04) 75%,transparent)}#end{text-shadow:0 0 5px rgba(0,0,0,.75),0 0 18px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.7)}
+#end .a{z-index:0;position:absolute;left:0;right:0;top:17%;text-align:center;transition:opacity 3s}
+#end small{display:block;font-size:14px;letter-spacing:.5em;margin-left:.5em;opacity:.85}
+#end b{display:block;font-weight:normal;font-size:min(14vw,76px);letter-spacing:.08em;line-height:1.5;font-variant-numeric:tabular-nums}
+#end p{font-size:16.5px;letter-spacing:.16em;line-height:2.1;margin:.3em 0}
+#end .z{z-index:0;position:absolute;left:0;right:0;bottom:7%;text-align:center;transition:opacity 3s}#end .z p{font-size:13.5px;opacity:.95}
+#end.sumi{color:#20252b;text-shadow:0 0 10px rgba(255,252,240,.8),0 0 3px rgba(255,252,240,.7)}#end.sumi .a::before,#end.sumi .z::before{display:none}#end.sumi .go{border-color:rgba(30,35,42,.6);background:rgba(255,252,240,.42)}#end.sumi .z p{color:#f3f1ea;text-shadow:0 0 5px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6)}#end.sumi kbd{border-color:rgba(30,35,42,.5)}#end.semi p{font-weight:600}
+.o0{opacity:0}
+#err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:2;padding:30px;background:#000;z-index:8}
+#test{position:fixed;left:10px;top:10px;margin:0;padding:10px 14px;background:rgba(0,0,0,.85);color:#dfd;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:92vh;overflow:auto;z-index:9}
+@media(max-width:700px){#clock b{font-size:23px}#clock span{font-size:12px}#keys>*{font-size:12px;padding:5px 6px}#keys kbd{display:none}#mini{width:104px;height:104px;bottom:calc(98px + env(safe-area-inset-bottom));right:12px}#info{width:auto;right:130px;bottom:calc(98px + env(safe-area-inset-bottom));line-height:1.65}#info h2{font-size:18px}#info p{font-size:12.5px}#info p.f{font-size:11.5px}#say{font-size:16px;letter-spacing:.12em;top:24%}.how{grid-template-columns:1fr;gap:14px}.how svg{height:70px}#list{width:auto;right:22px;bottom:46%}#card{left:22px;right:22px;width:auto;bottom:20px}#card p{font-size:13px}.go{font-size:16px}.go kbd{display:none}#meet{bottom:calc(220px + env(safe-area-inset-bottom))}#end .z p{padding:0 20px;line-height:1.8}#meet small{display:none}.row kbd{margin-left:8px}}
+@media(max-height:560px){#info p.f{display:none}#info p{font-size:12.5px}.mid{top:8%}#tlow{bottom:5%}#mini{width:130px;height:130px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="宇宙"></canvas><canvas id="ov"></canvas>
+<div id="ui">
+ <div id="hud" class="v">
+  <div id="clock"><b id="yr">0年</b><span id="ds"></span><span id="ex"></span></div>
+  <div id="keys">
+   <button id="kW"><span>地図とワープ</span><kbd>W</kbd></button>
+   <button id="kX">立方体をまわす<kbd>X</kbd></button>
+   <button id="kC"><span></span><kbd>C</kbd></button>
+   <button id="kH">文字をかくす・出す<kbd>H</kbd></button>
+   <button id="kM"><span></span><kbd>M</kbd></button>
+   <a class="k" id="back" href="../../" hidden>← ゲーム一覧にもどる</a>
+  </div>
+  <div id="info" class="v"><small></small><h2></h2><div></div></div>
+  <div id="mini" title="地図をひらく"><canvas></canvas></div>
+  <div id="low" class="v"><button class="go" id="go">千年すすむ<kbd>Enter</kbd></button></div>
+ </div>
+ <div id="say" class="v" aria-live="polite"></div>
+ <div id="meet" class="v"><p></p><button class="go" id="mL">降り立つ</button><button class="go" id="mP">通り過ぎる</button><small>← → でえらんで Enter</small></div>
+ <div id="title" class="v"><div class="mid"><h1>千年漂流</h1><p>地図の外に、降り立てる星がある。</p></div><div id="tlow"><button class="go" id="tGo">はじめる<kbd>Enter</kbd></button><br><button id="about">このゲームについて・出典</button></div></div>
+ <div id="how" class="v sheet"><div class="box"><h2>あそびかた</h2>
+  <div class="how">
+   <div><svg viewBox="0 0 200 104" fill="none" stroke="#cfdcf5"><g opacity=".6"><path d="M100 52 20 14M100 52 180 14M100 52 14 70M100 52 186 72M100 52 60 100M100 52 146 100" stroke-dasharray="14 9"/></g><path d="M100 38l13 7v14l-13 7-13-7V45z" fill="#0a1020"/><path d="M87 45l13 7 13-7M100 52v14"/></svg><b>千年すすむ</b><kbd>Enter</kbd>（Space・Z）<br>向いている方へ、100光年</div>
+   <div><svg viewBox="0 0 200 104" fill="none" stroke="#cfdcf5"><path d="M30 52h140M30 52l10-7M30 52l10 7M170 52l-10-7M170 52l-10 7M100 12v80M100 12l-7 10M100 12l7 10M100 92l-7-10M100 92l7-10" opacity=".7"/><circle cx="62" cy="28" r="1.8" fill="#fff"/><circle cx="148" cy="34" r="2.4" fill="#fff"/><circle cx="140" cy="80" r="1.6" fill="#fff"/><circle cx="50" cy="78" r="2" fill="#fff"/></svg><b>見まわす</b><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd>（なぞっても）<br>見ている方が、進む向き</div>
+   <div><svg viewBox="0 0 200 104" fill="none" stroke="#cfdcf5"><circle cx="84" cy="54" r="40" opacity=".75"/><ellipse cx="84" cy="54" rx="40" ry="11" opacity=".35"/><circle cx="84" cy="54" r="2.6" fill="#fff"/><circle cx="66" cy="38" r="1.6" fill="#fff"/><circle cx="101" cy="68" r="1.6" fill="#fff"/><path d="M84 54 136 30 170 22" stroke-dasharray="3 5"/><circle cx="170" cy="22" r="3" fill="#ffd9a0" stroke="none"/></svg><b>地図の外へ</b><kbd>W</kbd> で地図とワープ<br>降り立てる星は、地図の外のどこか</div>
+  </div>
+  <div class="row"><kbd>X</kbd>立方体をまわす（押しても）<kbd>C</kbd>星座の線<kbd>H</kbd>文字をかくす<kbd>M</kbd>音</div>
+  <div class="c"><button class="go" id="hGo">漂流する<kbd>Enter</kbd></button></div></div></div>
+ <div id="big" class="v sheet"><canvas id="bigc"></canvas><div id="bt"></div><div id="list"></div><div id="card"><small></small><h2></h2><div></div><button class="go" id="wGo">ワープする<kbd>Enter</kbd></button></div><button id="bx">とじる<kbd>Esc</kbd></button></div>
+ <div id="abo" class="v sheet"><div class="box"><h2>このゲームについて</h2>
+  <p class="t"><b>本当のこと</b>　地図の中の星（約2万1千個）は、実在の星です。位置、距離、色、明るさは観測の値から計算しています。進むと星座の形がくずれるのは、星までの距離がひとつひとつ違うからです。星の距離には、もともと誤差があります。遠い星ほど大きくなります（すばるとプレセペの星は、誤差で奥行きがのびて見えるため、星団の距離にそろえました）。</p>
+  <p class="t"><b>作りもの</b>　地図の外のすべて。天の川と星雲の細かい模様。近くで見る星や惑星の大きさと間隔（そのままでは小さすぎて見えません）。惑星の模様と色の一部。ワープ。地図が1,600光年で終わることも、このゲームの決めごとです。</p>
+  <p class="t"><b>出典</b>　星のデータ：<a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG Database v4.1</a>（David Nash、<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>）。明るい星を選び、縮めて使っています。縮めたデータ（js/stars.js）も同じ CC BY-SA 4.0 です。星座の線と名前：<a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a>（Olaf Frohn、BSD 3-Clause。全文は js/stars.js の先頭）。</p>
+  <div class="c"><button class="go" id="aX">とじる<kbd>Esc</kbd></button></div></div></div>
+ <div id="end" class="v"><div class="a o0"><small>漂流した時間</small><b></b><p></p></div><div class="z o0"><p></p><button class="go" id="again">もういちど漂う<kbd>Enter</kbd></button></div></div>
+</div>
+<div id="err" hidden></div><pre id="test" hidden></pre>
+<script src="js/stars.js"></script><script src="js/lore.js"></script><script src="js/sim.js"></script><script src="js/shaders.js"></script><script src="js/worlds.js"></script><script src="js/render.js"></script><script src="js/audio.js"></script><script src="js/main.js"></script><script src="js/test.js"></script>
+</body>
+</html>
