@@ -234,6 +234,12 @@ function resize(){
   fire=[];for(let i=0;i<34;i++)fire.push({x:(R()*2-1),y:R(),ph:R()*6.283,sp:.3+R()*.6});
   snow=[];for(let i=0;i<170;i++)snow.push({x:R(),y:R(),r:.8+R()*2.2,v:.03+R()*.05,ph:R()*6.283});
 }
+/* 水面の光の粒（ふちのない楕円のもと） */
+const ripples=(()=>{const R=rng(403),a=[];for(let i=0;i<90;i++)a.push({d:Math.pow(R(),.85),x:R(),n:(R()+R()+R()+R()-2)*1.7,s:.5+R()*R()*1.6,v:.5+R()*1.1,ph:R()*6.283});return a})();
+const glintC=new Map();
+function glint(c){const k=c.map(v=>Math.round(Math.min(255,v)/12)*12),key=k.join();let g=glintC.get(key);if(g)return g;if(glintC.size>24)glintC.clear();
+  g=document.createElement('canvas');g.width=g.height=64;const x=g.getContext('2d'),r=x.createRadialGradient(32,32,0,32,32,32);
+  for(const[o,a]of[[0,1],[.2,.8],[.45,.36],[.7,.1],[1,0]])r.addColorStop(o,css(k,a));x.fillStyle=r;x.fillRect(0,0,64,64);glintC.set(key,g);return g}
 /* 遠くの木立：輪郭だけ木の形にして、中は塗りつぶす */
 let grove=[];
 function mkGrove(par,s,y0,amp,step,size,seed){const P=new Path2D(),R=rng(seed*91),X=U*par+W*.6+60,k=H/800;
@@ -625,13 +631,20 @@ function render(T,dt){
   hill(.06,1.7,hz-H*.075,H*.085,lit(mix(se.far,sk.bot,.42),1.02));
   layer(.1);gr=ctx.createLinearGradient(0,hz-H*.02,0,hz+H*.09);gr.addColorStop(0,css(mix(sk.bot,sk.mid,.2)));gr.addColorStop(1,css(mix(sk.mid,sk.top,.5)));
   ctx.fillStyle=gr;ctx.fillRect(camX*.1-W,hz-H*.02,W*2,H*4);
-  ctx.strokeStyle=css(mix(sk.bot,[255,255,255],.5),.5);ctx.lineWidth=1;ctx.beginPath();
-  for(let i=0;i<26;i++){const y=hz-H*.012+((i*37)%23)/23*H*.07,x=camX*.1+(((i*.618+T*.004*(1+i%3))%1)-.5)*W*1.3,l=10+i%5*9+Math.sin(T+i)*4;ctx.moveTo(x,y);ctx.lineTo(x+l,y)}ctx.stroke();
-  // 日と月の光の帯
-  {const sd=(h-6)/12,path=(x,c,a)=>{if(a<.02)return;ctx.strokeStyle=css(c,a);ctx.lineWidth=Math.max(1,H*.0017);ctx.lineCap='round';ctx.beginPath();const X=camX*.1+(x-W/2);
-     for(let i=0;i<30;i++){const q=i/30,y=hz-H*.017+q*H*.085,l=W*(.006+.02*q)*(.45+.55*Math.abs(Math.sin(i*2.4+T*(.5+i%3*.17)))),o=Math.sin(i*5.1+T*.35)*W*(.004+.016*q);ctx.moveTo(X+o-l,y);ctx.lineTo(X+o+l,y)}ctx.stroke()};
-   if(sd>-.04&&sd<1.04){const el=Math.max(0,Math.sin(Math.PI*sd));path(lerp(.08,.92,sd)*W,mix([255,255,235],[255,214,130],1-clamp(el*2)),(.42+.4*(1-clamp(el*1.6)))*clamp(el*9))}
-   if(mq<=1)path(moonX,[255,248,214],.72*sk.star)}
+  // 水面の光：輪郭のない光の粒を横にのばして重ね、ゆっくりまたたかせる
+  {const top=hz-H*.02,dep=H*.085,cx=camX*.1;ctx.save();ctx.beginPath();ctx.rect(cx-W,top,W*2,H);ctx.clip();
+   const put=(sp,x,y,w,h,a)=>{if(a<.012)return;ctx.globalAlpha=Math.min(1,a);ctx.drawImage(sp,x-w,y-h,w*2,h*2)};
+   const calm=glint(mix(sk.bot,[255,255,255],.45));
+   for(const q of ripples){const y=top+q.d*dep;put(calm,cx+(((q.x+T*.0016*(1+q.d))%1)-.5)*W*1.3,y,W*(.012+.03*q.d)*q.s,H*(.0009+.0016*q.d),.34*Math.pow(.5+.5*Math.sin(T*q.v*.5+q.ph),2))}
+   ctx.globalCompositeOperation='lighter';
+   const path=(x,c,a)=>{if(a<.02)return;const sp=glint(c),X=cx+(x-W/2);
+     put(sp,X,top,W*.085,dep*1.25,.3*a);put(sp,X,top,W*.028,dep*1.1,.34*a);
+     for(const q of ripples){const y=top+q.d*dep,sd=W*(.006+.026*q.d),o=q.n*sd+Math.sin(T*.4*q.v+q.ph)*sd*.18,tw=.5+.5*Math.sin(T*q.v*1.5+q.ph*3);
+       put(sp,X+o,y,W*(.0035+.011*q.d)*q.s,H*(.0011+.0024*q.d),a*tw*tw*Math.exp(-q.n*q.n*.5)*.95)}};
+   const sd=(h-6)/12;
+   if(sd>0&&sd<1){const el=Math.sin(Math.PI*sd);path(lerp(.08,.92,sd)*W,mix([255,250,225],[255,196,110],1-clamp(el*2)),(.4+.5*(1-clamp(el*1.6)))*clamp(el*9))}
+   if(mq<=1)path(moonX,[236,234,226],.75*sk.star);
+   ctx.restore()}
   hill(.2,4.2,hz+H*.025,H*.032,lit(mix(se.mid,sk.bot,.22)));ctx.fillStyle=lit(mix(se.mid,sk.bot,.12),.8);ctx.fill(grove[0]);
   hill(.45,8.8,hz+H*.07,H*.03,lit(mix(se.near,sk.bot,.1)));ctx.fillStyle=lit(se.near,.78);ctx.fill(grove[1]);
   // かすみ
