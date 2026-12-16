@@ -6,34 +6,48 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Loohcs高等学院ゲーム大全</title>
 <style>
-  :root { --bg:#f6f3ea; --fg:#222; --card:#fff; --line:#ddd; --accent:#c0392b; }
+  :root { --bg:#f6f3ea; --fg:#222; --card:#fff; --line:#ddd; --accent:#c0392b; --sub:#555; }
+  body.dark { --fg:#fff; --sub:#ddd; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
   header { padding: 32px 16px 8px; text-align:center; }
   h1 { margin:0; font-size: 28px; letter-spacing: .05em; }
-  header p { margin: 8px 0 0; color:#666; }
+  header p { margin: 8px 0 0; color:var(--sub); }
   main { max-width: 960px; margin: 0 auto; padding: 16px; display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-  a.card { display:block; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; color:inherit; text-decoration:none; }
+  a.card { display:flex; flex-direction:column; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; color:#222; text-decoration:none; }
+  /* ゲームの画面。games/<id>/thumb.jpg（640×360）。無いときは題名の頭の1字を出す */
+  .card .pic { position:relative; aspect-ratio:16/9; background:#2c2a33; color:#fff; display:flex; align-items:center; justify-content:center; font-size:56px; font-weight:700; overflow:hidden; }
+  .card .pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .card .txt { padding:12px 14px 14px; }
   a.card:hover { border-color: var(--accent); }
   .card h2 { margin:0 0 4px; font-size:18px; }
-  .card .author { font-size:13px; color:#888; margin:0 0 8px; }
+  .card .author { font-size:13px; color:#6b6b6b; margin:0 0 6px; }
   .card p { margin:0; font-size:14px; line-height:1.5; }
-  footer { text-align:center; padding: 32px 16px; font-size:13px; color:#888; }
+  .card .desc { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:#444; }
+  footer { text-align:center; padding: 32px 16px; font-size:13px; color:var(--sub); }
   footer a { color:inherit; }
-  .empty { grid-column: 1 / -1; text-align:center; color:#888; }
+  .empty { grid-column: 1 / -1; text-align:center; color:var(--sub); }
   /* 目標100本の進みぐあい */
   #goal { max-width:960px; margin:16px auto 4px; padding:0 16px; }
   #goal[hidden] { display:none; }
-  .goal-row { display:flex; align-items:baseline; justify-content:space-between; margin:0 0 8px; font-size:15px; color:#555; font-variant-numeric:tabular-nums; }
+  .goal-row { display:flex; align-items:baseline; justify-content:space-between; margin:0 0 8px; font-size:15px; color:var(--sub); font-variant-numeric:tabular-nums; }
   .goal-row b { font-size:32px; line-height:1; color:var(--fg); margin-right:6px; }
   .goal-bar { height:12px; border-radius:6px; background:#e4dfd0; overflow:hidden; }
   .goal-bar div { height:100%; border-radius:6px; background:var(--accent); }
+  /* おまけ：昔のホームページの「背景色を変える」パネル */
+  #paint { margin:18px 0 0; }
+  #paint button { width:32px; height:32px; margin:0 3px; padding:0; border:3px outset #ddd; border-radius:0; cursor:pointer; vertical-align:middle; }
+  #paint button[aria-pressed="true"] { border-style:inset; }
+  #paint button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  #paint code { display:block; margin-top:8px; min-height:1.5em; font:13px/1.5 ui-monospace, Menlo, Consolas, monospace; color:var(--sub); }
+  @media (max-width:400px) { #paint button { margin:0 2px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Loohcs高等学院ゲーム大全</h1>
   <p>開発ゼミで作ったゲームを集めたページ。カードを押すと遊べる。</p>
+  <div id="paint" role="group" aria-label="背景の色を変える"></div>
 </header>
 <section id="goal" hidden>
   <p class="goal-row"><span><b id="goal-n"></b>本 ／ 目標 <span id="goal-max"></span>本</span><span id="goal-rate"></span></p>
@@ -94,7 +108,21 @@
     au.textContent = [g.author ? '作者: ' + g.author : '', day, upd].filter(Boolean).join('　');
     var d = document.createElement('p');
     d.textContent = g.description || '';
-    a.appendChild(h); a.appendChild(au); a.appendChild(d);
+    d.className = 'desc';
+    var pic = document.createElement('div');
+    pic.className = 'pic';
+    pic.setAttribute('aria-hidden', 'true');
+    pic.textContent = Array.from(g.title || g.id)[0];
+    var img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = '';
+    img.onerror = function () { img.remove(); };
+    img.src = a.href + 'thumb.jpg';
+    pic.appendChild(img);
+    var txt = document.createElement('div');
+    txt.className = 'txt';
+    txt.appendChild(h); txt.appendChild(au); txt.appendChild(d);
+    a.appendChild(pic); a.appendChild(txt);
     list.appendChild(a);
   });
 })();
@@ -111,6 +139,33 @@
   document.getElementById('goal-rate').textContent = '達成率 ' + rate + '%';
   document.getElementById('goal-fill').style.width = Math.min(100, rate) + '%';
   document.getElementById('goal').hidden = false;
+})();
+</script>
+<script>
+// おまけ：色のパネルを押すと、背景の色が変わる。下に出るのは、そのとき本当に動いた1行。
+// 色の名前は、ブラウザが初めから知っているもの。増やしたければ COLORS に足す
+(function () {
+  var COLORS = ['#f6f3ea', 'pink', 'khaki', 'palegreen', 'skyblue', 'plum', 'navy', 'black'];
+  var DARK = ['navy', 'black'];   // 文字を白くする色
+  var paint = document.getElementById('paint');
+  var code = document.createElement('code');
+  code.setAttribute('aria-live', 'polite');
+  COLORS.forEach(function (color, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = color;
+    b.title = i ? color : color + '（元の色）';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', String(i === 0));
+    b.onclick = function () {
+      document.body.style.background = color;
+      document.body.classList.toggle('dark', DARK.indexOf(color) >= 0);
+      code.textContent = 'document.body.style.background = "' + color + '"';
+      paint.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    };
+    paint.appendChild(b);
+  });
+  paint.appendChild(code);
 })();
 </script>
 </body>
