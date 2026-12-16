@@ -100,6 +100,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-34", title: "アムルの隊商", author: "stevenfridley42-tech", date: "2026-12-15 20:58", description: "前1780年のメソポタミアとシリアで、ロバの隊商を率いる商人になる昔のRPG風ゲーム。安い町で買って遠くの町で売り、結婚して一族を継ぎ、町に商館を持ち、王の依頼もこなす。矢印キーで歩く、Zで話す、Xでメニュー。音あり" },
   { id: "stevenfridley42-tech-35", title: "ナイルの村とピラミッド", author: "stevenfridley42-tech", date: "2026-12-15 20:58", description: "古代エジプトの農村の長になり、村を育てながらクフ王のギザ大ピラミッドを築く斜め見下ろしの都市開発ゲーム。ナイルの増水と季節、石切り・運搬・傾斜路、できごとと王の信頼、村人8人の物語。紙芝居ムービーとチュートリアルつき。セーブあり。PC のマウス向け。" },
   { id: "stevenfridley42-tech-36", title: "OPEN WORLD HUNTERS 鬼ごっこ", author: "stevenfridley42-tech", date: "2026-12-15 23:22", description: "3階建ての学校や巨大な街で、AIのボット相手に3Dの鬼ごっこ。逃げる側も鬼も選べる。ロッカーに隠れる、屋根に登る、乗り物で走る、お金でアイテムを買う。WASD・矢印キー＋マウスで操作（スマホはタッチ）。音あり" },
+  { id: "stevenfridley42-tech-37", title: "ひと皿の星", author: "stevenfridley42-tech", date: "2026-12-16 14:36", description: "小さな洋食店の厨房で、注文をひと皿ずつ作る3D料理ゲーム。切る回数、両面の焼き加減、火力、塩のグラムまで気にして調理し、覆面審査員から星を3つ集める。料理長と一緒に作るチュートリアルつき。マウスで操作（スマホはタップと長押し）。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },

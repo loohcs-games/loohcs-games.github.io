@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ひと皿の星</title>
+<meta name="claude:search" content="洋食レストランの厨房で、お客さんの注文をひと皿ずつ作る3D料理シミュレーター。食材棚・まな板・コンロ・盛り付け台を切り替え、切る回数、焼き加減、火力、塩や胡椒のグラムまで気にして調理する。覆面審査員の評価で星を集め、目玉焼き・ステーキ・サラダ・フライドポテト・トマトスープ・ペペロンチーノを作れる。クッキングシミュレーター系のゲーム。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{--cu:#c8692f;--cu2:#e9a066;--ink:#2a211b;--paper:#fffaf3;--line:#e7d8c6;--ok:#3f8a4a;--bad:#c23b2b;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1916;color:var(--ink);font:15px/1.5 "Zen Maru Gothic",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+button{font:inherit;cursor:pointer}
+.panel{background:var(--paper);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.35);border:1px solid var(--line)}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{pointer-events:auto}
+#order{position:absolute;left:12px;top:12px;width:min(284px,calc(100vw - 24px));padding:12px 14px;max-height:calc(100vh - 150px);overflow:auto}
+#order .who{display:flex;gap:10px;align-items:center}
+#order .who svg{flex:none;width:50px;height:50px;border-radius:50%;background:#f1e4d3}
+#order .nm{font-weight:700;font-size:14px}
+#order .line{font-size:13px;color:#6b5a4c}
+#order .dish{font-family:"Shippori Mincho B1",serif;font-size:24px;line-height:1.15;margin:10px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.chip{background:var(--cu);color:#fff;border-radius:99px;padding:1px 10px;font-size:13px;font-weight:700}
+.chip.g{background:#efe2d1;color:var(--ink)}
+#order .tm{font-size:12px;color:#8a7766}
+#steps{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px dashed var(--line)}
+#steps li{display:flex;gap:7px;font-size:13px;padding:3px 0;line-height:1.35}
+#steps li b{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid #cdb9a3;display:grid;place-items:center;font-size:11px;color:#fff;margin-top:1px}
+#steps li.ok{color:#9a8a7c;text-decoration:line-through}
+#steps li.ok b{background:var(--ok);border-color:var(--ok)}
+#steps li.now{font-weight:700}
+#steps li.now b{border-color:var(--cu)}
+#steps li i{font-style:normal;font-size:11px;color:var(--cu);font-weight:700;white-space:nowrap;margin-left:auto;padding-left:4px}
+#top{position:absolute;right:12px;top:12px;display:flex;gap:8px;align-items:center}
+#stat{padding:7px 14px;display:flex;gap:12px;align-items:center;font-weight:700}
+#stars{color:var(--cu);font-size:20px;letter-spacing:2px}
+.ib{height:40px;min-width:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.ib:hover{background:#fff}
+#bottom{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-direction:column;gap:7px;align-items:center;width:max-content;max-width:calc(100vw - 16px)}
+#tabs,#tools{display:flex;gap:5px;padding:5px;flex-wrap:wrap;justify-content:center}
+#tabs button,#tools button{border:0;border-radius:10px;padding:7px 12px;background:transparent;font-weight:700;color:var(--ink);position:relative;min-height:40px}
+#tabs button.on{background:var(--cu);color:#fff}
+#tools button.on{background:var(--ink);color:#fff}
+#tabs button:hover:not(.on),#tools button:hover:not(.on){background:#f1e4d3}
+#tabs button small,#tools button small{font-size:10px;opacity:.6;margin-left:4px}
+#tabs button.alert::after{content:"";position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:#e23a1f;animation:bl .5s infinite alternate}
+@keyframes bl{to{opacity:.2}}
+#tools .sep{width:1px;background:var(--line);margin:4px 2px}
+#info{position:fixed;pointer-events:none;padding:10px 12px;min-width:200px;max-width:260px;display:none;font-size:13px;z-index:5}
+#info h4{margin:0 0 4px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+#info .row{display:flex;justify-content:space-between;gap:10px;color:#5e4e41}
+#info .bar{display:flex;gap:2px;margin:4px 0 2px;position:relative}
+#info .bar s{flex:1;height:8px;border-radius:2px;background:#eadccb;text-decoration:none}
+#info .bar .tg{position:absolute;top:-3px;bottom:-3px;border:2px solid var(--ok);border-radius:4px}
+#info .lab{font-weight:700;color:var(--cu)}
+#info .act{margin-top:6px;padding-top:5px;border-top:1px dashed var(--line);color:#8a7766;font-size:12px}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;padding:8px 18px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+#pop{position:fixed;pointer-events:none;font-weight:900;color:#fff;text-shadow:0 2px 4px #000;font-size:15px;z-index:6}
+#modal{position:fixed;inset:0;background:rgba(20,14,10,.55);display:none;place-items:center;z-index:20;padding:14px}
+#modal.show{display:grid}
+#mbox{width:min(560px,100%);max-height:calc(100vh - 28px);overflow:auto;padding:22px 24px}
+#mbox h2{font-family:"Shippori Mincho B1",serif;font-size:30px;line-height:1.1;margin:0 0 10px}
+#mbox h3{margin:14px 0 6px;font-size:16px}
+#mbox p{margin:6px 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.btn{border:0;border-radius:12px;padding:11px 18px;font-weight:700;background:var(--cu);color:#fff;min-height:44px}
+.btn.s{background:#efe2d1;color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.score{font-family:"Shippori Mincho B1",serif;font-size:64px;line-height:1;color:var(--cu)}
+.crit{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px solid #f1e6d8}
+.crit .m{grid-column:2/4;color:#7a695b;font-size:12px;margin-top:-4px}
+.crit .b{height:8px;background:#eee1d0;border-radius:4px;overflow:hidden}
+.crit .b i{display:block;height:100%;background:var(--cu)}
+.crit .p{text-align:right;font-weight:700}
+.say{background:#f6ecdf;border-radius:12px;padding:10px 12px;margin:10px 0;display:flex;gap:10px;align-items:center}
+.say svg{flex:none;width:44px;height:44px;border-radius:50%;background:#f1e4d3}
+.stamp{display:inline-block;border:3px solid var(--bad);color:var(--bad);font-weight:900;padding:2px 10px;border-radius:8px;transform:rotate(-4deg);margin:4px 0}
+.list{display:grid;gap:6px}
+.list button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 14px;min-height:48px}
+.list button:disabled{opacity:.45}
+.rtabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.rtabs button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;font-weight:700}
+.rtabs button.on{background:var(--cu);color:#fff;border-color:var(--cu)}
+ol.rs{padding-left:20px;margin:6px 0}ol.rs li{margin:3px 0}
+.kbd{display:inline-block;border:1px solid #cdb9a3;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:12px;background:#fff;margin:0 2px}
+#title{position:fixed;inset:0;z-index:15;display:flex;align-items:center;padding:6vw;background:linear-gradient(90deg,rgba(24,16,11,.88) 0%,rgba(24,16,11,.55) 45%,rgba(24,16,11,0) 75%)}
+#title .in{color:#fff;max-width:440px}
+#title h1{font-family:"Shippori Mincho B1",serif;font-size:clamp(44px,8vw,84px);line-height:1;margin:0;letter-spacing:.04em}
+#title h1 span{color:var(--cu2)}
+#title p{color:#e9dccd;margin:12px 0 24px;font-size:16px}
+#title .list button{background:rgba(255,250,243,.95)}
+#title .note{font-size:12px;color:#bfae9c;margin-top:14px}
+#coach{position:fixed;right:12px;top:64px;width:min(440px,calc(100vw - 330px));padding:12px 14px;display:flex;gap:12px;align-items:flex-start;z-index:8;border:2px solid var(--cu)}
+#coach .ch{flex:none;width:58px;height:58px;border-radius:50%;background:#f6ecdf;overflow:hidden}
+#coach .cn{font-weight:900;color:var(--cu);font-size:13px;display:flex;justify-content:space-between;gap:8px}
+#coach #ctext{font-size:15px;line-height:1.5;margin-top:2px}
+#coach #cnow{margin-top:6px;padding:5px 10px;border-radius:8px;background:#fff1e3;color:#a14f1d;font-weight:700;font-size:14px}
+#coach #cnow:empty{display:none}
+#coach #cskip{border:0;background:none;color:#8a7766;font-size:12px;text-decoration:underline;padding:0}
+#coach.good{animation:cg .5s}
+@keyframes cg{0%{transform:scale(1.04);background:#eaf6e6}100%{transform:scale(1)}}
+#tabs button.hl,#tools button.hl{outline:3px solid #ff9a3c;outline-offset:1px;animation:hlp .6s infinite alternate}
+@keyframes hlp{to{outline-color:rgba(255,154,60,.25)}}
+@media (max-width:700px){#coach{top:auto;right:8px;bottom:118px;width:calc(100vw - 16px)}#coach .ch{width:44px;height:44px}#coach #ctext{font-size:14px}}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:#e9dccd;z-index:30;background:#1d1916;font-size:18px}
+@media (max-width:700px){#order{width:calc(100vw - 24px);max-height:34vh;font-size:13px}#order .dish{font-size:20px}#top{top:auto;bottom:130px}#tabs button,#tools button{padding:6px 8px;font-size:13px}#tabs button small,#tools button small{display:none}}
+@media (prefers-reduced-motion:reduce){#tabs button.alert::after{animation:none}}
+</style>
+</head>
+<body>
+<div id="load">厨房を準備しています…</div>
+<div id="view"></div>
+<div id="hud" hidden>
+  <div id="order" class="panel"></div>
+  <div id="top">
+    <div id="stat" class="panel"><span id="dayl">1日目</span><span id="stars">☆☆☆</span></div>
+    <button class="ib" id="bBook">レシピ本</button>
+    <button class="ib" id="bHelp">?</button>
+    <button class="ib" id="bMenu">≡</button>
+  </div>
+  <div id="bottom">
+    <div id="tools" class="panel"></div>
+    <div id="tabs" class="panel"></div>
+  </div>
+</div>
+<div id="info" class="panel"></div>
+<div id="toast"></div>
+<div id="pop"></div>
+<div id="title" hidden><div class="in">
+  <h1>ひと皿の<span>星</span></h1>
+  <p>小さな洋食店の厨房で、ひと皿ずつ丁寧に。<br>覆面審査員がくれる星を、三つ集めよう。</p>
+  <div class="list" id="tmenu"></div>
+  <div class="note">マウス操作。スマホでも遊べます（タップと長押し）。音あり。</div>
+  <p style="margin-top:18px"><a href="../../" style="color:#e9a066;font-weight:700">← ゲーム一覧にもどる</a></p>
+</div></div>
+<div id="coach" class="panel" hidden><div class="ch" id="cface"></div><div style="flex:1"><div class="cn"><span>料理長 <span id="cstep"></span></span><button id="cskip">チュートリアルをやめる</button></div><div id="ctext"></div><div id="cnow"></div></div></div>
+<div id="modal"><div id="mbox" class="panel"></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const g1=x=>(Math.round(x*10)/10).toFixed(1);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+await Promise.race([document.fonts.ready,sleep(1800)]);
+
+/* ================= renderer / scene ================= */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+$('#view').appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x2b2420);
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+const camera=new THREE.PerspectiveCamera(50,1,0.05,60);
+const hemi=new THREE.HemisphereLight(0xfff3e6,0x3a2a20,0.55);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0dc,1.7);sun.position.set(0.6,4,2.2);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:1.4,bottom:-1.4,near:0.5,far:8});sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.01;
+scene.add(sun);scene.add(sun.target);
+const fill=new THREE.PointLight(0xffd9b0,0.6,6);fill.position.set(0,2.2,1.5);scene.add(fill);
+
+function tex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1]);}return t}
+function M(color,o={}){return new THREE.MeshStandardMaterial({color,roughness:o.r??0.6,metalness:o.m??0,transparent:!!o.t,opacity:o.op??1,side:o.ds?THREE.DoubleSide:THREE.FrontSide,map:o.map||null,emissive:o.em??0x000000,emissiveIntensity:o.ei??1})}
+function mesh(geo,mat,cast=true){const m=new THREE.Mesh(geo,mat);m.castShadow=cast;m.receiveShadow=true;return m}
+function at(o,x,y,z){o.position.set(x,y,z);return o}
+function colStops(st,t){if(t<=st[0][0])return new THREE.Color(st[0][1]);for(let i=1;i<st.length;i++){if(t<=st[i][0]){const a=st[i-1],b=st[i];return new THREE.Color(a[1]).lerp(new THREE.Color(b[1]),(t-a[0])/(b[0]-a[0]))}}return new THREE.Color(st[st.length-1][1])}
+
+const T_tile=tex(512,512,(g,w,h)=>{g.fillStyle='#b8b4ab';g.fillRect(0,0,w,h);for(let y=0;y<8;y++)for(let x=0;x<8;x++){const v=232+Math.floor(Math.random()*12);g.fillStyle=`rgb(${v},${v-1},${v-5})`;g.fillRect(x*64+2,y*64+2,60,60)}},[16,4]);
+const T_check=tex(256,32,(g)=>{for(let i=0;i<8;i++){g.fillStyle=i%2?'#f1f1ee':'#2d3846';g.fillRect(i*32,0,32,32)}},[30,1]);
+const T_wood=tex(512,512,(g,w,h)=>{for(let r=0;r<8;r++){let x=-Math.random()*200;while(x<w){const len=180+Math.random()*200;const c=[150+Math.random()*30,88+Math.random()*20,52+Math.random()*12];g.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;g.fillRect(x,r*64,len,64);g.strokeStyle='rgba(60,30,15,.18)';for(let k=0;k<6;k++){g.beginPath();g.moveTo(x,r*64+8+k*9+Math.random()*4);g.bezierCurveTo(x+len*.3,r*64+Math.random()*64,x+len*.6,r*64+Math.random()*64,x+len,r*64+8+k*9);g.stroke()}g.fillStyle='rgba(40,20,10,.5)';g.fillRect(x,r*64,2,64);x+=len}g.fillRect(0,r*64,w,2)}},[6,3]);
+const T_block=tex(256,256,(g)=>{const cs=['#b9773f','#9e5f2d','#c98a50','#a86a36'];for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=cs[(x+y*3+((x*y)%3))%4];g.fillRect(x*32,y*32,32,32);g.strokeStyle='rgba(70,35,10,.35)';g.strokeRect(x*32+.5,y*32+.5,31,31)}});
+const T_meat=tex(128,128,(g)=>{g.fillStyle='#b8323a';g.fillRect(0,0,128,128);for(let i=0;i<26;i++){g.strokeStyle=`rgba(245,215,205,${rnd(.3,.75)})`;g.lineWidth=rnd(1,3.5);g.beginPath();let x=rnd(0,128),y=rnd(0,128);g.moveTo(x,y);for(let k=0;k<4;k++){x+=rnd(-22,22);y+=rnd(-22,22);g.lineTo(x,y)}g.stroke()}g.strokeStyle='#f3e4d6';g.lineWidth=9;g.beginPath();g.arc(64,64,60,2.2,3.9);g.stroke()});
+const T_soft=tex(64,64,(g)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,.9)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
+const T_dot=tex(16,16,(g)=>{g.fillStyle='#fff';g.beginPath();g.arc(8,8,6,0,7);g.fill()});
+
+function mkLabel(text,h=0.045){const c=document.createElement('canvas');const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));sp.renderOrder=20;
+  const set=(s,bg='rgba(255,250,243,.93)',fg='#2a211b')=>{g.font='700 40px "Zen Maru Gothic",sans-serif';const w=Math.ceil(g.measureText(s).width)+36;c.width=w;c.height=60;g.font='700 40px "Zen Maru Gothic",sans-serif';g.fillStyle=bg;g.beginPath();g.roundRect(0,0,w,60,28);g.fill();g.fillStyle=fg;g.textBaseline='middle';g.fillText(s,18,32);t.needsUpdate=true;sp.scale.set(h*w/60,h,1)};
+  set(text);return {sp,set}}
+
+/* ================= world ================= */
+const TOP=0.9;
+const ST=[{n:'食材棚',cx:-3.6},{n:'まな板',cx:-1.2},{n:'コンロ',cx:1.2},{n:'盛り付け',cx:3.6}];
+const picks=[];let faucetG=null;// static interactive roots
+function reg(o,ref){o.userData.ref=ref;picks.push(o);return o}
+
+const steel=M(0xc4c7cb,{m:0.85,r:0.3});
+const steelD=M(0x8d9196,{m:0.8,r:0.42});
+const floor=mesh(new THREE.PlaneGeometry(16,8),M(0xffffff,{map:T_wood,r:0.55}),false);floor.rotation.x=-Math.PI/2;floor.position.z=1;scene.add(floor);
+const wall=mesh(new THREE.PlaneGeometry(16,3.2),M(0xffffff,{map:T_tile,r:0.35}),false);at(wall,0,1.6,-0.95);scene.add(wall);
+const stripe=mesh(new THREE.PlaneGeometry(16,0.06),M(0xffffff,{map:T_check,r:0.4}),false);at(stripe,0,1.42,-0.945);scene.add(stripe);
+// counter
+const ctop=mesh(new THREE.BoxGeometry(9.8,0.05,0.92),steel);at(ctop,0,TOP-0.025,0);scene.add(ctop);reg(ctop,{t:'counter'});
+const cab=mesh(new THREE.BoxGeometry(9.7,TOP-0.05,0.86),steelD);at(cab,0,(TOP-0.05)/2,0);scene.add(cab);
+for(let x=-4.6;x<4.7;x+=0.6){const d=mesh(new THREE.BoxGeometry(0.008,0.6,0.004),M(0x55595e,{m:.6,r:.4}),false);at(d,x,0.45,0.432);scene.add(d);const hd=mesh(new THREE.BoxGeometry(0.12,0.012,0.02),steel,false);at(hd,x+0.18,0.68,0.44);scene.add(hd)}
+const back=mesh(new THREE.BoxGeometry(9.8,0.14,0.03),steel);at(back,0,TOP+0.07,-0.455);scene.add(back);
+// shelves & decor
+const shelf=mesh(new THREE.BoxGeometry(9.6,0.025,0.26),steel);at(shelf,0,1.72,-0.82);scene.add(shelf);
+const rail=mesh(new THREE.CylinderGeometry(0.008,0.008,9.6,8),steel);rail.rotation.z=Math.PI/2;at(rail,0,1.5,-0.9);scene.add(rail);
+function decoPan(x,r){const g=new THREE.Group();const p=mesh(new THREE.CylinderGeometry(r,r*0.85,0.04,28),M(0x26272a,{m:.5,r:.45}));p.rotation.x=Math.PI/2;g.add(p);const h=mesh(new THREE.CylinderGeometry(0.01,0.01,0.2,8),M(0x26272a,{m:.5,r:.45}));at(h,0,r+0.1,0);g.add(h);at(g,x,1.5-r-0.18,-0.9+0.03);scene.add(g)}
+[-4.2,-2.3,-0.5,2.6,4.3].forEach((x,i)=>decoPan(x,0.1+0.03*(i%3)));
+for(let i=0;i<26;i++){const x=-4.6+i*0.37+rnd(-.05,.05);const k=i%3;let o;if(k===0){o=mesh(new THREE.CylinderGeometry(0.045,0.045,0.11,16),M([0xd9c9a5,0xe6dccb,0xb7a17a][i%3],{r:.4}));o.position.y=1.79;const l=mesh(new THREE.CylinderGeometry(0.047,0.047,0.02,16),M(0xb08a3a,{m:.7,r:.3}));l.position.y=0.065;o.add(l)}else if(k===1){o=mesh(new THREE.CylinderGeometry(0.03,0.03,0.24,12),M([0x2c4a24,0x5a1e1a,0x2a3d1c][i%3],{r:.15,m:.1}));o.position.y=1.85}else{o=mesh(new THREE.CylinderGeometry(0.09,0.08,0.12,20),steel);o.position.y=1.795}o.position.x=x;o.position.z=-0.82;scene.add(o)}
+// fridge at far left
+{const f=mesh(new THREE.BoxGeometry(0.8,2.0,0.75),steel);at(f,-5.3,1.0,-0.4);scene.add(f)}
+// heat lamps over the pass
+for(const dx of [-0.35,0.35]){const l=mesh(new THREE.CylinderGeometry(0.03,0.09,0.12,20,1,true),M(0x2a2a2a,{m:.6,r:.4,ds:true}));at(l,3.6+dx,1.6,-0.3);scene.add(l);const b=mesh(new THREE.SphereGeometry(0.05,12,8),M(0xffb060,{em:0xff8a30,ei:2}),false);at(b,3.6+dx,1.55,-0.3);scene.add(b)}
+const lampL=new THREE.PointLight(0xff9a50,0.9,1.4);lampL.position.set(3.6,1.45,-0.2);scene.add(lampL);
+// plating mat
+{const m=mesh(new THREE.BoxGeometry(1.1,0.004,0.62),M(0xf4efe6,{r:.9}),false);at(m,3.6,TOP+0.002,0.02);scene.add(m);reg(m,{t:'counter'})}
+
+/* ---------- item builders ---------- */
+const KIND={
+ egg:{n:'卵'},fried_egg:{n:'目玉焼き'},beef:{n:'牛ステーキ肉 200g'},potato:{n:'じゃがいも',cut:1},tomato:{n:'トマト',cut:1},
+ lettuce:{n:'レタス',cut:1},cucumber:{n:'きゅうり',cut:1},onion:{n:'玉ねぎ',cut:1},garlic:{n:'にんにく',cut:1},chili:{n:'唐辛子'},
+ parsley:{n:'パセリ'},pasta:{n:'パスタ 100g'},soup:{n:'トマトスープ'},plate:{n:'皿',dish:1},bowl:{n:'スープボウル',dish:1}};
+const sear=[[0,0xffffff],[0.3,0xd9a493],[0.55,0x9a6646],[0.78,0x6a4028],[1,0x3e2616],[1.25,0x141010]];
+let seedN=1;const srnd=()=>{seedN=(seedN*16807)%2147483647;return seedN/2147483647};
+function jitter(geo,amt,sd=7){seedN=Math.abs(sd|0)%2147483646+1;const p=geo.attributes.position;for(let i=0;i<p.count;i++){p.setXYZ(i,p.getX(i)*(1+(srnd()-.5)*amt),p.getY(i)*(1+(srnd()-.5)*amt),p.getZ(i)*(1+(srnd()-.5)*amt))}geo.computeVertexNormals();return geo}
+function scat(n,r,sd){seedN=Math.abs(sd|0)%2147483646+1;const a=[];for(let i=0;i<n;i++){const ang=srnd()*6.28,rr=Math.sqrt(srnd())*r;a.push([Math.cos(ang)*rr,Math.sin(ang)*rr,srnd()*6.28])}return a}
+
+const B={
+ egg(it){const g=new THREE.Group();const m=M(0xe8cfae,{r:.5});const e=mesh(new THREE.SphereGeometry(0.026,18,14),m);e.scale.set(1,1.3,1);e.position.y=0.033;e.rotation.z=1.3;g.add(e);return {g}},
+ fried_egg(it){const g=new THREE.Group();const geo=new THREE.CylinderGeometry(0.072,0.072,0.007,28,1);seedN=it.id*13+5;const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);const r=Math.hypot(x,z);if(r>0.06){const a=Math.atan2(z,x);const f=0.86+0.18*Math.sin(a*3+it.id)+0.06*Math.sin(a*7);p.setX(i,x*f);p.setZ(i,z*f)}}geo.computeVertexNormals();
+   const wm=M(0xd8d4c8,{r:.35,t:1,op:.6});const w=mesh(geo,wm);w.position.y=0.004;g.add(w);
+   const ym=M(0xffa514,{r:.25});const y=mesh(new THREE.SphereGeometry(0.023,20,12,0,Math.PI*2,0,Math.PI/2),ym);y.scale.y=0.75;y.position.set(0.008,0.007,0.004);g.add(y);
+   return {g,upd(it){wm.color.copy(colStops([[0,0xd2cfc5],[0.35,0xf6f4ee],[0.85,0xfbf8f0],[1,0xcf9a5a],[1.25,0x2f2216]],it.cook));wm.opacity=clamp(0.55+it.cook*1.6,0.55,1);ym.color.copy(colStops([[0,0xffa514],[0.6,0xffb22a],[0.85,0xf7cf62],[1.1,0xb07a30],[1.3,0x3a2a15]],it.cook));y.scale.y=0.75-clamp(it.cook-0.5,0,0.5)*0.4}}},
+ beef(it){const g=new THREE.Group();const tm=M(0xffffff,{map:T_meat,r:.45}),bm=M(0xffffff,{map:T_meat,r:.45}),sm=M(0xa8343a,{r:.6});
+   const geo=jitter(new THREE.CylinderGeometry(0.07,0.072,0.024,30,1),0.05,it.id);const m=mesh(geo,[sm,tm,bm]);m.scale.set(1.35,1,1);m.position.y=0.012;const piv=new THREE.Group();piv.position.y=0.012;m.position.y=0;piv.add(m);g.add(piv);
+   return {g,upd(it,dt){tm.color.copy(colStops(sear,it.side[it.up]));bm.color.copy(colStops(sear,it.side[1-it.up]));const av=(it.side[0]+it.side[1])/2;sm.color.copy(colStops([[0,0xa8343a],[0.5,0x8a5040],[0.8,0x6a4630],[1.2,0x1a1410]],av));
+     if(it.flipT>0){it.flipT=Math.max(0,it.flipT-dt*3.2);piv.rotation.x=Math.PI*it.flipT;piv.position.y=0.012+Math.sin(it.flipT*Math.PI)*0.09}else{piv.rotation.x=0;piv.position.y=0.012}}}},
+ potato(it){const g=new THREE.Group();const c=it.cuts;
+   if(!c){const m=M(0xc59a62,{r:.85});const p=mesh(jitter(new THREE.IcosahedronGeometry(0.038,2),0.18,it.id),m);p.scale.set(1.3,0.85,1);p.position.y=0.032;g.add(p);return {g,upd(it){m.color.copy(colStops([[0,0xc59a62],[0.8,0x9a6a36],[1.2,0x2a1a0a]],it.cook))}}}
+   const n=Math.min(c+1,14);const th=c>=6?0.012:c>=4?0.018:0.03;const m=M(0xf2e2b0,{r:.6});seedN=it.id;
+   for(let i=0;i<n;i++){const s=mesh(new THREE.BoxGeometry(th,th,c>=4?0.075:0.045),m);const col=i%4,row=Math.floor(i/4);s.position.set((col-1.5)*(th+0.006)+(srnd()-.5)*0.004,th/2+(row%2)*th*0.9,(row-1)*0.016);s.rotation.y=(srnd()-.5)*0.4;g.add(s)}
+   return {g,upd(it){m.color.copy(colStops([[0,0xf2e2b0],[0.6,0xe9bd55],[0.85,0xcf8f32],[1,0x8a5420],[1.25,0x2a1a0a]],it.cook))}}},
+ tomato(it){const g=new THREE.Group();const c=it.cuts;const m=M(0xd8261c,{r:.28});const inner=M(0xf0604a,{r:.5});
+   if(!c){const s=mesh(new THREE.SphereGeometry(0.037,22,16),m);s.scale.y=0.88;s.position.y=0.033;g.add(s);const k=mesh(new THREE.ConeGeometry(0.012,0.008,5),M(0x3d7a2a));k.position.y=0.066;g.add(k)}
+   else if(c<=7){const n=c+1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2;const geo=new THREE.SphereGeometry(0.037,10,10,a,Math.PI*2/n*0.92,0,Math.PI);const w=mesh(geo,[m]);w.material=m;w.scale.y=0.88;const mid=a+Math.PI/n;w.position.set(Math.sin(mid)*0.012,0.033,Math.cos(mid)*0.012);g.add(w)}}
+   else{const n=Math.min(c*2,26);const sc=scat(n,0.045,it.id);for(const [x,z,r] of sc){const d=mesh(new THREE.DodecahedronGeometry(0.009),m);d.position.set(x,0.008,z);d.rotation.set(r,r*2,0);g.add(d)}}
+   return {g,upd(it){m.color.copy(colStops([[0,0xd8261c],[0.6,0xb52012],[1,0x7c1a0e],[1.3,0x2a0a05]],it.cook));const sh=1-clamp(it.cook,0,1)*0.25;g.scale.set(1,sh,1)}}},
+ lettuce(it){const g=new THREE.Group();const c=it.cuts;const m=M(0x86c34c,{r:.55,ds:true}),m2=M(0xb7dd7a,{r:.55,ds:true});
+   if(!c){seedN=it.id;for(let i=0;i<7;i++){const s=mesh(jitter(new THREE.IcosahedronGeometry(0.04,1),0.35,it.id+i),i%2?m:m2);s.position.set((srnd()-.5)*0.03,0.04+(srnd()-.5)*0.02,(srnd()-.5)*0.03);s.scale.y=0.85;g.add(s)}}
+   else{const n=Math.min(c+2,18);const sz=c>8?0.012:c>=3?0.02:0.032;for(const [x,z,r] of scat(n,0.06,it.id)){const s=mesh(jitter(new THREE.IcosahedronGeometry(sz,1),0.5,(x*999)|0),r>3?m:m2);s.scale.y=0.35;s.position.set(x,0.006+r*0.002,z);s.rotation.set(r*.2,r,0);g.add(s)}}
+   return {g,upd(it){const t=clamp(it.cook,0,1.2);m.color.copy(colStops([[0,0x86c34c],[1,0x4a5a20]],t));m2.color.copy(colStops([[0,0xb7dd7a],[1,0x5a6a2a]],t))}}},
+ cucumber(it){const g=new THREE.Group();const c=it.cuts;const sk=M(0x2f6a2a,{r:.4}),fl=M(0xd4e8a6,{r:.6});
+   if(!c){const s=mesh(new THREE.CapsuleGeometry(0.018,0.14,6,12),sk);s.rotation.z=Math.PI/2;s.position.y=0.018;g.add(s)}
+   else{const n=Math.min(c+1,16);const len=0.15;const th=len/n*0.8;for(let i=0;i<n;i++){const s=mesh(new THREE.CylinderGeometry(0.017,0.017,th,14),[sk,fl,fl]);s.rotation.z=Math.PI/2;s.rotation.x=0.2;s.position.set(-len/2+(i+0.5)*len/n+(i%2)*0.002,0.018,(i%3-1)*0.004);g.add(s)}}
+   return {g}},
+ onion(it){const g=new THREE.Group();const c=it.cuts;const sk=M(0xc9955a,{r:.5}),fl=M(0xf3ecd6,{r:.5});
+   if(!c){const s=mesh(new THREE.SphereGeometry(0.036,18,14),sk);s.scale.y=0.9;s.position.y=0.032;g.add(s);const tip=mesh(new THREE.ConeGeometry(0.008,0.02,8),sk);tip.position.y=0.072;g.add(tip)}
+   else if(c<3){const n=c+1;for(let i=0;i<n;i++){const s=mesh(new THREE.SphereGeometry(0.034,14,10,i/n*6.283,6.283/n*0.94),fl);s.material.side=THREE.DoubleSide;s.position.y=0.03;s.position.x=(i-(n-1)/2)*0.012;g.add(s)}}
+   else{const n=Math.min(6+c*3,44);const sz=c>=6?0.006:0.012;for(const [x,z,r] of scat(n,0.045,it.id)){const s=mesh(new THREE.BoxGeometry(sz,sz*0.7,sz),fl,false);s.position.set(x,sz*0.4+(r%1)*0.004,z);s.rotation.y=r;g.add(s)}}
+   return {g,upd(it){fl.color.copy(colStops([[0,0xf3ecd6],[0.5,0xece0b0],[0.85,0xd4a558],[1.1,0x5a3414]],it.cook))}}},
+ garlic(it){const g=new THREE.Group();const c=it.cuts;const m=M(0xf3ede0,{r:.5});
+   if(!c){const s=mesh(jitter(new THREE.SphereGeometry(0.022,14,10),0.15,it.id),m);s.scale.y=0.85;s.position.y=0.02;g.add(s);const t=mesh(new THREE.ConeGeometry(0.006,0.015,6),m);t.position.y=0.045;g.add(t)}
+   else{const n=Math.min(4+c*3,32);const sz=c>=4?0.0045:0.009;for(const [x,z,r] of scat(n,0.03,it.id)){const s=mesh(new THREE.BoxGeometry(sz,sz,sz),m,false);s.position.set(x,sz/2,z);s.rotation.y=r;g.add(s)}}
+   return {g,upd(it){m.color.copy(colStops([[0,0xf3ede0],[0.4,0xf2dda2],[0.6,0xe2b45e],[0.8,0xb07630],[1,0x5a3010],[1.2,0x1a1008]],it.cook))}}},
+ chili(it){const g=new THREE.Group();const m=M(0xc4201a,{r:.3});const s=mesh(new THREE.ConeGeometry(0.008,0.07,10),m);s.rotation.z=Math.PI/2;s.position.y=0.008;g.add(s);const st=mesh(new THREE.CylinderGeometry(0.004,0.004,0.012,6),M(0x3d6a2a));st.rotation.z=Math.PI/2;st.position.set(-0.04,0.008,0);g.add(st);return {g,upd(it){m.color.copy(colStops([[0,0xc4201a],[1,0x5a1008],[1.3,0x1a0805]],it.cook))}}},
+ parsley(it){const g=new THREE.Group();const m=M(0x3e8a2a,{r:.7});for(const [x,z,r] of scat(7,0.018,it.id)){const s=mesh(jitter(new THREE.IcosahedronGeometry(0.01,1),0.4,(r*100)|0),m);s.position.set(x,0.014+r*0.001,z);g.add(s)}const st=mesh(new THREE.CylinderGeometry(0.0015,0.0015,0.04,4),m);st.rotation.z=1.2;st.position.set(0.02,0.006,0);g.add(st);return {g,upd(it){m.color.copy(colStops([[0,0x3e8a2a],[1,0x2a3a10]],it.cook))}}},
+ pasta(it){const g=new THREE.Group();const m=M(0xe6c878,{r:.45});
+   if(it.cook<0.25){seedN=it.id;for(let i=0;i<16;i++){const s=mesh(new THREE.CylinderGeometry(0.0017,0.0017,0.2,5),m,false);s.rotation.z=Math.PI/2;s.position.set((srnd()-.5)*0.01,0.004+(i%4)*0.0035,(Math.floor(i/4)-1.5)*0.0035);g.add(s)}}
+   else{const s=mesh(new THREE.TorusKnotGeometry(0.03,0.007,90,6,4,9),m);s.rotation.x=Math.PI/2;s.scale.set(1,1,0.45);s.position.y=0.014;g.add(s);const s2=mesh(new THREE.TorusKnotGeometry(0.022,0.006,70,6,3,7),m);s2.rotation.x=Math.PI/2;s2.scale.set(1,1,0.5);s2.position.y=0.026;g.add(s2)}
+   return {g,key:it.cook<0.25?'d':'c',upd(it){m.color.copy(colStops([[0,0xe6c878],[0.7,0xf2de9c],[1,0xf6ead0],[1.3,0xfaf3e6]],it.cook));m.roughness=it.toss>1?0.25:0.45}}},
+ soup(it){const g=new THREE.Group();const m=M(0xd0c4a0,{r:.25});const s=mesh(new THREE.CylinderGeometry(0.078,0.078,0.006,28),m,false);s.position.y=0.042;g.add(s);
+   const fl=M(0xf3ecd6,{r:.5});for(const [x,z] of scat(Math.min(it.onion*14,20),0.06,it.id)){const b=mesh(new THREE.BoxGeometry(0.006,0.003,0.006),fl,false);b.position.set(x,0.046,z);g.add(b)}
+   m.color.copy(new THREE.Color(0xd8cca8).lerp(new THREE.Color(0xc0321a),clamp(it.tomatoes/2,0,1)*clamp(it.cook/0.6,0.2,1)));if(it.cook>1.1)m.color.multiplyScalar(0.6);
+   return {g}},
+ plate(it){const g=new THREE.Group();const pts=[[0,0.004],[0.075,0.004],[0.09,0.01],[0.118,0.022],[0.125,0.024],[0.124,0.019],[0.09,0.004],[0.07,0]].map(p=>new THREE.Vector2(p[0],p[1]));const m=mesh(new THREE.LatheGeometry(pts,40),M(0xfbf9f4,{r:.2,ds:true}));g.add(m);return {g}},
+ bowl(it){const g=new THREE.Group();const pts=[[0,0.006],[0.05,0.006],[0.075,0.025],[0.09,0.052],[0.094,0.056],[0.088,0.05],[0.07,0.022],[0.045,0],[0,0]].map(p=>new THREE.Vector2(p[0],p[1]));const m=mesh(new THREE.LatheGeometry(pts,40),M(0xfbf9f4,{r:.2,ds:true}));g.add(m);return {g}},
+};
+function shapeKey(it){return it.kind+':'+it.cuts+':'+(it.kind==='pasta'?(it.cook<0.25?'d':'c'):'')}
+let uid=0;const items=new Set();
+function S0(){return {salt:0,pepper:0,oil:0,dress:0}}
+function newItem(kind){const it={id:++uid,kind,cuts:0,cook:0,side:[0,0],up:0,S:S0(),S2:kind==='beef'?S0():null,stuck:0,lastCook:-99,toss:0,potSalt:0,flipT:0,loc:null,items:KIND[kind].dish?[]:null,mesh:null,sk:'',tomatoes:0,onion:0,ocut:0,tcut:0};items.add(it);build(it);return it}
+function build(it){if(it.mesh){scene.remove(it.mesh)}const b=B[it.kind](it);it.mesh=b.g;it.upd=b.upd;it.sk=shapeKey(it);b.g.userData.ref={t:'item',it};b.g.traverse(o=>{if(o.isMesh){o.castShadow=true}});scene.add(b.g);if(it.tp)b.g.position.copy(it.tp)}
+function dispose(it){if(it.items)for(const c of [...it.items])dispose(c);scene.remove(it.mesh);items.delete(it)}
+
+/* ---------- containers ---------- */
+const conts=[];
+function mkCont(o){o.items=[];o.S=S0();conts.push(o);if(o.root)reg(o.root,{t:'cont',c:o});return o}
+// board
+const boardX=ST[1].cx;
+const boardM=mesh(new THREE.BoxGeometry(0.54,0.04,0.36),[M(0xa86a36,{r:.7}),M(0xa86a36,{r:.7}),M(0xffffff,{map:T_block,r:.7}),M(0xa86a36),M(0xa86a36,{r:.7}),M(0xa86a36,{r:.7})]);at(boardM,boardX,TOP+0.02,0.03);scene.add(boardM);
+const board=mkCont({kind:'board',n:'まな板',root:boardM,pos:new THREE.Vector3(boardX,TOP+0.04,0.03),r:0.12,cap:1});
+{const kb=mesh(new THREE.BoxGeometry(0.12,0.16,0.1),M(0x6a3f22,{r:.6}));kb.rotation.x=-0.3;at(kb,boardX+0.55,TOP+0.08,-0.3);scene.add(kb);for(let i=0;i<4;i++){const h=mesh(new THREE.CylinderGeometry(0.009,0.009,0.08,8),M(0x222222,{r:.5}));at(h,boardX+0.52+i*0.022,TOP+0.2,-0.33);h.rotation.x=-0.3;scene.add(h)}}
+// stove
+const SX=ST[2].cx;
+const stoveTop=mesh(new THREE.BoxGeometry(2.2,0.012,0.86),M(0x1e1f22,{m:.4,r:.5}));at(stoveTop,SX+0.02,TOP+0.006,0);scene.add(stoveTop);reg(stoveTop,{t:'counter'});
+const burners=[];
+const BXs=[SX-0.78,SX-0.26,SX+0.3];
+const HEATN=['消','弱火','中火','強火'];
+BXs.forEach((bx,i)=>{const gr=new THREE.Group();const gm=M(0x2a2a2a,{m:.5,r:.5});const ring=mesh(new THREE.TorusGeometry(0.11,0.008,6,24),gm);ring.rotation.x=Math.PI/2;gr.add(ring);for(let k=0;k<4;k++){const bar=mesh(new THREE.BoxGeometry(0.26,0.012,0.014),gm);bar.rotation.y=k*Math.PI/4;bar.position.y=0.006;gr.add(bar)}const cap=mesh(new THREE.CylinderGeometry(0.035,0.04,0.012,16),M(0x111111,{m:.4,r:.4}));gr.add(cap);at(gr,bx,TOP+0.018,i===2?-0.05:-0.02);scene.add(gr);
+  const fm=new THREE.MeshBasicMaterial({color:0x4a7dff,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false});const fl=new THREE.Mesh(new THREE.TorusGeometry(0.045,0.01,6,24),fm);fl.rotation.x=Math.PI/2;fl.position.set(bx,TOP+0.03,gr.position.z);fl.visible=false;scene.add(fl);
+  const kn=new THREE.Group();const kb=mesh(new THREE.CylinderGeometry(0.028,0.03,0.022,20),M(0xd8d8d8,{m:.7,r:.3}));kn.add(kb);const pt=mesh(new THREE.BoxGeometry(0.006,0.024,0.034),M(0x8a2a1a));pt.position.set(0,0.004,0.012);kn.add(pt);at(kn,bx,TOP+0.022,0.33);scene.add(kn);reg(kn,{t:'knob',b:i});
+  const lb=mkLabel('消',0.04);lb.sp.position.set(bx,TOP+0.085,0.33);scene.add(lb.sp);
+  burners.push({h:0,fl,kn,lb,bx})});
+const pan1=mkCont({kind:'pan',n:'フライパン（左）',burner:0,pos:new THREE.Vector3(BXs[0],TOP+0.04,-0.02),r:0.1,cap:5,temp:20});
+const pan2=mkCont({kind:'pan',n:'フライパン（中）',burner:1,pos:new THREE.Vector3(BXs[1],TOP+0.04,-0.02),r:0.1,cap:5,temp:20});
+for(const p of [pan1,pan2]){const g=new THREE.Group();const pts=[[0,0],[0.115,0],[0.125,0.006],[0.136,0.038],[0.14,0.042]].map(a=>new THREE.Vector2(a[0],a[1]));const body=mesh(new THREE.LatheGeometry(pts,40),M(0x2a2a2e,{m:.35,r:.45,ds:true}));g.add(body);const h=mesh(new THREE.CylinderGeometry(0.011,0.013,0.2,10),M(0x3a2418,{r:.6}));h.rotation.x=Math.PI/2;h.rotation.z=0;h.position.set(0,0.035,0.23);h.rotation.x=Math.PI/2-0.25;g.add(h);
+  const oil=mesh(new THREE.CircleGeometry(0.11,28),M(0xd9b24a,{r:.05,m:.2,t:1,op:0}),false);oil.rotation.x=-Math.PI/2;oil.position.y=0.0035;g.add(oil);p.oilM=oil;
+  at(g,p.pos.x,TOP+0.033,p.pos.z);scene.add(g);p.root=g;reg(g,{t:'cont',c:p})}
+const pot=mkCont({kind:'pot',n:'寸胴鍋',burner:2,pos:new THREE.Vector3(BXs[2],TOP+0.04,-0.05),r:0.1,cap:6,temp:20,water:false});
+{const g=new THREE.Group();const wallm=M(0xcfd2d6,{m:.85,r:.28,ds:true});const w=mesh(new THREE.CylinderGeometry(0.15,0.145,0.17,36,1,true),wallm);w.position.y=0.085;g.add(w);const b=mesh(new THREE.CircleGeometry(0.145,32),wallm);b.rotation.x=-Math.PI/2;b.position.y=0.004;g.add(b);
+  for(const s of [-1,1]){const hd=mesh(new THREE.TorusGeometry(0.025,0.006,6,12,Math.PI),wallm);hd.position.set(s*0.155,0.14,0);hd.rotation.set(0,s>0?0:Math.PI,Math.PI/2*s);g.add(hd)}
+  const wt=mesh(new THREE.CylinderGeometry(0.143,0.143,0.004,32),M(0x9fb6c4,{r:.05,t:1,op:0.55}),false);wt.position.y=0.11;wt.visible=false;g.add(wt);pot.wm=wt;
+  pot.bub=[];for(let i=0;i<14;i++){const bb=mesh(new THREE.SphereGeometry(0.008,8,6),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.6,roughness:.1}),false);bb.visible=false;g.add(bb);pot.bub.push({m:bb,t:Math.random()})}
+  at(g,pot.pos.x,TOP+0.035,pot.pos.z);scene.add(g);pot.root=g;reg(g,{t:'cont',c:pot})}
+// faucet
+{const g=new THREE.Group();const fm=M(0xd8dadd,{m:.9,r:.2});const p1=mesh(new THREE.CylinderGeometry(0.014,0.014,0.42,10),fm);p1.position.y=0.21;g.add(p1);const arc=mesh(new THREE.TorusGeometry(0.1,0.014,8,16,Math.PI),fm);arc.rotation.y=Math.PI/2;arc.position.set(0,0.42,0.1);g.add(arc);const sp=mesh(new THREE.CylinderGeometry(0.016,0.012,0.08,10),fm);sp.position.set(0,0.39,0.2);g.add(sp);const hd=mesh(new THREE.BoxGeometry(0.06,0.02,0.02),M(0x2a5aa8,{r:.4}));hd.position.set(0.04,0.3,0);g.add(hd);
+  at(g,BXs[2],TOP+0.01,-0.4);scene.add(g);reg(g,{t:'faucet'});faucetG=g;const lb=mkLabel('水',0.04);lb.sp.position.set(BXs[2]+0.08,TOP+0.36,-0.38);scene.add(lb.sp)}
+// fryer
+const FX=SX+0.83;
+const fryer=mkCont({kind:'fryer',n:'フライヤー',pos:new THREE.Vector3(FX,TOP+0.1,-0.02),r:0.08,cap:4,temp:20,on:false});
+{const g=new THREE.Group();const w=0.3,d=0.4,h=0.13,t=0.012;const parts=[[w,h,t,0,h/2,-d/2],[w,h,t,0,h/2,d/2],[t,h,d,-w/2,h/2,0],[t,h,d,w/2,h/2,0],[w,t,d,0,0.005,0]];for(const p of parts){const b=mesh(new THREE.BoxGeometry(p[0],p[1],p[2]),steel);b.position.set(p[3],p[4],p[5]);g.add(b)}
+  const oil=mesh(new THREE.PlaneGeometry(w-0.02,d-0.02),M(0xc9952a,{r:.08,m:.2,t:1,op:.88}),false);oil.rotation.x=-Math.PI/2;oil.position.y=h-0.03;g.add(oil);fryer.oilM=oil;
+  const bk=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w-0.05,0.08,d-0.12,4,2,5)),new THREE.LineBasicMaterial({color:0x777777}));bk.position.set(0,h-0.04,-0.02);bk.raycast=()=>{};g.add(bk);const hd=mesh(new THREE.CylinderGeometry(0.009,0.009,0.16,8),M(0x222222));hd.rotation.x=Math.PI/2-0.5;hd.position.set(0,h+0.03,d/2+0.05);g.add(hd);
+  at(g,FX,TOP,-0.02);scene.add(g);fryer.root=g;reg(g,{t:'cont',c:fryer});
+  const sw=new THREE.Group();const sb=mesh(new THREE.BoxGeometry(0.07,0.02,0.05),M(0x333333));sw.add(sb);const led=mesh(new THREE.SphereGeometry(0.009,8,6),new THREE.MeshBasicMaterial({color:0x552222}),false);led.position.set(0,0.012,0);sw.add(led);fryer.led=led;at(sw,FX,TOP+0.012,0.33);scene.add(sw);reg(sw,{t:'fsw'});
+  const lb=mkLabel('スイッチ',0.035);lb.sp.position.set(FX,TOP+0.07,0.33);scene.add(lb.sp);fryer.lb=lb}
+// plating: bell
+{const g=new THREE.Group();const base=mesh(new THREE.CylinderGeometry(0.05,0.055,0.012,20),M(0x2a2a2a));g.add(base);const dome=mesh(new THREE.SphereGeometry(0.045,20,12,0,Math.PI*2,0,Math.PI/2),M(0xd8b04a,{m:.95,r:.2}));dome.position.y=0.01;g.add(dome);const nb=mesh(new THREE.CylinderGeometry(0.006,0.006,0.02,8),M(0xd8b04a,{m:.95,r:.2}));nb.position.y=0.06;g.add(nb);at(g,ST[3].cx+0.75,TOP,0.2);scene.add(g);reg(g,{t:'bell'});const lb=mkLabel('提供ベル',0.04);lb.sp.position.set(ST[3].cx+0.75,TOP+0.13,0.2);scene.add(lb.sp)}
+// sources
+const srcDef=[
+ ['egg',0,-0.72,0.12],['beef',0,-0.3,0.12],['potato',0,0.12,0.12],['tomato',0,0.52,0.12],['pasta',0,0.86,0.06],
+ ['lettuce',0,-0.76,-0.24],['cucumber',0,-0.42,-0.24],['onion',0,-0.08,-0.24],['garlic',0,0.22,-0.24],['chili',0,0.48,-0.24],['parsley',0,0.76,-0.24],
+ ['plate',3,-0.78,-0.17],['bowl',3,-0.78,0.2],['parsley',3,0.74,-0.24]];
+const srcObj={};
+for(const [k,si,dx,dz] of srcDef){const g=new THREE.Group();const x=ST[si].cx+dx;
+  const tray=(w,d,c=0xe8e2d8)=>{const t=mesh(new THREE.BoxGeometry(w,0.02,d),M(c,{r:.6}));t.position.y=0.01;g.add(t)};
+  const put=(kind,pos,ry=0,extra)=>{const it={id:Math.floor(Math.random()*999),kind,cuts:0,cook:0,side:[0,0],up:0,toss:0,flipT:0,tomatoes:0,onion:0};const b=B[kind](it);b.g.position.set(pos[0],pos[1],pos[2]);b.g.rotation.y=ry;if(b.upd)b.upd(it,0);g.add(b.g)};
+  if(k==='egg'){tray(0.26,0.18,0xc8b8a0);for(let i=0;i<6;i++)put('egg',[(i%3-1)*0.07,0.015,(Math.floor(i/3)-.5)*0.07],i)}
+  else if(k==='beef'){tray(0.3,0.22,0x3a3a3a);put('beef',[-0.06,0.02,0],0.3);put('beef',[0.07,0.02,0.01],-0.2)}
+  else if(k==='potato'){const b=mesh(new THREE.BoxGeometry(0.28,0.06,0.2),M(0x8a6a44,{r:.8}));b.position.y=0.03;g.add(b);for(let i=0;i<5;i++)put('potato',[(i%3-1)*0.08,0.035+Math.floor(i/3)*0.02,(Math.floor(i/3)-.5)*0.08],i)}
+  else if(k==='tomato'){const b=mesh(new THREE.CylinderGeometry(0.14,0.09,0.05,24),M(0xf2efe8,{r:.3}));b.position.y=0.025;g.add(b);[[-.05,0,-.03],[.05,0,-.03],[0,0,.05],[0,.04,0]].forEach((p,i)=>put('tomato',[p[0],0.025+p[1],p[2]],i))}
+  else if(k==='pasta'){const j=mesh(new THREE.CylinderGeometry(0.05,0.05,0.24,20),M(0xddeeff,{t:1,op:.35,r:.05}));j.position.y=0.12;g.add(j);for(let i=0;i<20;i++){const s=mesh(new THREE.CylinderGeometry(0.002,0.002,0.22,4),M(0xe6c878),false);s.position.set(Math.cos(i)*0.025*((i%3)/3),0.12,Math.sin(i)*0.025*((i%3)/3));s.rotation.z=(i%5-2)*0.03;g.add(s)}}
+  else if(k==='lettuce'){tray(0.24,0.16);put('lettuce',[-0.05,0.02,0]);put('lettuce',[0.06,0.02,0.01])}
+  else if(k==='cucumber'){tray(0.24,0.14);for(let i=0;i<3;i++)put('cucumber',[0,0.02+0.0,(i-1)*0.04])}
+  else if(k==='onion'){const b=mesh(new THREE.CylinderGeometry(0.11,0.08,0.05,10),M(0x9a7244,{r:.9}));b.position.y=0.025;g.add(b);[[-.04,0],[.04,0],[0,.045]].forEach((p,i)=>put('onion',[p[0],0.03,p[1]],i))}
+  else if(k==='garlic'){tray(0.14,0.12);for(let i=0;i<3;i++)put('garlic',[(i-1)*0.04,0.02,0])}
+  else if(k==='chili'){const b=mesh(new THREE.CylinderGeometry(0.06,0.05,0.012,20),M(0xffffff,{r:.3}));b.position.y=0.006;g.add(b);for(let i=0;i<4;i++)put('chili',[0,0.012,(i-1.5)*0.016],0.3*i)}
+  else if(k==='parsley'){const b=mesh(new THREE.CylinderGeometry(0.035,0.03,0.06,14),M(0xf4f4f0,{r:.3}));b.position.y=0.03;g.add(b);for(let i=0;i<5;i++)put('parsley',[(i-2)*0.012,0.05,(i%2)*0.01])}
+  else if(k==='plate'){for(let i=0;i<5;i++)put('plate',[0,i*0.012,0])}
+  else if(k==='bowl'){for(let i=0;i<3;i++)put('bowl',[0,i*0.03,0])}
+  at(g,x,TOP,dz);scene.add(g);reg(g,{t:'src',k});srcObj[k+'@'+si]=g;
+  const lb=mkLabel(KIND[k].n.replace(/ .*/,''),0.036);lb.sp.position.set(x,TOP+(k==='pasta'?0.3:0.14),dz+0.06);scene.add(lb.sp)}
+
+/* ---------- particles ---------- */
+const parts=[];
+const steamMat=new THREE.SpriteMaterial({map:T_soft,transparent:true,depthWrite:false,opacity:0.5});
+function puff(p,kind='steam'){if(parts.length>160)return;const m=new THREE.Sprite(steamMat.clone());const o={m,life:0,max:kind==='steam'?rnd(1.2,2):0.6,v:new THREE.Vector3(rnd(-.02,.02),kind==='steam'?rnd(.08,.16):-0.9,rnd(-.02,.02)),kind};
+  if(kind!=='steam'){m.material.map=T_dot;m.material.color.set({salt:0xffffff,pepper:0x2a2018,oil:0xe0b030,dress:0xf2ead0,water:0x9fc4e8}[kind]);m.scale.setScalar(kind==='oil'||kind==='dress'||kind==='water'?0.012:0.006)}else m.scale.setScalar(0.05);m.position.copy(p);scene.add(m);parts.push(o)}
+function updParts(dt){for(let i=parts.length-1;i>=0;i--){const o=parts[i];o.life+=dt;o.m.position.addScaledVector(o.v,dt);if(o.kind==='steam'){o.m.scale.setScalar(0.05+o.life*0.12);o.m.material.opacity=0.16*(1-o.life/o.max)}else{o.v.y-=dt*2}if(o.life>o.max||o.m.position.y<TOP-0.02){scene.remove(o.m);o.m.material.dispose();parts.splice(i,1)}}}
+
+/* ================= audio ================= */
+let AC=null,NB=null,Lsz,Lboil,Lpour,Lfry;
+function audioInit(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const loop=(f,q)=>{const s=AC.createBufferSource();s.buffer=NB;s.loop=true;const fl=AC.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;const g=AC.createGain();g.gain.value=0;s.connect(fl).connect(g).connect(AC.destination);s.start();return {g,fl}};
+  Lsz=loop(4200,0.8);Lboil=loop(380,2.5);Lpour=loop(6000,1);Lfry=loop(2600,0.7)}catch(e){AC=null}}
+function lg(L,v){if(AC&&L)L.g.gain.setTargetAtTime(v,AC.currentTime,0.08)}
+function burst(f,dur,vol,type='highpass'){if(!AC)return;const s=AC.createBufferSource();s.buffer=NB;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.value=f;const g=AC.createGain();const t=AC.currentTime;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);s.connect(fl).connect(g).connect(AC.destination);s.start(t,Math.random());s.stop(t+dur+0.05)}
+function tone(f,dur,vol,type='sine',delay=0){if(!AC)return;const o=AC.createOscillator();o.type=type;o.frequency.value=f;const g=AC.createGain();const t=AC.currentTime+delay;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+dur+0.05)}
+const sfx={chop(){burst(2800,0.05,0.3);tone(130,0.09,0.25,'triangle')},pick(){tone(700,0.06,0.06)},place(){tone(320,0.07,0.09,'triangle')},crack(){burst(1800,0.04,0.35);burst(700,0.09,0.2,'lowpass')},
+ bell(){tone(1568,1.4,0.2);tone(2349,1.0,0.07);tone(3136,0.6,0.03)},flip(){burst(3500,0.25,0.18,'bandpass')},knob(){tone(1400,0.02,0.05,'square')},bad(){tone(200,0.15,0.08,'sawtooth')},
+ win(){[523,659,784,1047].forEach((f,i)=>tone(f,0.35,0.12,'triangle',i*0.1))},water(){burst(900,0.6,0.15,'bandpass')}};
+
+/* ================= state ================= */
+let held=null,tool='hand',station=0,T=0;
+const TOOLS=[['hand','手','Q'],['knife','包丁','W'],['spat','ヘラ','E'],['salt','塩','R'],['pepper','胡椒','T'],['oil','オイル','Y'],['dress','ドレッシング','U']];
+const RATE={salt:1.6,pepper:0.8,oil:8,dress:8};
+const SNAME={salt:'塩',pepper:'胡椒',oil:'オイル',dress:'ドレッシング'};
+let pointer={x:0,y:0,down:false,in:false};const ndc=new THREE.Vector2();
+const ray=new THREE.Raycaster();ray.params.Line.threshold=0.002;ray.params.Points.threshold=0.002;
+const toolObj=new THREE.Group();scene.add(toolObj);
+
+function allItems(){const out=[];for(const it of items){if(it.loc)out.push(it)}return out}
+function locStr(it){const l=it.loc;if(!l)return'';if(l.t==='cont')return l.c.kind;if(l.t==='dish')return 'dish';return l.t}
+function removeLoc(it){const l=it.loc;if(!l)return;if(l.t==='cont'){const a=l.c.items;a.splice(a.indexOf(it),1);if(l.c===pot)it.potSalt=pot.S.salt}else if(l.t==='dish'){const a=l.d.items;a.splice(a.indexOf(it),1)}it.loc=null;if(held===it)held=null}
+function putCont(it,c){removeLoc(it);c.items.push(it);it.loc={t:'cont',c}}
+function putDish(it,d){removeLoc(it);d.items.push(it);it.loc={t:'dish',d}}
+function putCounter(it,p){removeLoc(it);const st=ST[station];it.loc={t:'counter',p:new THREE.Vector3(clamp(p.x,st.cx-1.15,st.cx+1.15),p.y,clamp(p.z,-0.38,0.38))}}
+function hold(it){removeLoc(it);it.loc={t:'hand'};held=it;setTool('hand')}
+function isDish(it){return it&&KIND[it.kind].dish}
+
+/* ---------- positions ---------- */
+const cursor3=new THREE.Vector3(0,TOP+0.1,0);
+const tmpV=new THREE.Vector3();
+function slotOff(i,n,r){if(n<=1)return [0,0];const a=i/n*Math.PI*2+0.5;return [Math.cos(a)*r,Math.sin(a)*r]}
+function targetPos(it,out){const l=it.loc;if(!l)return out;
+  if(l.t==='hand'){out.copy(cursor3);out.y+=0.04;return out}
+  if(l.t==='counter'){out.copy(l.p);return out}
+  if(l.t==='cont'){const c=l.c,i=c.items.indexOf(it),n=c.items.length;const [ox,oz]=slotOff(i,n,c.kind==='fryer'?0.06:c.r*0.55);out.set(c.pos.x+ox,c.pos.y,c.pos.z+oz);
+    if(c.kind==='pan')out.y=TOP+0.037;if(c.kind==='pot')out.y=TOP+0.035+(c.water?0.095+Math.sin(T*2+i)*0.006:0.01);if(c.kind==='fryer')out.y=TOP+0.093+Math.sin(T*6+i)*0.002;if(c.kind==='board')out.y=TOP+0.04;return out}
+  if(l.t==='dish'){const d=l.d;targetPos(d,out);const i=d.items.indexOf(it),n=d.items.length;const big=d.items.filter(x=>['beef','fried_egg','pasta','soup','lettuce'].includes(x.kind)).length;let r=n>1?0.05:0;if(it.kind==='parsley'&&n>1){out.x+=0.07;out.z-=0.04;out.y+=0.01;return out}const [ox,oz]=slotOff(i,n,r);out.x+=ox;out.z+=oz;out.y+=d.kind==='bowl'?0.008:0.006+(i>0&&big?0.004*i:0);if(it.kind==='soup')out.y=out.y-0.008;return out}
+  return out}
+
+/* ================= interaction ================= */
+function setNdc(e){const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);pointer.x=e.clientX;pointer.y=e.clientY}
+function inHand(it){let x=it;while(x&&x.loc){if(x.loc.t==='hand')return true;if(x.loc.t!=='dish')return false;x=x.loc.d}return false}
+function hitTest(){ray.setFromCamera(ndc,camera);const roots=[...picks];for(const it of items)if(it.loc&&!inHand(it))roots.push(it.mesh);const hs=ray.intersectObjects(roots,true);
+  for(const h of hs){let o=h.object;while(o&&!o.userData.ref)o=o.parent;if(o){const r=o.userData.ref;if(r.t==='item'&&r.it===held)continue;return {ref:r,point:h.point}}}return null}
+function updCursor3(){ray.setFromCamera(ndc,camera);const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(TOP+0.08));const p=new THREE.Vector3();if(ray.ray.intersectPlane(pl,p)){const st=ST[station];p.x=clamp(p.x,st.cx-1.2,st.cx+1.2);p.z=clamp(p.z,-0.45,0.5);cursor3.copy(p)}}
+
+let toastT=0;function toast(s,bad){const t=$('#toast');t.textContent=s;t.classList.add('show');toastT=2.2;if(bad)sfx.bad()}
+let popT=0;function pop(s){const p=$('#pop');p.textContent=s;p.style.left=(pointer.x+16)+'px';p.style.top=(pointer.y-30)+'px';p.style.opacity=1;popT=0.9}
+
+function itemName(it){return KIND[it.kind].n}
+function scoopInto(c,d){
+  if(c===pot){
+    if(d.kind==='bowl'){if(!pot.water){toast('鍋に水（スープ）がありません',1);return}
+      if(d.items.some(x=>x.kind==='soup')){toast('もうスープが入っています',1);return}
+      const veg=pot.items.filter(x=>['tomato','onion','garlic','potato'].includes(x.kind));
+      const s=newItem('soup');s.tomatoes=pot.items.filter(x=>x.kind==='tomato').length;const on=pot.items.filter(x=>x.kind==='onion');s.onion=on.length;s.ocut=on.length?Math.min(...on.map(x=>x.cuts)):0;
+      const tm=pot.items.filter(x=>x.kind==='tomato');s.tcut=tm.length?Math.min(...tm.map(x=>x.cuts)):0;s.cook=veg.length?veg.reduce((a,x)=>a+x.cook,0)/veg.length:0;s.others=pot.items.filter(x=>!['tomato','onion'].includes(x.kind)).length;
+      s.S.salt=pot.S.salt;s.S.pepper=pot.S.pepper;s.S.oil=pot.S.oil;for(const x of [...pot.items])dispose(x);pot.items.length=0;pot.water=false;pot.S=S0();pot.temp=Math.min(pot.temp,60);build(s);putDish(s,d);sfx.water();toast('スープをよそいました');return}
+    const solid=pot.items.filter(x=>!['tomato','onion'].includes(x.kind)||!pot.water);if(!solid.length){toast(pot.items.length?'スープはボウルでよそいます':'鍋が空です',1);return}
+    for(const x of solid){x.potSalt=pot.S.salt;putDish(x,d)}sfx.water();toast('湯を切って皿に盛りました');return}
+  if(!c.items.length){toast(c.n+'は空です',1);return}
+  if(d.kind==='bowl'&&c!==board){toast('ここはスープボウルではなく皿で盛ります',1);return}
+  for(const x of [...c.items])putDish(x,d);
+  for(const k in c.S){d.S[k]+=c.S[k];c.S[k]=0}
+  sfx.place();toast('盛り付けました')}
+
+function handAct(h){
+  const r=h?h.ref:null;
+  if(r&&r.t==='knob'){const b=burners[r.b];b.h=(b.h+1)%4;sfx.knob();return}
+  if(r&&r.t==='faucet'){if(pot.water){pot.water=false;pot.temp=20;pot.S=S0();toast('鍋の湯を捨てました')}else{pot.water=true;pot.temp=Math.min(pot.temp,20);toast('鍋に水を入れました')}sfx.water();return}
+  if(r&&r.t==='fsw'){fryer.on=!fryer.on;sfx.knob();toast(fryer.on?'フライヤーON（180℃まで加熱）':'フライヤーOFF');return}
+  if(r&&r.t==='bell'){serve();return}
+  if(!held){
+    if(!r)return;
+    if(r.t==='item'){const it=r.it;hold(it.loc.t==='dish'?it.loc.d:it);sfx.pick();return}
+    if(r.t==='src'){const it=newItem(r.k);hold(it);it.tp=cursor3.clone();it.mesh.position.copy(cursor3);sfx.pick();return}
+    if(r.t==='cont'){toast(r.c.n+'：食材を持ってクリックで入れる');return}
+    return}
+  // holding
+  if(!r){return}
+  let tg=r,point=h.point;
+  if(r.t==='item'){const it=r.it;
+    if(isDish(it)&&!isDish(held))tg={t:'dish',d:it};
+    else if(it.loc.t==='cont')tg={t:'cont',c:it.loc.c};
+    else if(it.loc.t==='dish')tg={t:'dish',d:it.loc.d};
+    else if(it.loc.t==='counter'){if(isDish(held)){if(held.items.length>=8){toast('皿がいっぱいです',1);return}putDish(it,held);sfx.place();return}toast('そこには置けません（空いている所をクリック）',1);return}}
+  if(tg.t==='counter'){if(point.y<TOP-0.01)return;putCounter(held,point);sfx.place();return}
+  if(tg.t==='src'){if(tg.k===held.kind&&!held.cuts&&!held.cook&&!(held.items&&held.items.length)){dispose(held);held=null;sfx.place();return}toast('手がふさがっています（G で捨てる）',1);return}
+  if(tg.t==='dish'){const d=tg.d;if(isDish(held)){toast('皿は重ねられません',1);return}if(d.items.length>=8){toast('皿がいっぱいです',1);return}if(held.kind==='egg'){toast('生卵はフライパンに割り入れましょう',1);return}putDish(held,d);sfx.place();return}
+  if(tg.t==='cont'){const c=tg.c;
+    if(isDish(held)){scoopInto(c,held);return}
+    if(c===board){if(c.items.length){toast('まな板の上がいっぱいです',1);return}putCont(held,c);sfx.place();return}
+    if(c.kind==='pan'&&held.kind==='egg'){const e=held;dispose(e);held=null;const f=newItem('fried_egg');putCont(f,c);sfx.crack();if(c.S.oil<2)toast('油が少ないと卵がくっつきます');return}
+    if(c.items.length>=c.cap){toast(c.n+'がいっぱいです',1);return}
+    if(c===pot&&!pot.water)toast('鍋に水が入っていません（蛇口をクリック）');
+    if(c===fryer&&!fryer.on)toast('フライヤーのスイッチが入っていません');
+    putCont(held,c);sfx.place();return}
+}
+function flip(it){if(!it)return;if(it.kind!=='beef'){toast(itemName(it)+'は裏返さなくて大丈夫',1);return}it.up=1-it.up;it.flipT=1;sfx.flip();pop('裏返した')}
+function knifeAct(h){if(!h||h.ref.t!=='item'){toast('まな板の上の食材をクリックして切ります',1);return}const it=h.ref.it;
+  if(it.loc.t!=='cont'||it.loc.c!==board){toast('まな板の上にのせてから切りましょう',1);return}
+  if(!KIND[it.kind].cut){toast(itemName(it)+'は切らずに使います',1);return}
+  if(it.cuts>=16){toast('これ以上は細かくできません',1);return}
+  it.cuts++;sfx.chop();knifeAnim=1;pop(cutName(it))}
+let knifeAnim=0;
+function seasonTarget(h){if(!h)return null;const r=h.ref;if(r.t==='item'){const it=r.it;if(it.loc.t==='cont'&&it.loc.c===pot)return pot;return it}if(r.t==='cont'){if(r.c===board)return board.items[0]||null;if(r.c.kind!=='pot'&&r.c.items.length===1&&r.c.items[0].kind==='beef')return r.c.items[0];return r.c}return null}
+function addSeason(tg,k,a){if(tg.kind==='beef'){(tg.up===0?tg.S:tg.S2)[k]+=a}else tg.S[k]+=a}
+
+/* ---------- labels ---------- */
+function cutName(it){const c=it.cuts,k=it.kind;
+  if(k==='potato')return c===0?'丸ごと':c<4?'ざく切り':c<6?'太めの棒':c<=10?'棒状（フライ向き）':'細切り';
+  if(k==='tomato')return c===0?'丸ごと':c===1?'半分':c<4?'大きめ':c<=7?`くし切り ${c+1}切れ`:'角切り';
+  if(k==='lettuce')return c===0?'丸ごと':c<3?'大きめ':c<=8?'一口大':'細かい';
+  if(k==='cucumber')return c===0?'丸ごと':c<5?'厚切り':c<=12?`輪切り ${c+1}枚`:'薄切り';
+  if(k==='onion')return c===0?'丸ごと':c<3?'半分':c<6?'ざく切り':'みじん切り';
+  if(k==='garlic')return c===0?'丸ごと':c<4?'粗切り':'みじん切り';
+  return ''}
+function cookName(k,v){
+  if(k==='beef')return v<0.12?'生':v<0.3?'ブルー':v<0.45?'レア':v<0.5?'ミディアムレア':v<0.66?'ミディアム':v<0.72?'ミディアムウェル':v<0.9?'ウェルダン':v<1?'焼きすぎ':'焦げ';
+  if(k==='fried_egg')return v<0.15?'生':v<0.45?'白身が生':v<0.7?'半熟':v<0.92?'固焼き':v<1?'焼きすぎ':'焦げ';
+  if(k==='potato')return v<0.2?'生':v<0.6?'白っぽい':v<0.85?'きつね色':v<1?'揚げすぎ':'焦げ';
+  if(k==='pasta')return v<0.2?'乾麺':v<0.7?'芯が残る':v<0.88?'アルデンテ':v<1?'やわらかい':'のびた';
+  if(k==='garlic')return v<0.4?'生':v<0.75?'きつね色':v<1?'茶色い':'焦げ';
+  if(k==='soup')return v<0.3?'ほぼ生':v<0.6?'煮えかけ':v<0.92?'よく煮えた':'煮詰まり';
+  if(k==='egg')return v<0.1?'生':v<0.6?'半熟（ゆで）':'固ゆで';
+  return v<0.15?'生':v<0.6?'火が通りかけ':v<1?'火が通った':'焦げ'}
+
+/* ================= recipes ================= */
+function band(v,lo,hi,soft){if(v>=lo&&v<=hi)return 1;const d=v<lo?lo-v:v-hi;return clamp(1-d/soft,0,1)}
+function tot(d,k){let s=d.S[k];for(const i of d.items){s+=i.S[k];if(i.S2)s+=i.S2[k]}return s}
+function fk(d,k){return d.items.filter(i=>i.kind===k)}
+function C(l,w,v,m){return {l,w,v:clamp(v,0,1),m}}
+function garnish(d){return fk(d,'parsley').length>0}
+const W=()=>allItems();
+const has=(k,f)=>W().some(i=>i.kind===k&&(!f||f(i)));
+const inD=(k,f)=>W().some(i=>i.kind===k&&i.loc.t==='dish'&&(!f||f(i)));
+const dishWith=(k)=>W().filter(i=>isDish(i)&&i.items.some(x=>x.kind===k));
+const pans=()=>[pan1,pan2];
+const saltR=(o,a,b)=>o.opts.low?[a*0.5,b*0.5]:[a,b];
+const DONE={'レア':[0.3,0.45],'ミディアム':[0.5,0.66],'ウェルダン':[0.72,0.9]};
+const EGG={'半熟':[0.45,0.7],'固焼き':[0.72,0.92]};
+const R=[
+ {id:'egg',n:'目玉焼き',star:0,dish:'plate',
+  opts(){return {y:pick(['半熟','半熟','固焼き']),low:Math.random()<0.2}},
+  chips(o){return [o.y,o.low&&'塩ひかえめ']},
+  steps:[['卵を1個とる',0,()=>has('egg')||has('fried_egg')],
+   ['フライパンにオイルを約5gひく（オイルで長押し）',2,()=>pans().some(p=>p.S.oil>=3)||has('fried_egg',i=>i.stuck<0.5&&i.cook>0.1)],
+   ['火をつけて中火にする（つまみをクリック）',2,()=>burners.some(b=>b.h>=2)],
+   ['卵を持ってフライパンをクリック＝割り入れる',2,()=>has('fried_egg')],
+   [o=>`塩${o.opts.low?'0.5':'1'}g・胡椒0.5gをふる`,2,()=>has('fried_egg',i=>i.S.salt>=0.3&&i.S.pepper>=0.25)],
+   [o=>`${o.opts.y}まで焼く（中火で約${o.opts.y==='半熟'?20:30}秒）`,2,o=>has('fried_egg',i=>i.cook>=EGG[o.opts.y][0])],
+   ['皿を持ってフライパンをクリック＝盛る',3,()=>inD('fried_egg')],
+   ['パセリを添えて、ベルで提供',3,()=>dishWith('fried_egg').some(d=>garnish(d))]],
+  target(k,o){if(k==='fried_egg')return EGG[o.opts.y]},
+  ev(d,o){const e=fk(d,'fried_egg')[0];if(!e)return [C('料理',100,0,'皿に目玉焼きがありません')];const [lo,hi]=EGG[o.opts.y];const [sa,sb]=saltR(o,0.6,1.5);const s=tot(d,'salt'),p=tot(d,'pepper');
+   return [C('焼き加減',40,e.cook>1?0:band(e.cook,lo,hi,0.2),`${cookName('fried_egg',e.cook)}（注文は${o.opts.y}）`),
+    C('油・形',15,e.stuck<1?1:1-(e.stuck-1)/5,e.stuck<1?'きれいにはがれた':'油が足りずくっついた'),
+    C('塩',15,band(s,sa,sb,1.2),`${g1(s)}g（目安 ${o.opts.low?'0.5':'1'}g）`),
+    C('胡椒',10,band(p,0.3,1.2,1),`${g1(p)}g（目安 0.5g）`),
+    C('盛り付け',20,garnish(d)?1:0.3,garnish(d)?'パセリが映える':'彩りがさびしい')]}},
+ {id:'salad',n:'グリーンサラダ',star:0,dish:'plate',
+  opts(){return {more:Math.random()<0.3}},chips(o){return [o.more&&'ドレッシング多め']},
+  steps:[['レタスをまな板で3〜8回切る（一口大）',1,()=>has('lettuce',i=>i.cuts>=3)],
+   ['トマトを5回切る（くし切り6切れ）',1,()=>has('tomato',i=>i.cuts>=4)],
+   ['きゅうりを6〜12回切る（輪切り）',1,()=>has('cucumber',i=>i.cuts>=5)],
+   ['皿を持って、切った野菜をクリックして盛る',3,()=>W().some(d=>isDish(d)&&['lettuce','tomato','cucumber'].every(k=>d.items.some(x=>x.kind===k)))],
+   [o=>`ドレッシングを${o.opts.more?25:15}gかける`,3,()=>dishWith('lettuce').some(d=>tot(d,'dress')>=10)],
+   ['ベルで提供',3,null]],
+  ev(d,o){const L=fk(d,'lettuce')[0],Tm=fk(d,'tomato')[0],Cu=fk(d,'cucumber')[0];const dr=tot(d,'dress');const [da,db]=o.opts.more?[20,30]:[10,20];const raw=d.items.every(i=>i.cook<0.1);
+   return [C('レタス',20,L?band(L.cuts,3,8,3):0,L?cutName(L):'入っていない'),C('トマト',20,Tm?band(Tm.cuts,4,7,3):0,Tm?cutName(Tm):'入っていない'),C('きゅうり',20,Cu?band(Cu.cuts,5,12,4):0,Cu?cutName(Cu):'入っていない'),
+    C('ドレッシング',25,band(dr,da,db,10),`${g1(dr)}g（目安 ${o.opts.more?25:15}g）`),C('みずみずしさ',15,raw?1:0.2,raw?'シャキッと新鮮':'火が通っていてしんなり')]}},
+ {id:'fries',n:'フライドポテト',star:0,dish:'plate',
+  opts(){return {low:Math.random()<0.2}},chips(o){return [o.low&&'塩ひかえめ']},
+  steps:[['じゃがいもをまな板で6〜10回切る（棒状）',1,()=>has('potato',i=>i.cuts>=6)],
+   ['フライヤーのスイッチを入れる',2,()=>fryer.on],
+   ['じゃがいもをフライヤーへ。きつね色まで揚げる',2,()=>has('potato',i=>i.cook>=0.6)],
+   ['皿を持ってフライヤーをクリック＝盛る',3,()=>inD('potato')],
+   [o=>`塩${o.opts.low?1:2}gをふって、揚げたてを提供`,3,()=>dishWith('potato').some(d=>tot(d,'salt')>=0.5)]],
+  target(k){if(k==='potato')return [0.6,0.85]},
+  ev(d,o){const p=fk(d,'potato')[0];if(!p)return [C('料理',100,0,'皿にポテトがありません')];const s=tot(d,'salt');const [sa,sb]=saltR(o,1,3);const rest=T-p.lastCook;
+   return [C('切り方',25,band(p.cuts,6,10,4),cutName(p)),C('揚げ具合',40,p.cook>1?0:band(p.cook,0.6,0.85,0.2),cookName('potato',p.cook)),C('塩',25,band(s,sa,sb,2),`${g1(s)}g（目安 ${o.opts.low?1:2}g）`),
+    C('揚げたて',10,p.lastCook<-50?0:band(rest,0,40,110),p.lastCook<-50?'揚げていない':`揚げてから${Math.round(rest)}秒`)]}},
+ {id:'steak',n:'ビーフステーキ',star:0,dish:'plate',
+  opts(){return {d:pick(['レア','ミディアム','ミディアム','ウェルダン'])}},chips(o){return [o.d]},
+  steps:[['牛肉をまな板にのせる',1,()=>has('beef',i=>i.loc.t==='cont'&&i.loc.c===board)||has('beef',i=>i.S.salt>0)],
+   ['塩2g・胡椒1gをふる（表）',1,()=>has('beef',i=>i.S.salt>=1.5&&i.S.pepper>=0.6)||has('beef',i=>i.S2.salt>=1.5&&i.S2.pepper>=0.6)],
+   ['ヘラで裏返して、裏にも塩2g・胡椒1g',1,()=>has('beef',i=>i.S.salt>=1.5&&i.S2.salt>=1.5&&i.S.pepper>=0.6&&i.S2.pepper>=0.6)],
+   ['フライパンを強火で温める（200℃以上）',2,()=>pans().some(p=>p.temp>=200)],
+   ['肉を入れて焼く。ヘラで裏返して両面を',2,()=>has('beef',i=>i.side[0]>0.25&&i.side[1]>0.25)],
+   [o=>`${o.opts.d}になったら取り出す`,2,o=>has('beef',i=>(i.side[0]+i.side[1])/2>=DONE[o.opts.d][0]&&!(i.loc.t==='cont'&&i.loc.c.kind==='pan'))],
+   ['5秒以上休ませてから皿に盛る',3,()=>inD('beef',i=>T-i.lastCook>=5)],
+   ['パセリやポテトを添えて提供',3,()=>dishWith('beef').some(d=>garnish(d)||d.items.some(x=>x.kind==='potato'))]],
+  target(k,o){if(k==='beef')return DONE[o.opts.d]},
+  ev(d,o){const b=fk(d,'beef')[0];if(!b)return [C('料理',100,0,'皿にステーキがありません')];const [lo,hi]=DONE[o.opts.d];const av=(b.side[0]+b.side[1])/2;const burnt=Math.max(...b.side)>1;const diff=Math.abs(b.side[0]-b.side[1]);
+   const s=[b.S.salt,b.S2.salt],p=[b.S.pepper,b.S2.pepper];const rest=T-b.lastCook;const fr=fk(d,'potato').find(x=>x.cook>=0.55&&x.cook<=0.95&&x.cuts>=4);const gar=(garnish(d)?0.6:0)+(fr?0.6:0);
+   return [C('焼き加減',30,burnt?0:band(av,lo,hi,0.15),burnt?'焦げている':`${cookName('beef',av)}（注文は${o.opts.d}）`),
+    C('両面の焼き',15,b.lastCook<-50?0:band(diff,0,0.1,0.3),diff<0.1?'両面きれいに焼けた':'片面ばかり焼けている'),
+    C('塩（両面）',15,(band(s[0],1.5,2.6,1.5)+band(s[1],1.5,2.6,1.5))/2,`表${g1(s[0])}g・裏${g1(s[1])}g（目安 各2g）`),
+    C('胡椒（両面）',10,(band(p[0],0.6,1.5,1)+band(p[1],0.6,1.5,1))/2,`表${g1(p[0])}g・裏${g1(p[1])}g（目安 各1g）`),
+    C('休ませ',15,b.lastCook<-50?0:band(rest,5,90,5),b.lastCook<-50?'焼いていない':rest<5?'すぐ盛って肉汁が流れた':'肉汁が落ち着いている'),
+    C('付け合わせ',15,Math.min(1,gar||0.2),fr&&garnish(d)?'ポテトとパセリ、完璧':fr?'ポテト添え':garnish(d)?'パセリ添え':'肉だけでさびしい')]}},
+ {id:'soup',n:'トマトスープ',star:1,dish:'bowl',
+  opts(){return {low:Math.random()<0.2}},chips(o){return [o.low&&'塩ひかえめ']},
+  steps:[['蛇口をクリックして鍋に水を入れる',2,()=>pot.water||has('soup')],
+   ['トマト2個を、それぞれ3回以上切る',1,()=>W().filter(i=>i.kind==='tomato'&&i.cuts>=3).length>=2||has('soup')],
+   ['玉ねぎを6回以上切る（みじん切り）',1,()=>has('onion',i=>i.cuts>=6)||has('soup',i=>i.ocut>=6)],
+   ['鍋に入れて、中火〜強火でよく煮込む（約30秒）',2,()=>pot.items.filter(i=>i.kind==='tomato'||i.kind==='onion').some(i=>i.cook>=0.6)||has('soup')],
+   [o=>`鍋に塩${o.opts.low?1.5:3}gを入れる`,2,()=>pot.S.salt>=1||has('soup',i=>i.S.salt>=1)],
+   ['ボウルを持って鍋をクリック＝よそう',3,()=>has('soup')],
+   ['パセリをのせて提供',3,()=>dishWith('soup').some(d=>garnish(d))]],
+  target(k){if(k==='soup'||k==='tomato'||k==='onion')return [0.6,0.92]},
+  ev(d,o){const s=fk(d,'soup')[0];if(!s)return [C('料理',100,0,'ボウルにスープがありません')];const sl=tot(d,'salt');const [sa,sb]=saltR(o,2,4);
+   return [C('トマト',20,(s.tomatoes>=2?1:s.tomatoes*0.5)*(s.tcut>=3?1:0.6),`${s.tomatoes}個・${s.tcut>=3?'よく切れている':'切りが粗い'}`),
+    C('玉ねぎ',15,s.onion?(s.ocut>=6?1:0.6):0,s.onion?(s.ocut>=6?'みじん切りで甘い':'玉ねぎが大きい'):'玉ねぎが入っていない'),
+    C('煮込み',30,band(s.cook,0.6,0.92,0.25),cookName('soup',s.cook)),C('塩',20,band(sl,sa,sb,2),`${g1(sl)}g（目安 ${o.opts.low?1.5:3}g）`),
+    C('仕上げ',15,(garnish(d)?1:0.3)*(s.others?0.7:1),garnish(d)?'パセリの香り':'パセリがない')]}},
+ {id:'pasta',n:'ペペロンチーノ',star:2,dish:'plate',
+  opts(){return {}},chips(){return []},
+  steps:[['鍋に水を入れ、塩5gを入れて沸かす（強火）',2,()=>(pot.water&&pot.S.salt>=3&&pot.temp>=95)||has('pasta',i=>i.potSalt>=3)],
+   ['パスタを鍋へ。アルデンテまで茹でる（約25秒）',2,()=>has('pasta',i=>i.cook>=0.7)],
+   ['にんにくを4回以上切る（みじん切り）',1,()=>has('garlic',i=>i.cuts>=4)],
+   ['フライパンにオイル15g・にんにく・唐辛子、弱火',2,()=>pans().some(p=>p.S.oil>=8&&p.items.some(i=>i.kind==='garlic')&&p.items.some(i=>i.kind==='chili'))||inD('garlic')],
+   ['にんにくがきつね色になるまで',2,()=>has('garlic',i=>i.cook>=0.4)],
+   ['茹でたパスタをフライパンに入れ、4秒以上和える',2,()=>has('pasta',i=>i.toss>=4)],
+   ['皿を持ってフライパンをクリック、パセリを添えて提供',3,()=>dishWith('pasta').some(d=>garnish(d))]],
+  target(k){if(k==='pasta')return [0.7,0.88];if(k==='garlic')return [0.4,0.75]},
+  ev(d,o){const p=fk(d,'pasta')[0];if(!p)return [C('料理',100,0,'皿にパスタがありません')];const ga=fk(d,'garlic')[0];const oil=tot(d,'oil');
+   return [C('茹で加減',25,band(p.cook,0.7,0.88,0.2),cookName('pasta',p.cook)),C('茹で汁の塩',10,band(p.potSalt,3,7,4),`${g1(p.potSalt)}g（目安 5g）`),
+    C('にんにく',20,ga?(ga.cuts>=4?0.5:0.25)+0.5*(ga.cook>1?0:band(ga.cook,0.4,0.75,0.25)):0,ga?`${cutName(ga)}・${cookName('garlic',ga.cook)}`:'入っていない'),
+    C('唐辛子',10,fk(d,'chili').length?1:0,fk(d,'chili').length?'ピリッと効いている':'入っていない'),C('オイル',10,band(oil,10,22,10),`${g1(oil)}g（目安 15g）`),
+    C('和え',15,clamp(p.toss/4,0,1),p.toss>=4?'ソースがよく絡んでいる':'パサついている'),C('仕上げ',10,garnish(d)?1:0.3,garnish(d)?'パセリの彩り':'彩りがさびしい')]}},
+];
+const RID=Object.fromEntries(R.map(r=>[r.id,r]));
+function scoreOf(d,o){const r=RID[o.rid];if(!isDish(d))return null;let cs=r.ev(d,o);let sc=cs.reduce((a,c)=>a+c.w*c.v,0);
+  if(r.dish!==d.kind){sc*=0.7;cs.push(C('器',0,0,r.dish==='bowl'?'スープは皿ではなくボウルで':'ボウルではなく皿で'))}
+  const ok=new Set(['parsley',...({egg:['fried_egg'],salad:['lettuce','tomato','cucumber'],fries:['potato'],steak:['beef','potato'],soup:['soup'],pasta:['pasta','garlic','chili']}[r.id])]);
+  const ex=d.items.filter(i=>!ok.has(i.kind)).length;let pen=ex*6;if(ex)cs.push(C('余計なもの',0,0,`関係ない食材が${ex}つ（-${pen}点）`));
+  if(o.t0!=null&&!o.tut){const w=T-o.t0;if(w>240){const tp=Math.min(15,Math.floor((w-240)/10));pen+=tp;if(tp)cs.push(C('待ち時間',0,0,`${Math.round(w)}秒待った（-${tp}点）`))}}
+  return {score:clamp(Math.round(sc-pen),0,100),cs}}
+
+/* ================= game flow ================= */
+let G={stars:0,day:1,best:{},seen:false,dayLog:[]};
+function save(){try{localStorage.setItem('hitosara1',JSON.stringify(G))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem('hitosara1'));if(s&&s.day)return s}catch(e){}return null}
+let mode='title',run=null,order=null;
+const NAMES=['佐藤','鈴木','高橋','田中','伊藤','渡辺','山本','中村','小林','加藤','吉田','山田','松本','井上','木村','清水','森','池田','橋本','石川','前田','藤田','岡田','長谷川'];
+const DESC=['会社員','大学生','近所のおばあさん','散歩中のおじいさん','料理好きの主婦','出張中のビジネスマン','高校生','画家','タクシー運転手','看護師','常連の大工'];
+const LINES={egg:o=>`目玉焼きを、${o.opts.y}でお願いします。${o.opts.low?'塩はひかえめで。':''}`,salad:o=>`グリーンサラダをひとつ。${o.opts.more?'ドレッシングは多めで！':''}`,fries:o=>`フライドポテトください。${o.opts.low?'塩は少なめがいいな。':'揚げたてで！'}`,steak:o=>`ステーキを${o.opts.d}で頼むよ。`,soup:o=>`温かいトマトスープを。${o.opts.low?'塩分は控えめに。':''}`,pasta:o=>'ペペロンチーノをお願いします。'};
+function face(c){const skin=c.skin||'#f1c9a5';return `<svg viewBox="0 0 50 50"><rect width="50" height="50" fill="${c.bg}"/><path d="M8 50c2-11 9-15 17-15s15 4 17 15z" fill="${c.cloth}"/>${c.insp?'<path d="M22 36l3 9 3-9z" fill="#fff"/><path d="M24 37h2l1 7h-4z" fill="#8a1a1a"/>':''}<circle cx="25" cy="23" r="10" fill="${skin}"/><path d="M14 22c0-8 5-12 11-12s11 4 11 12c-3-5-8-6-11-6s-8 1-11 6z" fill="${c.hair}"/>${c.insp?'<rect x="18" y="21" width="6" height="4" rx="1" fill="none" stroke="#111" stroke-width="1.2"/><rect x="26" y="21" width="6" height="4" rx="1" fill="none" stroke="#111" stroke-width="1.2"/><path d="M24 23h2" stroke="#111"/>':'<circle cx="21.5" cy="23.5" r="1.2" fill="#333"/><circle cx="28.5" cy="23.5" r="1.2" fill="#333"/>'}<path d="M22 28q3 2 6 0" stroke="#7a4a3a" stroke-width="1.2" fill="none"/></svg>`}
+function mkCust(rid,insp){const c={name:pick(NAMES)+'さん',desc:pick(DESC),bg:pick(['#f1e4d3','#e3ecf2','#f2e3e8','#e6efdf']),cloth:pick(['#4a6a9a','#9a4a4a','#5a8a5a','#c8a050','#7a5a9a','#d07a40']),hair:pick(['#2a1a10','#4a3020','#8a8a8a','#c0c0c0','#5a3a1a']),skin:pick(['#f1c9a5','#e8b890','#f5d5b8','#d9a57a']),insp:false,rid};
+  if(insp){Object.assign(c,{insp:true,desc:'黒いスーツの客',cloth:'#1e1e24',hair:'#2a2a2a',bg:'#e9e4dc'})}return c}
+function unlocked(){return R.filter(r=>r.star<=G.stars)}
+function newRun(){const d=G.day;const n=3;const insp=d%2===0?Math.floor(Math.random()*n):-1;const custs=[];
+  for(let i=0;i<n;i++){let rid;if(d===1)rid=['egg','salad','steak'][i];else{const u=unlocked();const nw=u.filter(r=>r.star===G.stars&&G.stars>0);rid=(nw.length&&Math.random()<0.4?pick(nw):pick(u)).id}custs.push(mkCust(rid,i===insp))}
+  run={day:d,custs,i:0,res:[],insp}}
+function startDay(){mode='play';newRun();updStat();order=null;renderOrder();const d=G.day;
+  modal(`<h2>${d}日目</h2><p>今日のお客さんは ${run.custs.length}組。ひと皿ずつ、丁寧に作りましょう。</p>${run.insp>=0?'<p class="stamp">うわさ</p><p>今日は<b>覆面審査員</b>が来るらしい…。誰がそうなのかは分からない。どの客にも全力を。</p>':`<p style="color:#7a695b">審査員は偶数日にやってきます（次は${d+1}日目）。</p>`}`,[['営業開始',()=>{closeModal();nextCust()}]])}
+function nextCust(){const c=run.custs[run.i];const r=RID[c.rid];order={rid:c.rid,opts:r.opts(),cust:c,t0:T,done:new Set()};if(G.day===1&&run.i===0)startTut('egg');else if(TUTS[c.rid]&&!(G.tutDone||{})[c.rid])startTut(c.rid);renderOrder();sfx.bell();toast(`いらっしゃいませ！ ${c.name}がご来店`)}
+function startPractice(rid){mode='practice';const r=RID[rid];order={rid,opts:r.opts(),cust:null,t0:null,done:new Set()};renderOrder();updStat();$('#hud').hidden=false;$('#title').hidden=true}
+function serve(){if(mode==='title'||!order){toast('注文がありません',1);return}
+  const cand=W().filter(i=>isDish(i)&&i.items.length&&(i.loc.t==='hand'||(i.loc.t==='counter'&&Math.abs(i.loc.p.x-ST[3].cx)<1.2)));
+  if(!cand.length){toast('盛り付け台に料理の入った皿（ボウル）がありません',1);return}
+  let best=null;for(const d of cand){const s=scoreOf(d,order);if(!best||s.score>best.s.score)best={d,s}}
+  const wasTut=!!tut;if(tut)endTut(true);sfx.bell();const res=best.s;res.tut=wasTut;dispose(best.d);if(held===best.d)held=null;
+  const r=RID[order.rid];G.best[r.id]=Math.max(G.best[r.id]||0,res.score);
+  if(mode==='practice'){save();showResult(res,null);return}
+  run.res.push({rid:r.id,score:res.score,insp:order.cust.insp,cust:order.cust});showResult(res,order.cust)}
+function comment(s){return s>=92?'……！ こんなにおいしいのは久しぶりです。':s>=80?'とてもおいしい！ また来ますね。':s>=65?'うん、おいしかったです。':s>=45?'まあまあ、かな…。':s>=25?'うーん、ちょっと残念です。':'これは…注文したものと違うような。'}
+function showResult(res,c){const r=RID[order.rid];sfx[res.score>=65?'win':'place']();
+  const crit=res.cs.map(x=>x.w?`<div class="crit"><span>${x.l}</span><span class="b"><i style="width:${x.v*100}%"></i></span><span class="p">${Math.round(x.w*x.v)}/${x.w}</span><span class="m">${x.m}</span></div>`:`<div class="crit"><span>${x.l}</span><span class="m" style="grid-column:2/4;margin:0">${x.m}</span></div>`).join('');
+  const last=mode==='play'&&run.i>=run.custs.length-1;
+  modal(`<h2>${r.n}</h2><div style="display:flex;align-items:end;gap:10px"><span class="score">${res.score}</span><span style="padding-bottom:8px">点</span></div>${c?`<div class="say">${face(c)}<div><b>${c.name}</b><br>${comment(res.score)}${c.insp?'<br><small style="color:#7a695b">（手帳に何かを書きこんでいる…）</small>':''}</div></div>`:''}${res.tut?`<div class="say"><div class="ch" style="flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;background:#f1e4d3">${CHEF}</div><div><b>料理長</b><br>よくできました！ ここからはひとりで作ってみよう。<br>迷ったら左上の<b>手順リスト</b>（どの台でやるかも出るよ）と、<b>レシピ本</b>を見てね。</div></div>`:''}<h3>採点</h3>${crit}`,
+   mode==='practice'?[['もう一度',()=>{closeModal();startPractice(order.rid)}],['別の料理',()=>{closeModal();practiceMenu()},'s'],['タイトルへ',()=>{closeModal();toTitle()},'s']]:
+   [[last?'閉店する':'次のお客さんへ',()=>{closeModal();order=null;renderOrder();if(last)endDay();else{run.i++;setTimeout(nextCust,600)}}]])}
+function endDay(){const sc=run.res.map(x=>x.score);const avg=Math.round(sc.reduce((a,b)=>a+b,0)/sc.length);let html=`<h2>${G.day}日目 閉店</h2><p>今日の平均 <b style="font-size:22px;color:var(--cu)">${avg}点</b></p><div class="list" style="pointer-events:none">${run.res.map(x=>`<button>${x.cust.name}・${RID[x.rid].n}<b>${x.score}点</b></button>`).join('')}</div>`;
+  const before=G.stars;
+  if(run.insp>=0){const ins=run.res.find(x=>x.insp);const need=[72,82,90][G.stars];const needAvg=[55,68,78][G.stars];
+    html+=`<h3>審査結果</h3><div class="say">${face(ins.cust)}<div>実は <b>${ins.cust.name}</b> が覆面審査員でした。<br>審査員の評価：<b>${ins.score}点</b></div></div>`;
+    if(G.stars<3&&ins.score>=need&&avg>=needAvg){G.stars++;html+=`<p class="stamp" style="border-color:var(--cu);color:var(--cu)">星 獲得</p><p>おめでとう！ お店は <b style="color:var(--cu)">${'★'.repeat(G.stars)}</b> になりました。</p>`}
+    else if(G.stars>0&&ins.score<45){G.stars--;html+=`<p class="stamp">星 はく奪</p><p>審査員の評価が低く、星をひとつ失いました…。</p>`}
+    else html+=`<p>星は変わりませんでした。${G.stars<3?`次の星には審査員${need}点以上・その日の平均${needAvg}点以上が必要です。`:''}</p>`}
+  const nu=R.filter(r=>r.star===G.stars&&before<G.stars);if(nu.length)html+=`<h3>新メニュー解放</h3><p><b>${nu.map(r=>r.n).join('、')}</b> を作れるようになりました。レシピ本で手順を確認しましょう。</p>`;
+  G.dayLog.push({day:G.day,avg});G.day++;save();updStat();
+  const btn=[['次の日へ',()=>{closeModal();if(G.stars>=3&&before<3)ending();else startDay()}],['タイトルへ',()=>{closeModal();toTitle()},'s']];
+  modal(html,btn)}
+function ending(){sfx.win();modal(`<h2>三つ星の厨房</h2><p>審査員の手帳には、こう書かれていた。</p><p style="font-family:'Shippori Mincho B1',serif;font-size:18px">「そのために旅をする価値のある、ひと皿。」</p><p>あなたの小さな洋食店は、ついに<b style="color:var(--cu)">★★★</b>を手にしました。</p><p style="color:#7a695b">このまま営業を続けることもできます。星を守り続けよう。</p>`,[['営業を続ける',()=>{closeModal();startDay()}],['タイトルへ',()=>{closeModal();toTitle()},'s']])}
+
+/* ================= UI ================= */
+function modal(html,btns){$('#mbox').innerHTML=html+(btns?`<div class="btns">${btns.map((b,i)=>`<button class="btn ${b[2]||''}" data-i="${i}">${b[0]}</button>`).join('')}</div>`:'');$('#modal').classList.add('show');$('#mbox').querySelectorAll('.btns button').forEach(b=>b.onclick=()=>btns[+b.dataset.i][1]())}
+function closeModal(){$('#modal').classList.remove('show')}
+const modalOpen=()=>$('#modal').classList.contains('show');
+function updStat(){$('#dayl').textContent=mode==='practice'?'練習':`${G.day}日目`;$('#stars').textContent='★'.repeat(G.stars)+'☆'.repeat(3-G.stars)}
+function stepText(s,o){return typeof s[0]==='function'?s[0](o):s[0]}
+function renderOrder(){const el=$('#order');if(!order){el.innerHTML=`<div class="line">次のお客さんを待っています…</div>`;return}
+  const r=RID[order.rid],c=order.cust;const chips=r.chips(order.opts).filter(Boolean);
+  el.innerHTML=`${c?`<div class="who">${face(c)}<div><div class="nm">${c.name}<span style="font-weight:500;color:#8a7766;font-size:12px">・${c.desc}</span></div><div class="line">「${LINES[r.id](order)}」</div></div></div>`:'<div class="line">練習モード（時間制限なし）</div>'}
+  <div class="dish" id="odish" title="クリックで手順をたたむ" style="cursor:pointer">${r.n} <small style="font-size:13px;color:#8a7766">${stepsHidden?'▸ 手順を見る':'▾'}</small></div><div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join('')}<span class="chip g">${r.dish==='bowl'?'ボウルで':'皿で'}</span></div>${c?'<div class="tm" id="otm"></div>':''}<ul id="steps" ${stepsHidden?'hidden':''}></ul>`;$('#odish').onclick=()=>{stepsHidden=!stepsHidden;renderOrder()};updSteps(true)}
+let stepsHidden=false;
+let stepsSig='';
+function updSteps(force){if(!order)return;const r=RID[order.rid];for(let i=0;i<r.steps.length;i++){const s=r.steps[i];if(!order.done.has(i)&&s[2]){try{if(s[2](order))order.done.add(i)}catch(e){}}}
+  let first=-1;for(let i=0;i<r.steps.length;i++)if(!order.done.has(i)){first=i;break}
+  const sig=[...order.done].join(',')+'|'+first;if(!force&&sig===stepsSig)return;stepsSig=sig;
+  $('#steps').innerHTML=r.steps.map((s,i)=>`<li class="${order.done.has(i)?'ok':i===first?'now':''}"><b>${order.done.has(i)?'✓':''}</b><span>${stepText(s,order)}</span><i>${ST[s[1]].n}</i></li>`).join('')}
+function renderTabs(){$('#tabs').innerHTML=ST.map((s,i)=>`<button data-s="${i}" class="${i===station?'on':''}">${s.n}<small>${i+1}</small></button>`).join('');$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>goStation(+b.dataset.s))}
+function renderTools(){$('#tools').innerHTML=TOOLS.map(([k,n,key],i)=>`${i===1||i===3?'<span class="sep"></span>':''}<button data-k="${k}" class="${tool===k?'on':''}">${n}<small>${key}</small></button>`).join('')+'<span class="sep"></span><button data-k="drop">捨てる<small>G</small></button>';
+  $('#tools').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==='drop')discard();else setTool(k)})}
+function setTool(k){if(k!=='hand'&&held){toast('手に持っている物を置いてから（G で捨てる）',1);return}tool=k;renderTools();buildToolObj()}
+function discard(){if(!held){toast('何も持っていません');return}dispose(held);held=null;sfx.place();toast('捨てました')}
+function goStation(i){station=clamp(i,0,3);renderTabs()}
+
+function buildToolObj(){toolObj.clear();if(tool==='hand')return;
+  if(tool==='knife'){const b=mesh(new THREE.BoxGeometry(0.17,0.035,0.003),M(0xe8eaec,{m:1,r:.15}));b.position.x=-0.06;const h=mesh(new THREE.BoxGeometry(0.1,0.022,0.014),M(0x2a1a12,{r:.5}));h.position.x=0.07;toolObj.add(b,h);toolObj.userData.base=-0.3}
+  else if(tool==='spat'){const b=mesh(new THREE.BoxGeometry(0.08,0.002,0.07),M(0xd8dadc,{m:.9,r:.25}));const h=mesh(new THREE.CylinderGeometry(0.006,0.006,0.18,8),M(0x2a1a12));h.rotation.z=Math.PI/2;h.position.x=0.12;h.position.y=0.03;h.rotation.y=0;toolObj.add(b,h)}
+  else if(tool==='salt'||tool==='pepper'){const b=mesh(new THREE.CylinderGeometry(0.022,0.022,0.08,14),M(tool==='salt'?0xf4f4f4:0x2a2a2a,{r:.3}));const c=mesh(new THREE.CylinderGeometry(0.023,0.022,0.02,14),M(0xb8bcc0,{m:.9,r:.2}));c.position.y=0.05;toolObj.add(b,c)}
+  else{const b=mesh(new THREE.CylinderGeometry(0.025,0.025,0.14,14),M(tool==='oil'?0x8a9a2a:0xf2ead0,{t:1,op:.85,r:.1}));const n=mesh(new THREE.CylinderGeometry(0.008,0.012,0.04,10),M(0x222222));n.position.y=0.09;toolObj.add(b,n)}}
+
+/* ---------- info panel ---------- */
+function barHTML(v,tg){const n=12;let s='';for(let i=0;i<n;i++){const t=(i+0.5)/n*1.2;const on=v>=i/n*1.2+0.001;s+=`<s style="${on?`background:#${colStops([[0,0xe8c9a0],[0.5,0xd08a40],[0.9,0x9a4a20],[1.05,0x3a1a10]],t).getHexString()}`:''}"></s>`}
+  const tgh=tg?`<span class="tg" style="left:${tg[0]/1.2*100}%;width:${(tg[1]-tg[0])/1.2*100}%"></span>`:'';return `<div class="bar">${s}${tgh}</div>`}
+function infoFor(h){const r=h.ref;const o=order;const tgf=k=>o&&RID[o.rid].target?RID[o.rid].target(k,o):null;let html='',act='';
+  if(r.t==='item'){const it=r.it;html=`<h4><span>${itemName(it)}</span>${it.cuts?`<span class="lab">${cutName(it)}</span>`:''}</h4>`;
+    if(it.kind==='beef'){html+=`<div class="row"><span>上の面</span><span class="lab">${cookName('beef',it.side[it.up])}</span></div>${barHTML(it.side[it.up])}<div class="row"><span>下の面（焼いている）</span><span class="lab">${cookName('beef',it.side[1-it.up])}</span></div>${barHTML(it.side[1-it.up])}<div class="row"><span>中の焼き加減</span><span class="lab">${cookName('beef',(it.side[0]+it.side[1])/2)}</span></div>${barHTML((it.side[0]+it.side[1])/2,tgf('beef'))}`;
+      const a=it.up===0?it.S:it.S2,b=it.up===0?it.S2:it.S;html+=`<div class="row"><span>上の面 塩/胡椒</span><span>${g1(a.salt)}g / ${g1(a.pepper)}g</span></div><div class="row"><span>下の面 塩/胡椒</span><span>${g1(b.salt)}g / ${g1(b.pepper)}g</span></div>`}
+    else if(it.items){html+=it.items.length?`<div class="row"><span>中身</span><span>${it.items.map(itemName).join('、')}</span></div>`:'<div class="row"><span>空</span></div>';const sl=tot(it,'salt'),dr=tot(it,'dress'),oi=tot(it,'oil');if(sl)html+=`<div class="row"><span>塩</span><span>${g1(sl)}g</span></div>`;if(dr)html+=`<div class="row"><span>ドレッシング</span><span>${g1(dr)}g</span></div>`;if(oi)html+=`<div class="row"><span>オイル</span><span>${g1(oi)}g</span></div>`}
+    else{if(['fried_egg','potato','pasta','garlic','soup','tomato','onion','egg','chili'].includes(it.kind)&&(it.cook>0.01||['fried_egg','soup'].includes(it.kind))){html+=`<div class="row"><span>火の通り</span><span class="lab">${cookName(it.kind,it.cook)}</span></div>${barHTML(it.cook,tgf(it.kind))}`}
+      for(const k of ['salt','pepper','oil','dress'])if(it.S[k]>0.05)html+=`<div class="row"><span>${SNAME[k]}</span><span>${g1(it.S[k])}g</span></div>`;
+      if(it.kind==='pasta'&&it.toss>0)html+=`<div class="row"><span>和えた時間</span><span>${g1(it.toss)}秒</span></div>`;if(it.kind==='soup')html+=`<div class="row"><span>具</span><span>トマト${it.tomatoes}・玉ねぎ${it.onion}</span></div>`;
+      if(it.stuck>1)html+='<div class="row"><span style="color:var(--bad)">くっついている</span></div>'}
+    if(!held){act=tool==='hand'?'クリック：持つ':tool==='knife'?(it.loc.c===board?'クリック：切る':'まな板の上で切る'):tool==='spat'?'クリック：裏返す':`長押し：${SNAME[tool]}をかける`}
+    if(!held&&tool==='hand'&&it.loc.t==='dish')act='クリック：皿ごと持つ　右クリック：これだけ取る';else if(it.kind==='beef'&&tool==='hand')act+='　右クリック：裏返す'}
+  else if(r.t==='cont'){const c=r.c;html=`<h4><span>${c.n}</span></h4>`;
+    if(c.kind==='pan'){html+=`<div class="row"><span>火力</span><span class="lab">${HEATN[burners[c.burner].h]}</span></div><div class="row"><span>温度</span><span>${Math.round(c.temp)}℃</span></div><div class="row"><span>オイル</span><span>${g1(c.S.oil)}g</span></div>`}
+    if(c===pot){html+=`<div class="row"><span>火力</span><span class="lab">${HEATN[burners[2].h]}</span></div><div class="row"><span>水</span><span>${c.water?(c.temp>=99?'沸騰中':Math.round(c.temp)+'℃'):'なし'}</span></div><div class="row"><span>塩</span><span>${g1(c.S.salt)}g</span></div>`}
+    if(c===fryer)html+=`<div class="row"><span>油温</span><span class="lab">${Math.round(c.temp)}℃ ${c.on?'ON':'OFF'}</span></div>`;
+    if(c.items.length)html+=`<div class="row"><span>中身</span><span>${c.items.map(itemName).join('、')}</span></div>`;
+    act=held?(held.kind==='egg'&&c.kind==='pan'?'クリック：卵を割り入れる':isDish(held)?(c===pot?(held.kind==='bowl'?'クリック：スープをよそう':'クリック：湯を切って盛る'):'クリック：中身を全部盛る'):'クリック：入れる'):tool==='hand'?'':tool in RATE?`長押し：${SNAME[tool]}を入れる`:''}
+  else if(r.t==='src'){html=`<h4><span>${KIND[r.k].n}</span></h4>`;act=held?(held.kind===r.k?'クリック：戻す':''):'クリック：取る'}
+  else if(r.t==='knob'){const b=burners[r.b];html=`<h4><span>つまみ</span><span class="lab">${HEATN[b.h]}</span></h4>`;act='クリック：強く　右クリック：弱く'}
+  else if(r.t==='faucet'){html='<h4><span>蛇口</span></h4>';act=pot.water?'クリック：鍋の湯を捨てる':'クリック：鍋に水を入れる'}
+  else if(r.t==='fsw'){html=`<h4><span>フライヤー</span><span class="lab">${fryer.on?'ON':'OFF'}</span></h4>`;act='クリック：切り替え'}
+  else if(r.t==='bell'){html='<h4><span>提供ベル</span></h4>';act='クリック：盛り付け台の料理を出す'}
+  else if(r.t==='counter'){if(!held)return '';html='';act='クリック：ここに置く'}
+  return html+(act?`<div class="act">${act}</div>`:'')}
+
+/* ---------- input ---------- */
+let hover=null,pourOn=false;
+const cv=renderer.domElement;
+cv.addEventListener('pointermove',e=>{setNdc(e);pointer.in=true});
+cv.addEventListener('pointerleave',()=>{pointer.in=false;pourOn=false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{pointer.in=true;audioInit();if(AC&&AC.state==='suspended')AC.resume();setNdc(e);if(mode==='title'||modalOpen())return;updCursor3();const h=hitTest();
+  if(e.button===2){if(h&&h.ref.t==='knob'){const b=burners[h.ref.b];b.h=Math.max(0,b.h-1);sfx.knob()}else if(h&&h.ref.t==='item'){const it=h.ref.it;if(it.loc.t==='dish'&&!held){hold(it);sfx.pick();pop(itemName(it)+'だけ取った')}else flip(it)}return}
+  if(h&&['knob','faucet','fsw','bell'].includes(h.ref.t)){handAct(h);return}
+  if(held||tool==='hand'){handAct(h);return}
+  if(tool==='knife'){knifeAct(h);return}
+  if(tool==='spat'){if(h&&h.ref.t==='item')flip(h.ref.it);else toast('ヘラ：ステーキをクリックして裏返す');return}
+  if(tool in RATE){pourOn=true;cv.setPointerCapture(e.pointerId)}});
+addEventListener('pointerup',()=>{pourOn=false});
+addEventListener('keydown',e=>{if(mode==='title'||modalOpen())return;const k=e.key.toLowerCase();
+  if('1234'.includes(k)&&k.length===1)goStation(+k-1);
+  else if(k==='arrowleft'||k==='a')goStation(station-1);else if(k==='arrowright'||k==='d')goStation(station+1);
+  else if(k==='g'||k==='delete'||k==='backspace')discard();
+  else if(k==='f'){if(hover&&hover.ref.t==='item')flip(hover.ref.it)}
+  else{const t=TOOLS.find(x=>x[2].toLowerCase()===k);if(t)setTool(t[0])}});
+
+$('#bBook').onclick=()=>book(order?order.rid:'egg');
+$('#bHelp').onclick=()=>help(0);
+$('#bMenu').onclick=()=>modal('<h2>メニュー</h2><p>進行は自動で保存されています（1日の終わりに保存）。</p><p><a href="../../" style="color:var(--cu);font-weight:700">← ゲーム一覧にもどる</a></p>',[['続ける',closeModal],['タイトルへ',()=>{closeModal();toTitle()},'s']]);
+function book(rid){const rs=R;const r=RID[rid];const lock=r.star>G.stars;
+  modal(`<h2>レシピ本</h2><div class="rtabs">${rs.map(x=>`<button data-r="${x.id}" class="${x.id===rid?'on':''}">${x.n}${x.star>G.stars?`（★${x.star}）`:''}</button>`).join('')}</div>${lock?`<p>★${r.star}で解放されます。</p>`:`<h3>${r.n}（${r.dish==='bowl'?'ボウル':'皿'}）</h3><ol class="rs">${r.steps.map(s=>`<li>${stepText(s,{opts:r.opts()}).replace(/（.*?）/g,'')}</li>`).join('')}</ol>`}<p style="color:#7a695b;font-size:13px">自己ベスト：${G.best[rid]??'—'}点</p>`,[['閉じる',closeModal]]);
+  $('#mbox').querySelectorAll('.rtabs button').forEach(b=>b.onclick=()=>book(b.dataset.r))}
+const HELP=[
+ ['厨房の歩き方',`<p>画面下のタブ（またはキー <span class="kbd">1</span>〜<span class="kbd">4</span>、<span class="kbd">A</span><span class="kbd">D</span>）で、<b>食材棚・まな板・コンロ・盛り付け台</b>を行き来します。</p><p>左上がお客さんの注文と<b>手順のチェックリスト</b>。できた手順には自動で✓がつき、右端にどの台でやるかが出ます。</p>`],
+ ['持つ・置く',`<p>道具が<b>「手」</b>のとき、クリックで食材を<b>持つ</b>。持ったままクリックで<b>置く・入れる</b>。</p><p>食材棚をクリックすると新しい食材を取れます。いらない物は <span class="kbd">G</span> で捨てられます。</p><p><b>皿を持って</b>フライパン・フライヤー・鍋をクリックすると、中身をまとめて盛り付けます。ボウルを持って鍋をクリックするとスープをよそえます。</p>`],
+ ['切る・焼く・味つけ',`<p><b>包丁</b>：まな板の食材をクリックするたびに1回切ります。回数で切り方が変わります。</p><p><b>つまみ</b>：クリックで火を強く、右クリックで弱く（消→弱→中→強）。フライパンは温まるまで少し時間がかかります。</p><p><b>ヘラ</b>（または右クリック／<span class="kbd">F</span>）でステーキを裏返します。焼けるのは下の面だけ。</p><p><b>塩・胡椒・オイル・ドレッシング</b>：選んで<b>長押し</b>した長さの分だけかかります（グラム表示）。ステーキは上の面にかかります。</p>`],
+ ['評価と星',`<p>料理ができたら盛り付け台に置いて<b>提供ベル</b>。焼き加減・切り方・グラム・盛り付け・待たせた時間で100点満点の採点です。</p><p>食材にマウスを乗せると、焼き加減のゲージに<b style="color:var(--ok)">緑の枠（注文の目標）</b>が出ます。</p><p>偶数日には<b>覆面審査員</b>がまぎれて来ます。高い評価をもらうと星が増え、新しいメニューが解放されます。目指せ三つ星！</p>`]];
+function help(i){modal(`<h2>${HELP[i][0]}</h2>${HELP[i][1]}<p style="color:#8a7766;font-size:13px">${i+1} / ${HELP.length}</p>`,[[i<HELP.length-1?'次へ':'はじめる',()=>{if(i<HELP.length-1)help(i+1);else{closeModal();if(helpCb){const f=helpCb;helpCb=null;f()}}}],...(i>0?[['戻る',()=>help(i-1),'s']]:[])])}
+let helpCb=null;
+
+function clearKitchen(){for(const it of [...items])dispose(it);held=null;for(const c of conts){c.items.length=0;c.S=S0();if('temp' in c)c.temp=20}pot.water=false;fryer.on=false;burners.forEach(b=>b.h=0);setTool('hand')}
+function toTitle(){if(tut)endTut();mode='title';order=null;clearKitchen();$('#hud').hidden=true;$('#title').hidden=false;renderTitle()}
+function renderTitle(){const sv=load();const b=[];if(sv)b.push([`つづきから（${sv.day}日目・${'★'.repeat(sv.stars)||'星なし'}）`,()=>{G=sv;beginPlay()}]);
+  b.push(['はじめから',()=>{if(sv){modal('<h2>はじめから</h2><p>今の記録は消えて、1日目からになります。よろしいですか？</p>',[['はじめから',()=>{closeModal();G={stars:0,day:1,best:{},seen:true,dayLog:[]};save();beginPlay(true)}],['やめる',closeModal,'s']])}else{G={stars:0,day:1,best:{},seen:true,dayLog:[]};beginPlay(true)}}]);
+  b.push(['チュートリアル（料理長と一緒に作る）',tutMenu]);b.push(['練習モード',practiceMenu]);b.push(['遊び方',()=>help(0)]);
+  $('#tmenu').innerHTML=b.map((x,i)=>`<button data-i="${i}">${x[0]}<span>›</span></button>`).join('');$('#tmenu').querySelectorAll('button').forEach(x=>x.onclick=()=>b[+x.dataset.i][1]())}
+function beginPlay(first){clearKitchen();$('#title').hidden=true;$('#hud').hidden=false;station=0;renderTabs();renderTools();if(first){modal(`<h2>ようこそ、新人さん</h2><div class="say"><div style="flex:none;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#f1e4d3">${CHEF}</div><div><b>料理長</b><br>今日からこの店の厨房をまかせるよ。<br>最初のお客さんは、<b>私がとなりで一つずつ教える</b>から、一緒に作ってみよう。</div></div>`,[['よろしくお願いします',()=>{closeModal();startDay()}]])}else startDay()}
+function tutMenu(){modal(`<h2>チュートリアル</h2><div class="say"><div style="flex:none;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#f1e4d3">${CHEF}</div><div><b>料理長</b><br>どれを一緒に作ろうか？ 星がなくても、ここでは全部教えるよ。</div></div><div class="list">${['egg','steak','pasta'].map(r=>`<button data-r="${r}">${TUTNAME[r]}<span>${{egg:'はじめての人へ・約2分',steak:'焼き加減と休ませ方・約4分',pasta:'同時に2つ進める・約5分'}[r]}</span></button>`).join('')}</div>`,[['もどる',closeModal,'s']]);
+  $('#mbox').querySelectorAll('.list button').forEach(b=>b.onclick=()=>{const sv=load();if(sv&&mode==='title')G=sv;closeModal();clearKitchen();station=0;renderTabs();renderTools();startPractice(b.dataset.r);startTut(b.dataset.r)})}
+function practiceMenu(){const sv=load();const st=sv?sv.stars:G.stars;modal(`<h2>練習モード</h2><p>時間制限なし。好きな料理を何度でも。</p><div class="list">${R.map(r=>`<button data-r="${r.id}" ${r.star>st?'disabled':''}>${r.n}<span>${r.star>st?`★${r.star}で解放`:'›'}</span></button>`).join('')}</div>`,[['もどる',()=>{closeModal();if(mode!=='title')toTitle()},'s']]);
+  $('#mbox').querySelectorAll('.list button').forEach(b=>b.onclick=()=>{if(sv&&mode==='title')G=sv;closeModal();clearKitchen();station=0;renderTabs();renderTools();startPractice(b.dataset.r)})}
+
+/* ================= simulation ================= */
+const PANR={beef:0.05,fried_egg:0.035,garlic:0.09,onion:0.05,tomato:0.04,potato:0.025,pasta:0.006,chili:0.05,egg:0.01,cucumber:0.04,lettuce:0.06,parsley:0.12};
+const POTR={pasta:0.034,tomato:0.03,onion:0.032,potato:0.02,egg:0.02,garlic:0.03,beef:0.02};
+function sim(dt){
+  for(const p of [pan1,pan2]){const b=burners[p.burner];const tgt=[22,130,180,235][b.h];p.temp+=(tgt-p.temp)*Math.min(1,dt*(tgt>p.temp?0.45:0.25));const f=clamp((p.temp-80)/155,0,1);
+    const hasG=p.items.some(i=>i.kind==='garlic'),hasO=p.S.oil>=3;
+    for(const it of p.items){const r=(PANR[it.kind]??0.04)*f;if(r<=0)continue;
+      if(it.kind==='beef'){it.side[1-it.up]+=r*dt;it.side[it.up]+=r*0.12*dt}else if(it.kind==='garlic'){it.cook+=r*dt*(hasO?1:1.6)}else it.cook+=r*dt;
+      it.lastCook=T;if(it.kind==='fried_egg'&&p.S.oil<2)it.stuck+=dt*f;
+      if(it.kind==='pasta'&&b.h>0&&(hasG||hasO))it.toss+=dt}
+    if(f>0.3&&p.items.length&&Math.random()<dt*6*f)puff(tmpV.set(p.pos.x+rnd(-.05,.05),TOP+0.06,p.pos.z+rnd(-.05,.05)).clone());
+    p.oilM.material.opacity=clamp(p.S.oil/10,0,0.55)}
+  {const b=burners[2];const tgt=pot.water?[20,75,100,100][b.h]:[22,140,190,240][b.h];pot.temp+=(tgt-pot.temp)*Math.min(1,dt*(pot.water?[0.05,0.08,0.12,0.2][b.h]:0.4));if(pot.water&&b.h>=2&&pot.temp>99.5)pot.temp=100;
+    for(const it of pot.items){let r;if(pot.water){r=(POTR[it.kind]??0.03)*clamp((pot.temp-82)/18,0,1);if(it.kind==='pasta'&&it.cook>0.8)r*=0.35}else{r=(PANR[it.kind]??0.04)*clamp((pot.temp-80)/155,0,1)*1.2}if(r>0){it.cook+=r*dt;if(it.kind==='beef'){it.side[0]+=r*dt;it.side[1]+=r*dt}it.lastCook=T}}
+    pot.wm.visible=pot.water;if(pot.water){const tom=pot.items.filter(i=>i.kind==='tomato');const tc=tom.length?Math.min(1,tom.length/2)*clamp(tom.reduce((a,x)=>a+x.cook,0)/tom.length/0.6,0,1):0;pot.wm.material.color.copy(new THREE.Color(0x9fb6c4).lerp(new THREE.Color(0xc23a1c),tc));pot.wm.material.opacity=0.55+tc*0.4}
+    const boil=pot.water&&pot.temp>96;for(const bb of pot.bub){bb.m.visible=boil;if(boil){bb.t+=dt*(1+Math.random());if(bb.t>1){bb.t=0;bb.x=rnd(-.11,.11);bb.z=rnd(-.11,.11)}bb.m.position.set(bb.x||0,0.112,bb.z||0);bb.m.scale.setScalar(Math.sin(bb.t*Math.PI)*1.2)}}
+    if(pot.water&&pot.temp>90&&Math.random()<dt*2.5)puff(new THREE.Vector3(pot.pos.x+rnd(-.1,.1),TOP+0.16,pot.pos.z+rnd(-.1,.1)))}
+  {fryer.temp+=((fryer.on?180:22)-fryer.temp)*Math.min(1,dt*(fryer.on?0.12:0.05));const f=clamp((fryer.temp-110)/70,0,1);
+    for(const it of fryer.items){const r=it.kind==='potato'?(it.cuts>=4?0.05:0.015):0.05;it.cook+=r*f*dt;if(it.kind==='beef'){it.side[0]+=r*f*dt;it.side[1]+=r*f*dt}if(f>0)it.lastCook=T}
+    if(fryer.items.length&&f>0.4&&Math.random()<dt*8)puff(new THREE.Vector3(FX+rnd(-.1,.1),TOP+0.12,-0.02+rnd(-.12,.12)));
+    fryer.led.material.color.set(fryer.on?(fryer.temp>=170?0x33ff55:0xffaa22):0x552222);{const s=fryer.on?`${Math.round(fryer.temp)}℃`:'スイッチ';if(fryer.lbT!==s){fryer.lbT=s;fryer.lb.set(s)}}}
+  burners.forEach((b,i)=>{b.fl.visible=b.h>0;b.fl.scale.setScalar(0.7+b.h*0.35+Math.sin(T*30+i)*0.04);b.kn.rotation.y=-b.h*0.9;const s=HEATN[b.h];if(b.lbT!==s){b.lbT=s;b.lb.set(s,b.h?['','#ffe9b0','#ffc070','#ff8a4a'][b.h]:'rgba(255,250,243,.93)')}});
+  // sounds
+  let sz=0;for(const p of [pan1,pan2]){const f=clamp((p.temp-90)/140,0,1);sz+=p.items.length*f}lg(Lsz,Math.min(0.16,sz*0.06));lg(Lboil,pot.water&&pot.temp>95?0.09:pot.water&&pot.temp>70?0.03:0);lg(Lfry,fryer.items.length&&fryer.temp>140?0.1:0);
+}
+
+/* ================= loop ================= */
+const clock=new THREE.Clock();
+const camPos=new THREE.Vector3(ST[0].cx,1.95,1.1),camLook=new THREE.Vector3(ST[0].cx,0.85,-0.08);
+let titleT=0;
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;const need=2*Math.atan(Math.tan(THREE.MathUtils.degToRad(34))/camera.aspect);camera.fov=clamp(THREE.MathUtils.radToDeg(need),42,80);camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+function frame(){const dt=Math.min(clock.getDelta(),0.05);if(mode!=='title'&&!modalOpen())T+=dt;
+  if(mode==='title'){titleT+=dt*0.05;const x=Math.sin(titleT)*3.2;camPos.set(x+0.6,1.75,1.55);camLook.set(x-0.3,0.95,-0.2)}
+  else{const W=innerWidth;const L=(innerWidth>700&&!$('#hud').hidden)?$('#order').getBoundingClientRect().right+8:0;const halfW=1.08*W/Math.max(200,W-10-L);const d=1.72;const hf=2*Math.atan(halfW/d);let vf=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(hf/2)/camera.aspect));vf=clamp(vf,40,88);if(Math.abs(vf-camera.fov)>0.05){camera.fov=lerp(camera.fov,vf,0.2);camera.updateProjectionMatrix()}
+    const cx=ST[station].cx+(station===2?0.07:0)-halfW*(L-10)/W;camPos.lerp(tmpV.set(cx,2.15,1.18),1-Math.exp(-dt*7));camLook.lerp(new THREE.Vector3(cx,1.0,-0.28),1-Math.exp(-dt*7))}
+  if(mode==='title'){camera.position.lerp(camPos,1-Math.exp(-dt*1.5))}else camera.position.copy(camPos);camera.lookAt(camLook);
+  sun.position.set(camLook.x+0.6,4,2.2);sun.target.position.set(camLook.x,TOP,0);fill.position.x=camLook.x;
+  if(mode!=='title'&&!modalOpen()){sim(dt);updCursor3();
+    hover=pointer.in?hitTest():null;
+    if(pourOn&&tool in RATE&&!held){const tg=seasonTarget(hover);const a=RATE[tool]*dt;if(tg){addSeason(tg,tool,a);const shown=tg.kind==='beef'?(tg.up===0?tg.S:tg.S2)[tool]:tg.S[tool];pop(`${SNAME[tool]} ${g1(shown)}g`)}if(Math.random()<dt*(tool==='salt'||tool==='pepper'?40:20))puff(toolObj.position.clone().add(new THREE.Vector3(rnd(-.01,.01),-0.03,rnd(-.01,.01))),tool==='salt'?'salt':tool==='pepper'?'pepper':tool);lg(Lpour,0.05)}else lg(Lpour,0);
+    // info
+    const inf=$('#info');const html=hover&&pointer.in?infoFor(hover):'';if(html){inf.innerHTML=html;inf.style.display='block';const w=inf.offsetWidth,hh=inf.offsetHeight;let x=pointer.x+18,y=pointer.y+18;if(x+w>innerWidth-8)x=pointer.x-w-18;if(y+hh>innerHeight-8)y=pointer.y-hh-18;inf.style.left=x+'px';inf.style.top=y+'px'}else inf.style.display='none';
+    cv.style.cursor=hover&&hover.ref.t!=='counter'?'pointer':held?'grabbing':'default';
+    if(order)updSteps(false);
+    if(tut)tutFrame(dt);
+    if(order&&order.cust&&$('#otm')&&order.tut){$('#otm').textContent='チュートリアル中（待ち時間は気にしなくてOK）'}else if(order&&order.cust&&$('#otm')){const w=T-order.t0;$('#otm').textContent=`待ち時間 ${Math.floor(w/60)}:${String(Math.floor(w%60)).padStart(2,'0')}${w>240?'（お客さんが待ちくたびれています）':''}`}
+    // stove alert
+    const danger=[...pan1.items,...pan2.items,...pot.items,...fryer.items].some(i=>(i.kind==='beef'?Math.max(...i.side):i.cook)>0.9&&(i.loc.c.kind==='fryer'?fryer.on:burners[i.loc.c.burner]?.h>0));
+    const tb=$('#tabs').children[2];if(tb)tb.classList.toggle('alert',danger&&station!==2);
+  }else{$('#info').style.display='none';lg(Lsz,0);lg(Lboil,0);lg(Lfry,0);lg(Lpour,0)}
+  // items
+  for(const it of items){if(!it.loc)continue;if(shapeKey(it)!==it.sk)build(it);targetPos(it,tmpV);if(!it.tp){it.tp=tmpV.clone();it.mesh.position.copy(tmpV)}else{it.tp.copy(tmpV);if(inHand(it))it.mesh.position.lerp(tmpV,1-Math.exp(-dt*30));else it.mesh.position.copy(tmpV)}if(it.upd)it.upd(it,dt)}
+  // tool
+  toolObj.visible=tool!=='hand'&&!held&&pointer.in&&mode!=='title';if(toolObj.visible){toolObj.position.copy(cursor3);toolObj.position.y+=0.06;
+    if(tool==='knife'){knifeAnim=Math.max(0,knifeAnim-dt*6);toolObj.position.y+=0.02+knifeAnim*0.04-((1-knifeAnim)<0.5?0:0);toolObj.rotation.set(0,0.4,-knifeAnim*0.5)}
+    else if(tool in RATE){toolObj.rotation.set(0,0,pourOn?(tool==='oil'||tool==='dress'?2.0:2.6):0.3);toolObj.position.y+=0.05}else toolObj.rotation.set(0,0,0)}
+  updParts(dt);
+  if(toastT>0){toastT-=dt;if(toastT<=0)$('#toast').classList.remove('show')}
+  if(popT>0){popT-=dt;$('#pop').style.opacity=clamp(popT*2,0,1)}
+  renderer.render(scene,camera);requestAnimationFrame(frame)}
+
+/* ================= tutorial ================= */
+const CHEF=`<svg viewBox="0 0 50 50"><rect width="50" height="50" fill="#f1e4d3"/><path d="M8 50c2-11 9-15 17-15s15 4 17 15z" fill="#fff"/><path d="M22 36h6l-3 5z" fill="#c8692f"/><circle cx="25" cy="25" r="9.5" fill="#f1c9a5"/><path d="M15 17c-4 0-5-6 0-7 1-5 8-6 10-2 3-4 10-2 10 2 5 1 4 7 0 7z" fill="#fff" stroke="#e2d6c6"/><rect x="15" y="16" width="20" height="4" fill="#fff" stroke="#e2d6c6"/><circle cx="21.5" cy="25" r="1.2" fill="#333"/><circle cx="28.5" cy="25" r="1.2" fill="#333"/><path d="M20 29.5q5 -2 10 0" stroke="#6a3a2a" stroke-width="1.6" fill="none"/><path d="M22 31q3 2 6 0" stroke="#7a4a3a" stroke-width="1.1" fill="none"/></svg>`;
+$('#cface').innerHTML=CHEF;
+const arrow=new THREE.Group();{const am=new THREE.MeshBasicMaterial({color:0xff8a2a,depthTest:false,transparent:true});const c=new THREE.Mesh(new THREE.ConeGeometry(0.03,0.07,16),am);c.rotation.x=Math.PI;c.renderOrder=30;arrow.add(c);const r=new THREE.Mesh(new THREE.TorusGeometry(0.06,0.006,8,32),new THREE.MeshBasicMaterial({color:0xff8a2a,depthTest:false,transparent:true,opacity:.8}));r.rotation.x=Math.PI/2;r.renderOrder=30;arrow.add(r);arrow.userData.ring=r;arrow.userData.cone=c}
+arrow.visible=false;scene.add(arrow);
+const matPos=new THREE.Vector3(ST[3].cx-0.05,TOP,0.05),bellPos=new THREE.Vector3(ST[3].cx+0.75,TOP+0.06,0.2);
+const tutEgg=()=>{const e=W().find(i=>i.kind==='fried_egg');return e?e.mesh.position:pan1.pos};
+const srcP=k=>srcObj[k].position;
+const TUT=[
+ {st:2,t:'まずは火をつけよう。左のフライパンの手前にある<b>つまみ</b>をクリック。クリックするたびに「弱火→中火→強火」と強くなるよ。<b>中火</b>にしてね。（強くしすぎたら右クリックで弱くなる）',at:()=>burners[0].kn.position,done:()=>burners[0].h===2},
+ {st:2,tool:'oil',t:'次は油をひこう。下の道具から<b>オイル</b>を選んで、左の<b>フライパンの上で長押し</b>。押している間だけ油が出るよ。カーソルの横の数字が<b>5g</b>くらいになったら離してね。',at:()=>pan1.pos,done:()=>pan1.S.oil>=4},
+ {st:0,tool:'hand',t:'油が温まる間に卵をとりにいこう。道具を<b>手</b>に戻して、食材棚の<b>卵</b>をクリック。卵を1個持てるよ。',at:()=>srcP('egg@0'),done:()=>(held&&held.kind==='egg')||has('fried_egg')},
+ {st:2,t:'卵を持ったまま、<b>左のフライパンをクリック</b>してみて。それだけで卵が<b>パカッと割れて</b>フライパンに入るよ。',at:()=>pan1.pos,done:()=>has('fried_egg'),need:()=>held&&held.kind==='egg',alt:{st:0,t:'あれ、卵を持っていないね。食材棚にもどって<b>卵</b>をクリックして持ってこよう。',at:()=>srcP('egg@0')}},
+ {st:2,tool:'salt',t:'ジュワッ、いい音！ 道具の<b>塩</b>を選んで、<b>卵の上で長押し</b>。カーソルの横の数字が<b>1g</b>くらいになったら離そう。',at:tutEgg,done:()=>has('fried_egg',i=>i.S.salt>=0.6)},
+ {st:2,tool:'pepper',t:'今度は<b>胡椒</b>。同じように卵の上で長押しして、<b>0.5g</b>くらい。',at:tutEgg,done:()=>has('fried_egg',i=>i.S.pepper>=0.3)},
+ {st:2,tool:'hand',t:'あとは焼けるのを待つだけ。道具を<b>手</b>にして<b>卵にマウスを乗せる</b>と、焼き加減のゲージが出るよ。ゲージが<b>緑の枠（半熟）</b>に入るまで待とう。',at:tutEgg,done:()=>has('fried_egg',i=>i.cook>=0.47)},
+ {st:2,t:'半熟になった！ 焼きすぎないように火を止めよう。<b>つまみをクリック</b>して<b>「消」</b>にしてね（中火→強火→消 と回るよ。右クリックなら弱くなる）。',at:()=>burners[0].kn.position,done:()=>burners[0].h===0},
+ {st:3,tool:'hand',t:'盛り付けの準備。盛り付け台の<b>皿の山</b>をクリックして、皿を1枚持とう。',at:()=>srcP('plate@3'),done:()=>(held&&held.kind==='plate')||inD('fried_egg')},
+ {st:2,t:'皿を持ったまま<b>フライパンをクリック</b>。フライパンの中身がまとめて皿に移るよ。',at:()=>pan1.pos,done:()=>inD('fried_egg'),need:()=>held&&held.kind==='plate',alt:{st:3,t:'皿を持っていないね。盛り付け台の<b>皿の山</b>をクリックして持ってこよう。',at:()=>srcP('plate@3')}},
+ {st:3,t:'盛り付け台へ。<b>白い台の上</b>をクリックして、皿を置こう。',at:()=>matPos,done:()=>dishWith('fried_egg').some(d=>d.loc.t==='counter')},
+ {st:3,t:'彩りに<b>パセリ</b>を添えよう。右のパセリをクリックして持ったら、<b>皿の上</b>でもう一度クリック。',at:()=>held&&held.kind==='parsley'?(dishWith('fried_egg')[0]?.mesh.position||matPos):srcP('parsley@3'),done:()=>dishWith('fried_egg').some(d=>garnish(d))},
+ {st:3,t:'完成！ 最後に<b>提供ベル</b>をクリックして、お客さんに出そう。',at:()=>bellPos,done:()=>false},
+];
+
+const TUTS={egg:TUT};
+const IP=k=>{const it=W().find(i=>i.kind===k);return it?it.mesh.position:null};
+const IT=k=>W().find(i=>i.kind===k);
+const inC=(k,c)=>c.items.some(i=>i.kind===k);
+const hk=k=>held&&held.kind===k;
+const upF=b=>b.up===0?b.S:b.S2,dnF=b=>b.up===0?b.S2:b.S;
+const plateOnMat=()=>W().find(i=>i.kind==='plate'&&i.loc.t==='counter'&&Math.abs(i.loc.p.x-ST[3].cx)<1.2);
+const beef=()=>IT('beef');
+TUTS.steak=[
+ {st:0,tool:'hand',t:'ステーキは<b>下ごしらえ→強火で焼く→休ませる</b>の3つが大事。まずは食材棚の<b>牛ステーキ肉</b>をクリックして持とう。',at:()=>srcP('beef@0'),done:()=>!!beef()},
+ {st:1,t:'肉を持ったまま、<b>まな板の上</b>をクリックして置こう。',at:()=>board.pos,done:()=>inC('beef',board)||(beef()&&beef().S.salt>=1.5),need:()=>hk('beef'),alt:{st:0,t:'肉を持っていないね。食材棚の<b>牛ステーキ肉</b>をクリックして持ってこよう。',at:()=>srcP('beef@0')}},
+ {st:1,tool:'salt',t:'下味をつけよう。<b>塩</b>を選んで、<b>肉の上で長押し</b>。<b>2g</b>くらい（カーソルの横の数字を見てね）。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&(upF(b).salt>=1.5||b.S.salt>=1.5&&b.S2.salt>=1.5)}},
+ {st:1,tool:'pepper',t:'次は<b>胡椒</b>を<b>1g</b>くらい。同じように長押し。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&(upF(b).pepper>=0.6||b.S.pepper>=0.6&&b.S2.pepper>=0.6)}},
+ {st:1,tool:'spat',t:'裏にも味をつけるよ。道具の<b>ヘラ</b>を選んで、<b>肉をクリック</b>すると裏返る。（右クリックや F キーでも裏返せるよ）',at:()=>IP('beef'),done:()=>{const b=beef();return b&&dnF(b).salt>=1.5}},
+ {st:1,tool:'salt',t:'裏返った！ こちらの面にも<b>塩2g</b>。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&b.S.salt>=1.5&&b.S2.salt>=1.5}},
+ {st:1,tool:'pepper',t:'そして<b>胡椒1g</b>。これで両面の下ごしらえは完璧。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&b.S.pepper>=0.6&&b.S2.pepper>=0.6}},
+ {st:2,tool:'hand',t:'焼く準備。左の<b>つまみを3回クリック</b>して<b>強火</b>にしよう（弱火→中火→強火）。ステーキは強火で表面をカリッと焼くのがコツ。',at:()=>burners[0].kn.position,done:()=>burners[0].h===3||inC('beef',pan1)},
+ {st:2,t:'フライパンが温まるのを待とう。<b>フライパンにマウスを乗せると温度</b>が見えるよ。<b>200℃</b>をこえたら次へ。',at:()=>pan1.pos,done:()=>pan1.temp>=200||inC('beef',pan1)},
+ {st:1,tool:'hand',t:'熱くなった！ まな板の<b>肉をクリックして持とう</b>。',at:()=>IP('beef'),done:()=>hk('beef')||inC('beef',pan1)},
+ {st:2,t:'肉を持ったまま<b>左のフライパンをクリック</b>。ジューッ！',at:()=>pan1.pos,done:()=>inC('beef',pan1),need:()=>hk('beef'),alt:{st:1,t:'肉を持っていないね。まな板の<b>肉をクリック</b>して持とう。',at:()=>IP('beef')}},
+ {st:2,tool:'hand',t:'焼けるのは<b>下の面だけ</b>。肉にマウスを乗せて「<b>下の面</b>」のゲージを見よう。ゲージが<b>半分</b>くらい（ミディアム）まで焼けるのを待ってね。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&Math.max(...b.side)>=0.55}},
+ {st:2,tool:'spat',t:'いい焼き色！ <b>ヘラ</b>で肉をクリックして<b>裏返そう</b>。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&(b.side[b.up]>=0.5||Math.min(...b.side)>=0.5)}},
+ {st:2,tool:'hand',t:'もう片面も焼こう。肉にマウスを乗せて、いちばん下の「<b>中の焼き加減</b>」が<b>緑の枠（ミディアム）</b>に入るまで待とう。',at:()=>IP('beef'),done:()=>{const b=beef();return b&&(b.side[0]+b.side[1])/2>=0.52&&Math.min(...b.side)>=0.45}},
+ {st:2,t:'焼き上がり！ 火を止めよう。<b>つまみを右クリック</b>するたびに弱くなるよ。<b>「消」</b>にしてね。',at:()=>burners[0].kn.position,done:()=>burners[0].h===0},
+ {st:()=>hk('beef')?1:2,t:'焼いた肉はすぐ切ったり盛ったりせず、<b>少し休ませる</b>と肉汁が落ち着くんだ。肉を持って、<b>まな板の上</b>に置こう。',at:()=>hk('beef')?board.pos:IP('beef'),done:()=>{const b=beef();return b&&!hk('beef')&&!inC('beef',pan1)}},
+ {st:3,tool:'hand',t:'休ませている間に皿の準備。<b>皿の山</b>から皿を取って、<b>白い台の上</b>に置こう。',at:()=>hk('plate')?matPos:srcP('plate@3'),done:()=>!!plateOnMat()||inD('beef')},
+ {st:()=>hk('beef')?3:1,t:'肉を5秒以上休ませたら、まな板の<b>肉を持って</b>、盛り付け台の<b>皿の上</b>でクリックして盛ろう。',at:()=>hk('beef')?(plateOnMat()?.mesh.position||matPos):IP('beef'),done:()=>inD('beef')},
+ {st:3,t:'付け合わせに<b>パセリ</b>を。持って皿の上でクリック。（フライドポテトを添えるともっと高得点！）',at:()=>hk('parsley')?(dishWith('beef')[0]?.mesh.position||matPos):srcP('parsley@3'),done:()=>dishWith('beef').some(d=>garnish(d))},
+ {st:3,t:'完成！ <b>提供ベル</b>で出そう。',at:()=>bellPos,done:()=>false}];
+const pasta=()=>IT('pasta'),garl=()=>IT('garlic');
+TUTS.pasta=[
+ {st:2,tool:'hand',t:'ペペロンチーノは<b>パスタを茹でる</b>のと<b>にんにくオイルを作る</b>のを同時に進めるのがコツ。まずは<b>蛇口</b>をクリックして鍋に水を入れよう。',at:()=>faucetG.position.clone().add(new THREE.Vector3(0.04,0.3,0)),done:()=>pot.water||!!pasta()},
+ {st:2,t:'右の鍋の<b>つまみを3回クリック</b>して<b>強火</b>に。',at:()=>burners[2].kn.position,done:()=>burners[2].h===3||!!pasta()},
+ {st:2,tool:'salt',t:'お湯に<b>塩</b>を入れておくと、パスタにちょうどいい下味がつくよ。<b>鍋の上で塩を長押し</b>して<b>5g</b>。',at:()=>pot.pos,done:()=>pot.S.salt>=4||(pasta()&&pasta().potSalt>=4)},
+ {st:2,tool:'hand',t:'沸くまで待とう。<b>鍋にマウスを乗せると温度</b>が見えるよ。泡がぶくぶく出たら沸騰。',at:()=>pot.pos,done:()=>pot.temp>=99||!!pasta()},
+ {st:0,t:'沸いた！ 食材棚の<b>パスタ</b>をクリックして持とう。',at:()=>srcP('pasta@0'),done:()=>!!pasta()},
+ {st:2,t:'パスタを持ったまま<b>鍋をクリック</b>。茹で始めよう。',at:()=>pot.pos,done:()=>inC('pasta',pot)||(pasta()&&pasta().cook>0.3&&!hk('pasta')),need:()=>hk('pasta'),alt:{st:0,t:'パスタを持っていないね。食材棚の<b>パスタ</b>を持ってこよう。',at:()=>srcP('pasta@0')}},
+ {st:0,tool:'hand',t:'茹でている間に、にんにくの準備。食材棚の<b>にんにく</b>を持とう。（パスタは鍋に入れたままで大丈夫）',at:()=>srcP('garlic@0'),done:()=>!!garl()},
+ {st:1,t:'にんにくを<b>まな板の上</b>に置こう。',at:()=>board.pos,done:()=>inC('garlic',board)||(garl()&&garl().cuts>=4),need:()=>hk('garlic'),alt:{st:0,t:'食材棚の<b>にんにく</b>を持ってこよう。',at:()=>srcP('garlic@0')}},
+ {st:1,tool:'knife',t:'<b>包丁</b>を選んで、にんにくを<b>4回以上クリック</b>。細かいみじん切りにしよう。',at:()=>IP('garlic'),done:()=>garl()&&garl().cuts>=4},
+ {st:2,tool:'oil',t:'左のフライパンに<b>オイル</b>を長押しで<b>15g</b>。いつもより多めだよ。',at:()=>pan1.pos,done:()=>pan1.S.oil>=10},
+ {st:()=>hk('garlic')?2:1,tool:'hand',t:'みじん切りの<b>にんにくを持って</b>、左の<b>フライパン</b>に入れよう。',at:()=>hk('garlic')?pan1.pos:IP('garlic'),done:()=>inC('garlic',pan1)},
+ {st:()=>hk('chili')?2:0,t:'ピリッと辛さを。食材棚の<b>唐辛子</b>を持って、フライパンに入れよう。',at:()=>hk('chili')?pan1.pos:srcP('chili@0'),done:()=>inC('chili',pan1)},
+ {st:2,t:'左の<b>つまみを1回クリック</b>して<b>弱火</b>に。にんにくは焦げやすいから、弱火でじっくり香りを出すよ。',at:()=>burners[0].kn.position,done:()=>burners[0].h===1||(garl()&&garl().cook>=0.4)},
+ {st:2,t:'にんにくにマウスを乗せて、ゲージが<b>緑の枠（きつね色）</b>に入るまで待とう。パスタの茹で具合もときどき見てね。',at:()=>IP('garlic'),done:()=>garl()&&garl().cook>=0.4},
+ {st:2,t:'パスタにマウスを乗せてみて。<b>アルデンテ（緑の枠）</b>になったら、<b>パスタを持って</b>左のフライパンに入れよう。',at:()=>hk('pasta')?pan1.pos:IP('pasta'),done:()=>inC('pasta',pan1)},
+ {st:2,t:'火にかけたまま<b>4秒待つ</b>と、にんにくオイルがパスタに絡むよ（和える）。パスタにマウスを乗せると「和えた時間」が見える。',at:()=>IP('pasta'),done:()=>pasta()&&pasta().toss>=4},
+ {st:2,t:'よく絡んだ！ <b>つまみを右クリック</b>して火を消そう。',at:()=>burners[0].kn.position,done:()=>burners[0].h===0},
+ {st:3,t:'盛り付け台の<b>皿の山</b>から皿を持とう。',at:()=>srcP('plate@3'),done:()=>hk('plate')||inD('pasta')},
+ {st:2,t:'皿を持ったまま<b>フライパンをクリック</b>。パスタもにんにくも唐辛子も、まとめて盛れるよ。',at:()=>pan1.pos,done:()=>inD('pasta'),need:()=>hk('plate'),alt:{st:3,t:'皿を持っていないね。盛り付け台の<b>皿の山</b>をクリック。',at:()=>srcP('plate@3')}},
+ {st:3,t:'盛り付け台の<b>白い台の上</b>をクリックして皿を置こう。',at:()=>matPos,done:()=>dishWith('pasta').some(d=>d.loc.t==='counter')},
+ {st:3,t:'仕上げに<b>パセリ</b>をのせよう。',at:()=>hk('parsley')?(dishWith('pasta')[0]?.mesh.position||matPos):srcP('parsley@3'),done:()=>dishWith('pasta').some(d=>garnish(d))},
+ {st:3,t:'完成！ <b>提供ベル</b>で出そう。',at:()=>bellPos,done:()=>false}];
+const TUTOPT={egg:{y:'半熟',low:false},steak:{d:'ミディアム'},pasta:{}};
+const TUTNAME={egg:'目玉焼き',steak:'ビーフステーキ',pasta:'ペペロンチーノ'};
+let tut=null,tutSig='';
+function startTut(rid='egg'){tut={i:0,rid};if(order){order.opts={...TUTOPT[rid]};order.tut=true}stepsHidden=true;$('#coach').hidden=false;tutSig='';renderOrder()}
+function endTut(finished){if(tut&&finished){G.tutDone=G.tutDone||{};G.tutDone[tut.rid]=true;if(mode==='play')save()}tut=null;$('#coach').hidden=true;arrow.visible=false;stepsHidden=false;document.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));renderOrder()}
+$('#cskip').onclick=()=>{endTut(true);toast('チュートリアルをやめました（タイトルからいつでもできます）')};
+function tutFrame(dt){const L=TUTS[tut.rid];let adv=false;while(tut.i<L.length-1&&L[tut.i].done()){tut.i++;adv=true}
+  if(adv){sfx.win();const c=$('#coach');c.classList.remove('good');void c.offsetWidth;c.classList.add('good')}
+  let s=L[tut.i];let txt=s.t,at=s.at;let st=typeof s.st==='function'?s.st():s.st,tl=s.tool;
+  if(s.need&&!s.done()&&!s.need()){txt=s.alt.t;at=s.alt.at;st=s.alt.st;tl='hand'}
+  let now='',hlTab=-1,hlTool=null;
+  if(st!=null&&station!==st){now=`→ まず画面下の「${ST[st].n}」タブをクリック（キー ${st+1}）`;hlTab=st}
+  else if(tl&&tool!==tl&&!held){const T_=TOOLS.find(x=>x[0]===tl);now=`→ 画面下の道具「${T_[1]}」をクリック（キー ${T_[2]}）`;hlTool=tl}
+  const sig=tut.rid+tut.i+'|'+txt+'|'+now;if(sig!==tutSig){tutSig=sig;$('#cstep').textContent=`${TUTNAME[tut.rid]} ${tut.i+1} / ${L.length}`;$('#ctext').innerHTML=txt;$('#cnow').textContent=now}
+  [...$('#tabs').children].forEach((b,i)=>b.classList.toggle('hl',i===hlTab));
+  [...$('#tools').children].forEach(b=>b.classList.toggle('hl',!!hlTool&&b.dataset.k===hlTool));
+  const p=hlTab<0&&at?at():null;arrow.visible=!!p;if(p){arrow.position.set(p.x,p.y+0.13+Math.sin(T*5)*0.02,p.z);arrow.userData.ring.position.y=-(0.12+Math.sin(T*5)*0.02);const sc=1+Math.sin(T*5)*0.1;arrow.userData.ring.scale.set(sc,sc,sc)}
+  // やさしさ：チュートリアル中は焼けすぎ・茹ですぎにならない
+  for(const e of W()){if(e.kind==='fried_egg'&&e.cook>0.62)e.cook=0.62;if(tut.rid==='steak'&&e.kind==='beef'){e.side[0]=Math.min(e.side[0],0.63);e.side[1]=Math.min(e.side[1],0.63)}
+    if(tut.rid==='pasta'){if(e.kind==='pasta'&&e.cook>0.84)e.cook=0.84;if(e.kind==='garlic'&&e.cook>0.7)e.cook=0.7}}}
+window.__ck={hitAt(x,y){ndc.set(x,y);ray.setFromCamera(ndc,camera);const roots=[...picks];const hs=ray.intersectObjects(roots,true);return hs.slice(0,4).map(h=>{let o=h.object;while(o&&!o.userData.ref)o=o.parent;return (o?JSON.stringify(o.userData.ref.t+(o.userData.ref.c?o.userData.ref.c.kind:"")+(o.userData.ref.k||"")):"none")+" "+h.object.type+" d="+h.distance.toFixed(2)})},get tut(){return tut},TUTS,startTut,tutFrame,get tool(){return tool},get station(){return station},flip,camera,scene,get G(){return G},get order(){return order},items,conts,burners,pot,fryer,pan1,pan2,board,newItem,putCont,putDish,putCounter,scoreOf,serve,goStation,setTool,hold,R,RID,get T(){return T},set T(v){T=v},sim,startPractice,get held(){return held}};
+$('#load').remove();
+renderTabs();renderTools();renderTitle();$('#title').hidden=false;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
