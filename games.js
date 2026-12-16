@@ -62,7 +62,7 @@ window.GAMES = [
   // ---- komasauna ----
   { id: "komasauna", title: "コロコロめいきゅう", author: "komasauna", date: "2026-12-15 16:18", description: "暗い3D迷路からボールを転がして脱出。かげから逃げて、カギを集めよう。矢印/WASDで移動、Spaceでダッシュ。音あり" },
   { id: "komasauna-2", title: "ボールふえるブロック", author: "komasauna", date: "2026-12-15 18:39", description: "ブロックを壊してボールをどんどん増やすブロック崩し。金色のボールを落とさないで！スマホは指で左右にドラッグ、PCはマウスか ← →、Bでボム。音あり" },
-  { id: "komasauna-3", title: "座りたすぎる山手線", author: "komasauna", date: "2026-12-16 16:11", updated: "2026-12-16 16:21", description: "満員の山手線で、次の駅で降りそうな人を推理してその前に立とう。座れたら勝ち。イージー・ノーマル・ハードの3モード、全30駅。クリック・タップで遊べる。音あり" },
+  { id: "komasauna-3", title: "座りたすぎる山手線", author: "komasauna", date: "2026-12-16 16:11", updated: "2026-12-16 16:40", description: "満員の山手線で、乗客の持ち物と素振りから次の駅で降りる人を推理して、その前に立とう。座れたら勝ち。イージー・ノーマル・ハードの3モード、全30駅。クリック・タップで遊べる。音あり" },
 
   // ---- stevenfridley42-tech ----
   { id: "stevenfridley42-tech", title: "僕の夏休み ― 永遠オリーブ地獄編 ―", author: "stevenfridley42-tech", date: "2026-11-12 14:53", description: "小豆島のオリーブ農園で夏休みを過ごす一人称3D。バスで島をめぐり、観光スタンプを集める。PC版 Chrome / Edge 向け。音あり" },
