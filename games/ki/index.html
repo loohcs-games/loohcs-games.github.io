@@ -228,7 +228,7 @@ function resize(){
   front=[];for(let i=0;i<150;i++)front.push({x:(R()*2-1)*XR,y:H+8,h:(40+R()*95)*H/800,ln:(R()-.5)*30,ph:R()*6.283,c:R()*3|0,w:2+R()*2.5});
   flowers=[0,1,2].map(s=>{const a=[];for(let i=0;i<[170,70,90][s];i++){const d=Math.pow(R(),1.3);
     a.push({x:(R()*2-1)*XR,y:groundY+6+d*(H-groundY)*.95,r:(1.2+R()*1.6)*(.5+1.2*d)*H/800,c:R()*3|0})}return a});
-  stars=[];for(let i=0;i<170;i++)stars.push({x:R(),y:Math.pow(R(),1.3)*.95,r:.5+R()*1.3,ph:R()*6.283});
+  mkStars();
   if(!clouds.length)for(let i=0;i<7;i++){const hi=i<3,y=hi?.1+i*.11+R()*.05:.4+(i-3)*.1+R()*.06;clouds.push({x:((i*.618+R()*.12)%1)*1.4,y,s:hi?1.25+R()*.6:1.15-(y-.4)*1.5+R()*.2,v:(hi?.003:.0045)+R()*.002,k:i%3+(hi?3:0)})};
   grove=[mkGrove(.2,4.2,hz+H*.025,H*.032,26,5,11),mkGrove(.45,8.8,hz+H*.07,H*.03,60,9,23)];
   fire=[];for(let i=0;i<34;i++)fire.push({x:(R()*2-1),y:R(),ph:R()*6.283,sp:.3+R()*.6});
@@ -251,6 +251,31 @@ function mkGrove(par,s,y0,amp,step,size,seed){const P=new Path2D(),R=rng(seed*91
     else{const cy=y-h;blob(x,cy,r*.62);const n=9;for(let i=0;i<n;i++){const a=i/n*6.283+R()*.5,d=r*(.5+R()*.18);blob(x+Math.cos(a)*d*w,cy+Math.sin(a)*d*.78,r*(.26+R()*.16))}
       for(let i=0;i<20;i++){const a=R()*6.283,d=r*(.82+R()*.16);blob(x+Math.cos(a)*d*w,cy+Math.sin(a)*d*.8,r*(.05+R()*.08))}}}
   return P}
+/* 星：暗いものほど多く、明るいものはごくわずか。暗い星と天の川は1枚に描いておき、明るい星だけ毎回描く */
+let starCv=null,milky=null;
+const bandC=y=>.93-.42*y+.05*Math.sin(y*4),bandD=(x,y)=>Math.exp(-(((x-bandC(y))/.13)**2));
+function mkStars(){const R=rng(1207),fb=mkFbm(rng(88)),w=Math.ceil(W*DPR),h=Math.ceil(hz*DPR);
+  if(!milky){const mw=360,mh=220;milky=document.createElement('canvas');milky.width=mw;milky.height=mh;const x=milky.getContext('2d'),im=x.createImageData(mw,mh);
+    for(let b=0;b<mh;b++)for(let a=0;a<mw;a++){const u=a/mw,v=b/mh,n=fb(u*7,v*6,5),d=fb(u*11+30,v*8+9,5),c=Math.exp(-(((u-bandC(v)-.02*(n-.5))/.035)**2));
+      const q=bandD(u,v)*clamp((n-.25)*1.7)*(1-c*smooth((d-.42)/.2)*.75)*(1-smooth((v-.55)/.42)),o=(b*mw+a)*4;
+      im.data[o]=176+40*n;im.data[o+1]=176+14*n;im.data[o+2]=236;im.data[o+3]=255*clamp(q*.3)}
+    x.putImageData(im,0,0)}
+  starCv=document.createElement('canvas');starCv.width=w;starCv.height=h;const x=starCv.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(milky,0,0,w,h);x.scale(DPR,DPR);
+  const tone=()=>{const q=R();return q<.18?[255,226,196]:q<.45?[255,247,232]:q<.8?[232,238,255]:[196,212,255]};
+  const n=Math.round(clamp(W*hz/520,500,2600));stars=[];
+  for(let i=0;i<n;i++){let u,v,k=0;do{u=R();v=R()*.98;k++}while(k<6&&R()>.2+.55*bandD(u,v)+.75*Math.max(0,fb(u*6+3,v*5+60,3)-.42)*2);
+    const m=Math.pow(R(),5),low=1-smooth((v-.5)/.48)*.85; // m：明るさ。0 に近いものが大半
+    x.fillStyle=css(tone(),(.1+.3*R()+.55*m)*low);x.beginPath();x.arc(u*W,v*hz,.32+.16*R()+.5*m,0,6.2832);x.fill()}
+  for(let i=0;i<15;i++){const v=Math.pow(R(),1.2)*.72;stars.push({x:R(),y:v,r:i<3?1.25+R()*.2:.75+R()*.35,c:tone(),a:(i<3?1:.8)*(1-v*.4),ph:R()*6.283,v:.5+R()*.9})}}
+/* 月：にじんだ濃淡だけをつけた円。ふちはほんの少し暗い */
+let moonCv=null;
+function mkMoon(){const n=256,fb=mkFbm(rng(19)),c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);
+  const sea=[[-.34,-.36,.34],[.02,-.3,.25],[.3,-.12,.25],[-.5,.06,.3],[-.2,.26,.2],[.5,.12,.14]];
+  for(let b=0;b<n;b++)for(let a=0;a<n;a++){const u=(a+.5)/n*2.04-1.02,v=(b+.5)/n*2.04-1.02,d=Math.hypot(u,v),o=(b*n+a)*4;
+    const wx=u+(fb(u*2.4+9,v*2.4+9,4)-.5)*.42,wy=v+(fb(u*2.4+40,v*2.4+4,4)-.5)*.42;let m=0;for(const q of sea)m=Math.max(m,1-smooth((Math.hypot(wx-q[0],wy-q[1])/q[2]-.45)/.85));
+    const t=fb(u*6+20,v*6+20,5)-.5,k=1-.17*m*(.8+t)+t*.05-.1*Math.pow(clamp(d),5);
+    im.data[o]=255*Math.min(1,k);im.data[o+1]=251*Math.min(1,k+.004);im.data[o+2]=233*Math.min(1,k+.045*m);im.data[o+3]=255*clamp((1-d)*n*.45)}
+  x.putImageData(im,0,0);moonCv=c}
 /* 空 */
 const NIGHT=['#070a34','#141a62','#2c2a86',[.38,.46,.80],1,'#2c3272','#141a4a'];
 const KF=[[0,...NIGHT],[4.6,...NIGHT],
@@ -278,11 +303,13 @@ const FLOW=[[[255,255,255],[255,226,60],[255,130,190]],[[255,255,240],[255,240,9
 
 /* 雲：ノイズで濃さを作り、左右それぞれの光が雲の中をどれだけ通るかを先に計算しておく */
 const CW=640,CH=240,cloudSpr=[];
-function mkCloud(seed,thin){
-  const R=rng(seed),P=new Float32Array(65536);for(let i=0;i<65536;i++)P[i]=R();
+function mkFbm(R){
+  const P=new Float32Array(65536);for(let i=0;i<65536;i++)P[i]=R();
   const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
     const a=P[(j&255)<<8|i&255],b=P[(j&255)<<8|i+1&255],c=P[(j+1&255)<<8|i&255],d=P[(j+1&255)<<8|i+1&255];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
-  const fbm=(x,y,n)=>{let s=0,a=.5,t=0;for(let i=0;i<n;i++){s+=a*noise(x,y);t+=a;a*=.5;x=x*2.03+17.1;y=y*2.03+9.7}return s/t};
+  return(x,y,n)=>{let s=0,a=.5,t=0;for(let i=0;i<n;i++){s+=a*noise(x,y);t+=a;a*=.5;x=x*2.03+17.1;y=y*2.03+9.7}return s/t};}
+function mkCloud(seed,thin){
+  const R=rng(seed),fbm=mkFbm(R);
   const D=new Float32Array(CW*CH),puffs=[];
   if(!thin){const n=5+(R()*3|0);for(let i=0;i<n;i++){const u=(i+.5+(R()-.5)*.7)/n,h=Math.pow(Math.sin(Math.PI*u),.8);puffs.push([.2+.6*u,.72-.15*h*(.3+R()),.07+.06*h+R()*.03,.1+.2*h*(.45+R()*.7)])}}
   for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const u=x/CW,v=y/CH;let d;
@@ -610,7 +637,11 @@ function render(T,dt){
   let gr=ctx.createLinearGradient(0,0,0,hz+H*.06);gr.addColorStop(0,css(sk.top));gr.addColorStop(.6,css(sk.mid));gr.addColorStop(1,css(sk.bot));
   ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
   const mq=(((h-18)%24)+24)%24/12,moonX=mq<=1?lerp(.12,.88,mq)*W:-999,moonY=hz-Math.sin(Math.PI*mq)*hz*.78;
-  if(sk.star>.02){ctx.fillStyle='#fff';for(const s of stars){if(Math.hypot(s.x*W-moonX,s.y*hz-moonY)<Math.min(W,H)*.03+s.r+1)continue;ctx.globalAlpha=sk.star*(s.ph<1.3?.6+.4*Math.sin(T*.4+s.ph*9):.55+.4*s.r/1.8);ctx.beginPath();ctx.arc(s.x*W,s.y*hz,s.r,0,6.2832);ctx.fill()}ctx.globalAlpha=1}
+  if(sk.star>.02){ctx.save();ctx.beginPath();ctx.rect(0,0,W,hz);ctx.arc(moonX,moonY,Math.min(W,H)*.03,0,6.2832);ctx.clip('evenodd');
+    ctx.globalAlpha=sk.star*sk.star;ctx.drawImage(starCv,0,0,W,hz);
+    for(const q of stars){const x=q.x*W,y=q.y*hz,nr=clamp(Math.hypot(x-moonX,y-moonY)/(Math.min(W,H)*.2)),a=sk.star*q.a*(.35+.65*nr)*(.86+.14*Math.sin(T*q.v+q.ph)),g=glint(q.c);
+      ctx.globalAlpha=a*.3;const R=q.r*5;ctx.drawImage(g,x-R,y-R,R*2,R*2);ctx.globalAlpha=a;ctx.fillStyle=css(mix(q.c,[255,255,255],.5));ctx.beginPath();ctx.arc(x,y,q.r,0,6.2832);ctx.fill()}
+    ctx.restore()}
   const M=Math.min(W,H);
   {const sd=(h-6)/12;if(sd>-.08&&sd<1.08){const sx=lerp(.08,.92,sd)*W,el=Math.sin(Math.PI*sd),sy=hz+H*.03-el*hz*.82,low=1-clamp(el*2.2);
      const sc=mix([255,250,220],[255,120,60],low),r=M*(.034+.02*low);
@@ -618,9 +649,8 @@ function render(T,dt){
      gr.addColorStop(0,css(sc,.34));gr.addColorStop(.08,css(sc,.2));gr.addColorStop(.3,css(sc,.07));gr.addColorStop(1,css(sc,0));ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
      ctx.globalCompositeOperation='source-over';ctx.fillStyle=css(mix(sc,[255,255,255],.6*(1-low)));ctx.beginPath();ctx.arc(sx,sy,r,0,6.2832);ctx.fill()}
    const md=(((h-18)%24)+24)%24/12;if(md>=0&&md<=1&&sk.star>.05){const mx=lerp(.12,.88,md)*W,my=hz-Math.sin(Math.PI*md)*hz*.78,r=M*.03;
-     gr=ctx.createRadialGradient(mx,my,r*.5,mx,my,r*7);gr.addColorStop(0,`rgba(200,214,255,${.3*sk.star})`);gr.addColorStop(1,'rgba(200,214,255,0)');
-     ctx.fillStyle=gr;ctx.fillRect(mx-r*7,my-r*7,r*14,r*14);ctx.globalAlpha=sk.star;ctx.fillStyle='#fffbe6';ctx.beginPath();ctx.arc(mx,my,r,0,6.2832);ctx.fill();
-     ctx.fillStyle='rgba(200,200,225,.5)';for(const[a,b,c]of[[-.3,-.2,.22],[.25,.3,.16],[.1,-.45,.12]]){ctx.beginPath();ctx.arc(mx+a*r,my+b*r,c*r,0,6.2832);ctx.fill()}ctx.globalAlpha=1}}
+     gr=ctx.createRadialGradient(mx,my,r*.8,mx,my,r*13);for(let i=0;i<=10;i++){const q=i/10;gr.addColorStop(q,`rgba(190,206,255,${(.34*Math.exp(-q*5.2)*(1-q)*sk.star).toFixed(4)})`)}
+     ctx.fillStyle=gr;ctx.fillRect(mx-r*13,my-r*13,r*26,r*26);if(!moonCv)mkMoon();ctx.globalAlpha=sk.star;ctx.drawImage(moonCv,mx-r*1.02,my-r*1.02,r*2.04,r*2.04);ctx.globalAlpha=1}}
   // 鳥
   if(dayA>.3){const bt=(T%47)/47;if(bt<.5){const bx=lerp(-.1,1.1,bt*2)*W,by=hz*(.3+.1*Math.sin(bt*9));ctx.strokeStyle=css(mix(sk.top,[20,20,60],.7),.7);ctx.lineWidth=1.3;ctx.beginPath();
     for(let i=0;i<5;i++){const x=bx-i*22+(i%2)*9,y=by+(i%3)*11+i*3,f=Math.sin(T*7+i)*4;ctx.moveTo(x-7,y-f);ctx.quadraticCurveTo(x-3,y-2,x,y);ctx.quadraticCurveTo(x+3,y-2,x+7,y-f)}ctx.stroke()}}
@@ -628,7 +658,7 @@ function render(T,dt){
   for(const c of clouds){const sp=cloudSpr[c.k];tintCloud(sp,sk);const w=(300*c.s+90)*Math.max(.7,W/1280),x=((c.x+T*c.v*.4)%1.4-.2)*W-w/2;
     ctx.globalAlpha=sp.thin?.62:.94;ctx.drawImage(sp.tint,x,c.y*hz-w*.2,w,w*CH/CW)}ctx.globalAlpha=1;
   // 遠景
-  hill(.06,1.7,hz-H*.075,H*.085,lit(mix(se.far,sk.bot,.42),1.02));
+  hill(.06,1.7,hz-H*.075,H*.085,css(mix(litv(mix(se.far,sk.bot,.42),1.02),[sk.bot[0]*.74,sk.bot[1]*.95,sk.bot[2]*.86],.8*night*sk.star)));
   layer(.1);gr=ctx.createLinearGradient(0,hz-H*.02,0,hz+H*.09);gr.addColorStop(0,css(mix(sk.bot,sk.mid,.2)));gr.addColorStop(1,css(mix(sk.mid,sk.top,.5)));
   ctx.fillStyle=gr;ctx.fillRect(camX*.1-W,hz-H*.02,W*2,H*4);
   // 水面の光：輪郭のない光の粒を横にのばして重ね、ゆっくりまたたかせる
