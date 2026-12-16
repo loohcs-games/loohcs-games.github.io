@@ -21,51 +21,13 @@
   footer { text-align:center; padding: 32px 16px; font-size:13px; color:#888; }
   footer a { color:inherit; }
   .empty { grid-column: 1 / -1; text-align:center; color:#888; }
-  /* みんなで100本：1マスが1本。題名の頭の1字が入り、押すと遊べる */
-  #goal { max-width: 960px; margin: 20px auto 8px; padding: 0 16px; }
+  /* 目標100本の進みぐあい */
+  #goal { max-width:960px; margin:16px auto 4px; padding:0 16px; }
   #goal[hidden] { display:none; }
-  .goal-box { position:relative; background:var(--card); border:1px solid var(--line); border-radius:12px; padding: 20px 24px 16px; }
-  .goal-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap: 4px 24px; margin-bottom:16px; }
-  .goal-count { margin:0; display:flex; align-items:baseline; font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; font-weight:600; }
-  .goal-count b { font-size: 88px; line-height:.95; letter-spacing:-.03em; font-variant-numeric: tabular-nums lining-nums; }
-  .goal-count span { font-size:22px; color:#666; margin-left:10px; }
-  .goal-side { text-align:right; }
-  .goal-left { margin:0; font-size:26px; font-weight:700; color:var(--accent); line-height:1.3; }
-  .goal-rate { margin:2px 0 0; font-size:15px; color:#555; font-variant-numeric: tabular-nums; }
-  .goal-grid { display:grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap:4px; }
-  .goal-grid a { position:relative; aspect-ratio:1; display:flex; align-items:center; justify-content:center; border-radius:4px; text-decoration:none;
-    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; font-weight:600; font-size:21px; line-height:1; }
-  .goal-grid .on { background:var(--c); color:var(--ink); transition: transform .12s; }
-  .goal-grid .on:hover, .goal-grid .on:focus-visible { transform: scale(1.22); z-index:2; box-shadow:0 3px 10px rgba(40,20,0,.3); }
-  .goal-grid a:focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
-  .goal-grid .off { border:1.5px dashed #c9a227; color:#80640c; font-family:inherit; font-weight:400; font-size:13px; font-variant-numeric: tabular-nums; }
-  .goal-grid .next { border:2px solid var(--accent); color:var(--accent); font-weight:700; }
-  .goal-foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 20px; margin-top:12px; font-size:14px; line-height:1.5; color:#555; }
-  .goal-foot p { margin:0; }
-  #goal-say { flex:1 1 300px; min-height:1.5em; overflow-wrap:anywhere; }
-  .goal-done .goal-box { border-color:#d9a514; box-shadow:0 0 0 3px #f7dc83; }
-  .goal-again { margin-top:6px; padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
-  .goal-again:focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
-  #goal-sky { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:10; }
-  @media (prefers-reduced-motion: no-preference) {
-    .goal-grid .in { animation: goal-in .4s cubic-bezier(.2,1.5,.5,1) backwards; animation-delay: var(--d); }
-    .goal-grid .fresh { animation: goal-fresh .8s cubic-bezier(.2,1.3,.5,1) backwards; animation-delay: var(--d); }
-    .goal-grid .next { animation: goal-next 2.4s ease-in-out infinite; }
-    @keyframes goal-in { from { opacity:0; transform:scale(.4); } }
-    @keyframes goal-fresh { 0% { opacity:0; transform:scale(2.6); } 45% { opacity:1; transform:scale(.92); box-shadow:0 0 0 0 rgba(192,57,43,.7); } 100% { box-shadow:0 0 0 16px rgba(192,57,43,0); } }
-    @keyframes goal-next { 50% { background:#fbe3dd; } }
-  }
-  @media (max-width: 640px) {
-    .goal-box { padding:16px 14px 14px; }
-    .goal-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-    .goal-count b { font-size:68px; }
-    .goal-count span { font-size:17px; margin-left:6px; }
-    .goal-left { font-size:20px; }
-    .goal-rate { font-size:14px; }
-    .goal-grid a { font-size:18px; }
-    .goal-grid .off { font-size:11px; }
-    .goal-done .goal-side { text-align:left; }
-  }
+  .goal-row { display:flex; align-items:baseline; justify-content:space-between; margin:0 0 8px; font-size:15px; color:#555; font-variant-numeric:tabular-nums; }
+  .goal-row b { font-size:32px; line-height:1; color:var(--fg); margin-right:6px; }
+  .goal-bar { height:12px; border-radius:6px; background:#e4dfd0; overflow:hidden; }
+  .goal-bar div { height:100%; border-radius:6px; background:var(--accent); }
 </style>
 </head>
 <body>
@@ -73,7 +35,10 @@
   <h1>Loohcs高等学院ゲーム大全</h1>
   <p>開発ゼミで作ったゲームを集めたページ。カードを押すと遊べる。</p>
 </header>
-<section id="goal" aria-label="みんなで100本" hidden></section>
+<section id="goal" hidden>
+  <p class="goal-row"><span><b id="goal-n"></b>本 ／ 目標 <span id="goal-max"></span>本</span><span id="goal-rate"></span></p>
+  <div class="goal-bar" aria-hidden="true"><div id="goal-fill"></div></div>
+</section>
 <main id="list"><p class="empty">読み込み中…</p></main>
 <footer>
   載せ方は <a href="https://github.com/loohcs-games/loohcs-games.github.io">GitHub のリポジトリ</a> の howto.md にある。
@@ -135,200 +100,17 @@
 })();
 </script>
 <script>
-// みんなで100本。games.js の行を数えるだけなので、ゲームが増えれば勝手に進む（ここは直さなくてよい）。
-// 確認用：?n=100 を付けて開くと、100本になったときの画面が見られる（「見本」と出る。記録は残さない）
+// 目標100本の進みぐあい。games.js の行から数えるので、ゲームが増えれば自動で進む
 (function () {
   var GOAL = 100;
-  var HOWTO = 'https://github.com/loohcs-games/loohcs-games.github.io/blob/main/howto.md';
-  var KEY = 'taizen.goal';
-  var root = document.getElementById('goal');
   if (!Array.isArray(window.GAMES)) return;
-
-  // 下のカードと同じ条件で数える。出た順（日時の無い行は最後）に 1本め、2本め…
-  var used = {};
-  var games = window.GAMES.filter(function (g) {
-    if (!g || !g.id || !/^[a-z0-9-]+$/i.test(g.id) || used['_' + g.id]) return false;
-    return (used['_' + g.id] = true);
-  }).map(function (g, i) { return { g: g, i: i, d: typeof g.date === 'string' ? g.date : '9999' }; })
-    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i; })
-    .map(function (x) { return x.g; });
-
-  var want = /[?&]n=(\d{1,3})(?:&|$)/.exec(location.search);
-  var sample = !!want;
-  if (sample) {
-    games = games.slice(0, +want[1]);
-    while (games.length < +want[1]) games.push({ id: '', title: '？', author: '' });
-  }
-  var n = games.length, left = GOAL - n, done = left <= 0;
-  var still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden;
-
-  // 前に見たときからふえた分を知らせる。この端末の中だけの記録
-  var old = null;
-  if (!sample) {
-    try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!old || !Array.isArray(old.ids)) old = null;
-  }
-  var fresh = old ? games.filter(function (g) { return old.ids.indexOf(g.id) < 0; }) : [];
-  function remember(party) {
-    if (sample) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ ids: games.map(function (g) { return g.id; }), party: party })); } catch (e) {}
-  }
-
-  function el(tag, cls, text, parent) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    if (parent) parent.appendChild(e);
-    return e;
-  }
-  function initial(t) {
-    var m = /[\p{L}\p{N}？]/u.exec(t || '');
-    return m ? m[0].toUpperCase() : '・';
-  }
-  // 1本めの夜の色から、100本めの朝の色へ
-  var DAWN = [[38, 48, 98], [98, 58, 122], [174, 54, 88], [214, 84, 48], [238, 152, 48], [250, 208, 80]];
-  function dawn(i) {
-    var t = Math.min(1, i / (GOAL - 1)) * (DAWN.length - 1), k = Math.min(DAWN.length - 2, Math.floor(t)), f = t - k;
-    return DAWN[k].map(function (v, j) { return Math.round(v + (DAWN[k + 1][j] - v) * f); });
-  }
-  function ink(c) {
-    var l = c.map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
-    return .2126 * l[0] + .7152 * l[1] + .0722 * l[2] > .19 ? '#2a1600' : '#fff';
-  }
-
-  root.hidden = false;
-  if (done) root.className = 'goal-done';
-  var box = el('div', 'goal-box', null, root);
-  var head = el('div', 'goal-head', null, box);
-  var count = el('p', 'goal-count', null, head);
-  count.setAttribute('aria-label', '公開中のゲーム ' + n + '本、目標 ' + GOAL + '本');
-  var num = el('b', '', n, count);
-  el('span', '', '／ ' + GOAL + '本', count);
-  var side = el('div', 'goal-side', null, head);
-  el('p', 'goal-left', done ? 'みんなで' + GOAL + '本、達成！' : left === 1 ? 'つぎの1本で、' + GOAL + '本' : 'あと' + left + '本', side);
-  el('p', 'goal-rate', '達成率 ' + Math.floor(n / GOAL * 100) + '%' + (sample ? '（見本）' : ''), side);
-
-  var grid = el('div', 'goal-grid', null, box);
-  var foot = el('div', 'goal-foot', null, box);
-  var say = el('p', '', null, foot);
-  say.id = 'goal-say';
-  var cells = [];
-  for (var i = 0; i < Math.max(GOAL, n); i++) (function (i) {
-    var a = el('a', '', null, grid), g = games[i], text;
-    if (g) {
-      var c = dawn(i), f = fresh.indexOf(g);
-      a.className = 'on' + (still ? '' : f >= 0 ? ' fresh' : old ? '' : ' in');
-      a.style.setProperty('--c', 'rgb(' + c + ')');
-      a.style.setProperty('--ink', ink(c));
-      a.style.setProperty('--d', (f >= 0 ? 400 + f * Math.min(220, 2400 / fresh.length) : i * 12) + 'ms');
-      a.textContent = initial(g.title || g.id);
-      if (g.id) a.href = 'games/' + g.id + '/';
-      text = (i + 1) + '本め　' + (g.title || g.id) + (g.author ? '（' + g.author + '）' : '');
-    } else {
-      a.className = 'off' + (i === n ? ' next' : '');
-      a.textContent = i + 1;
-      a.href = HOWTO;
-      text = (i + 1) + '本めは、まだ空いている。載せ方を見る';
-    }
-    a.setAttribute('aria-label', text);
-    a.tabIndex = i ? -1 : 0;
-    a.addEventListener('mouseenter', function () { say.textContent = text; });
-    a.addEventListener('focus', function () { say.textContent = text; });
-    cells.push(a);
-  })(i);
-
-  var hundredth = done && games[GOAL - 1];
-  var idle = fresh.length ? '前に見たときから、' + fresh.length + '本ふえた'
-    : hundredth && hundredth.id ? GOAL + '本めは「' + (hundredth.title || hundredth.id) + '」' : 'マスを押すと、そのゲームで遊べる';
-  say.textContent = idle;
-  grid.addEventListener('mouseleave', function () { say.textContent = idle; });
-
-  var week = games.filter(function (g) {
-    var t = typeof g.date === 'string' ? Date.parse(g.date.replace(' ', 'T') + ':00+09:00') : NaN;
-    return Date.now() - t < 7 * 864e5;
-  }).length;
-  if (week) el('p', '', 'この7日で ' + week + '本', foot);
-
-  // Tab で入るのは1か所だけ。中は矢印キーで動く
-  grid.addEventListener('keydown', function (e) {
-    var at = cells.indexOf(document.activeElement);
-    var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
-    if (at < 0 || !step || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    var to = cells[at + step];
-    if (!to) return;
-    cells[at].tabIndex = -1; to.tabIndex = 0; to.focus();
-  });
-
-  // 数字を、はじめては 0 から、次からは前に見た数から進める
-  var from = old ? n - fresh.length : 0;
-  if (!still && from < n) {
-    var t0 = performance.now(), wait = old ? 400 : 0, span = old ? Math.min(2400, fresh.length * 220) : n * 12 + 200;
-    num.textContent = from;
-    (function tick() {
-      var k = Math.max(0, Math.min(1, (performance.now() - t0 - wait) / span));
-      num.textContent = Math.round(from + (n - from) * k);
-      if (k < 1) requestAnimationFrame(tick);
-    })();
-  }
-
-  // 達成のお祝い：100マスの字が盤から飛び立って、降ってくる
-  var flying = false;
-  function party() {
-    if (flying || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    flying = true;
-    var cv = el('canvas', '', null, document.body), x = cv.getContext('2d');
-    cv.id = 'goal-sky';
-    cv.setAttribute('aria-hidden', 'true');
-    var W = innerWidth, H = innerHeight, r = Math.min(2, devicePixelRatio || 1);
-    cv.width = W * r; cv.height = H * r;
-    var bits = [];
-    cells.forEach(function (a, i) {
-      var b = a.getBoundingClientRect(), s = getComputedStyle(a), cx = b.left + b.width / 2, cy = Math.min(H + 20, b.top + b.height / 2);
-      for (var k = 0; k < 5; k++) bits.push({
-        x: cx, y: cy, at: i * 11 + k * 60, vx: (Math.random() - .5) * (k ? 760 : 520), vy: -(520 + Math.random() * 620) * Math.max(.8, Math.min(1.2, H / 800)),
-        a: 0, va: (Math.random() - .5) * 9, p: Math.random() * 6, size: k ? 5 + Math.random() * 6 : b.width * 1.05,
-        ch: k ? '' : a.textContent, bg: s.backgroundColor, ink: s.color
-      });
-    });
-    var start = performance.now(), last = start;
-    (function frame(now) {
-      var dt = Math.min(.034, Math.max(0, (now - last) / 1000)), alive = false;
-      last = now;
-      x.setTransform(r, 0, 0, r, 0, 0);
-      x.clearRect(0, 0, W, H);
-      x.textAlign = 'center'; x.textBaseline = 'middle';
-      bits.forEach(function (b) {
-        if (b.y > H + 60 && b.vy > 0) return;
-        alive = true;
-        if (now - start < b.at) return;
-        b.vy = Math.min(b.ch ? 300 : 190, b.vy + 820 * dt);
-        b.vx *= 1 - .9 * dt;
-        b.x += (b.vx + Math.sin(now / 350 + b.p) * 40) * dt; b.y += b.vy * dt; b.a += b.va * dt;
-        x.save();
-        x.translate(b.x, b.y); x.rotate(b.ch ? Math.sin(b.a) * .6 : b.a);
-        if (!b.ch) x.scale(1, Math.cos(now / 160 + b.p));
-        x.fillStyle = b.bg;
-        x.fillRect(-b.size / 2, -b.size / 2, b.size, b.ch ? b.size : b.size * .6);
-        if (b.ch) {
-          x.fillStyle = b.ink;
-          x.font = '600 ' + b.size * .55 + 'px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif';
-          x.fillText(b.ch, 0, 0);
-        }
-        x.restore();
-      });
-      if (alive && now - start < 15000) requestAnimationFrame(frame);
-      else { cv.remove(); flying = false; }
-    })(start);
-  }
-  if (done) {
-    var again = el('button', 'goal-again', 'もう一度お祝い', side);
-    again.type = 'button';
-    again.addEventListener('click', party);
-    if (!(old && old.party)) setTimeout(party, still ? 0 : old ? 900 + Math.min(2400, fresh.length * 220) : n * 12 + 500);
-  }
-  remember(done);
+  var n = window.GAMES.filter(function (g) { return g && g.id && /^[a-z0-9-]+$/i.test(g.id); }).length;
+  var rate = Math.floor(n / GOAL * 100);
+  document.getElementById('goal-n').textContent = n;
+  document.getElementById('goal-max').textContent = GOAL;
+  document.getElementById('goal-rate').textContent = '達成率 ' + rate + '%';
+  document.getElementById('goal-fill').style.width = Math.min(100, rate) + '%';
+  document.getElementById('goal').hidden = false;
 })();
 </script>
 </body>
