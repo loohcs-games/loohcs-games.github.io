@@ -363,6 +363,7 @@ function buildSpots(){
   for(const h of OPEN_HOUSES){ if(h.spot) spots.push({x:h.spot[0],y:h.groundY+0.06,z:h.spot[1],minR:1}); if(h.table) spots.push({x:h.table.x,y:h.table.y,z:h.table.z,minR:0}); }
   for(const [x,y,z,r] of [[TW.x+1,TW.top,TW.z,2],[WM.x+1,WM.y+12.5,WM.z,2],[LH.x,LH.top,LH.z+1.2,2],[ISLE.x,ISLE.top,ISLE.z,3],[BAL.x,BAL.top,BAL.z,3],[PIER.x,PIER.y,PIER.z1-3,1],[SPRING.x+2,SPRING.y+0.2,SPRING.z+5,1],[ISLE.x+2,gh(ISLE.x+2,ISLE.z+3),ISLE.z+3,1]])
     spots.push({x,y,z,minR:r});
+  if(typeof AREA_SPOTS!=='undefined') for(const [x,y,z,r] of AREA_SPOTS) spots.push({x,y,z,minR:r||0});
   for(let i=0;i<900&&spots.length<170+NSIZE*4;i++){ const x=RR(-165,165), z=RR(-185,150), h=gh(x,z); if(h<SEA+1||inVillage(x,z)||insideAny(x,z,0.9)) continue; spots.push({x,y:h,z,minR:0}); }
 }
 function seedLoot(){
@@ -885,7 +886,7 @@ B.post=dt=>{
   if(playing&&!CARS.driving) aimAssist(dt,gun);
   updSpectate();
   updHpBars();
-  for(const L of loot){ L.m.rotation.y+=dt*1.5; L.m.position.y=0.55+Math.sin(T*2+L.ph)*0.08; }
+  { const cp=camera.position, far=B.scoped?160:75, f2=far*far; for(const L of loot){ const dx=L.x-cp.x, dz=L.z-cp.z, v=dx*dx+dz*dz<f2; if(L.g.visible!==v) L.g.visible=v; if(v){ L.m.rotation.y+=dt*1.5; L.m.position.y=0.55+Math.sin(T*2+L.ph)*0.08; } } }
   updFx(dt);
   renderTop();
   if(st==='ship') $('bInfo').innerHTML=`${isTouch?'「ジャンプ」':kn('jump')} で飛び降りる！<br><small>${Math.max(0,Math.ceil(shipPath.dur-shipPath.t))}秒後に強制降下</small>`;
