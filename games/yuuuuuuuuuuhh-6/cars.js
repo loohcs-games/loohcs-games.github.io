@@ -15,10 +15,11 @@ const st=document.createElement('style'); st.textContent=`
 #carPrompt{position:fixed;left:50%;top:70%;transform:translateX(-50%);color:#fff;font-weight:bold;background:rgba(28,30,40,.6);padding:6px 14px;border-radius:8px;display:none;pointer-events:none;white-space:nowrap}
 #carSpeed{position:fixed;right:200px;bottom:22px;color:#fff;font-weight:bold;font-size:26px;text-shadow:0 2px 6px rgba(0,0,0,.5);display:none;pointer-events:none}
 #carSpeed small{font-size:13px;opacity:.85}
+#carBonk{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);color:#fff;font-weight:900;font-size:38px;text-shadow:0 3px 0 #c2410c,0 6px 14px rgba(0,0,0,.4);opacity:0;transition:opacity .3s,transform .09s;pointer-events:none;white-space:nowrap;z-index:12}
 #tCar{right:200px;bottom:170px;width:62px;height:62px;font-size:12px;display:none;background:rgba(47,167,184,.55)}
 .isTouch #carSpeed{right:auto;left:160px;bottom:40px;font-size:20px}`;
 document.head.appendChild(st);
-const ui=document.createElement('div'); ui.innerHTML=`<div id="carPrompt"></div><div id="carSpeed"></div><div class="tbtn" id="tCar">乗る</div>`;
+const ui=document.createElement('div'); ui.innerHTML=`<div id="carPrompt"></div><div id="carSpeed"></div><div id="carBonk"></div><div class="tbtn" id="tCar">乗る</div>`;
 document.body.appendChild(ui);
 
 // ---------------------------------------------------------- model
@@ -128,6 +129,24 @@ function drive(c,dt,thr,steer,brake,boost){
   for(const w of c.m.wheels) w.rotation.x+=c.v*dt/0.38;
   place(c);
 }
+// is point (x,z) inside the car's footprint (+pad)?
+function underCar(c,x,z,pad){ const dx=x-c.x, dz=z-c.z, f=Math.sin(c.h), r=Math.cos(c.h); const lz=dx*f+dz*r, lx=dx*r-dz*f; return Math.abs(lz)<HALF_L+pad&&Math.abs(lx)<HALF_W+pad; }
+function knockVel(c,x,z){ const sp=Math.abs(c.v), fx=Math.sin(c.h)*Math.sign(c.v), fz=Math.cos(c.h)*Math.sign(c.v); let sx=x-c.x, sz=z-c.z; const sl=Math.hypot(sx,sz)||1; sx/=sl; sz/=sl;
+  return [fx*sp*0.75+sx*3, 4+sp*0.28, fz*sp*0.75+sz*3]; }
+function bonk(txt){ const el=$('carBonk'); el.textContent=txt; el.style.opacity=1; el.style.transform='translate(-50%,-50%) scale(1.25)'; setTimeout(()=>{ el.style.transform='translate(-50%,-50%) scale(1)'; },90); clearTimeout(el._t); el._t=setTimeout(()=>el.style.opacity=0,900); }
+function runOver(c){
+  const sp=Math.abs(c.v); if(sp<4.5) return;
+  if(BATTLE.on){ const A=BATTLE.api, me=A.me();
+    for(const f of A.fighters()){ if(f===me||!f.alive||f.state!=='play') continue;
+      if(underCar(c,f.x,f.z,0.55)&&f.y<c.y+1.6&&f.y>c.y-1.2&&(c.hitCd[f.id]||0)<T){ c.hitCd[f.id]=T+0.8;
+        const dmg=Math.round(sp*4.2); const kv=knockVel(c,f.x,f.z);
+        if(A.knock) A.knock(f,kv[0],kv[1],kv[2]);
+        A.hit(f,dmg); c.v*=0.82; thud(); bonk(f.alive?'💥 ドーン！ '+dmg:'💥 ひいた！'); } }
+    return; }
+  // さんぽ: villagers and animals get bumped (they're fine — they get back up)
+  if(typeof bumpables==='function') for(const o of bumpables()){ if(o.kn) continue; const p=o.pos();
+    if(underCar(c,p.x,p.z,0.45)&&p.y<c.y+1.6&&p.y>c.y-1.2){ const kv=knockVel(c,p.x,p.z); o.knock(kv); c.v*=0.9; thud(); bonk(o.say||'💥 わわっ！'); } }
+}
 let lastLook=-10;
 addEventListener('mousemove',e=>{ if(document.pointerLockElement||e.buttons||(OPTS.freeLook&&e.target===canvas&&(Math.abs(e.movementX)+Math.abs(e.movementY))>2)) lastLook=T; });
 addEventListener('touchmove',()=>{ lastLook=T; });
@@ -140,6 +159,7 @@ function enter(c){
   player.g.visible=false; P.gliding=false; gliderHold.visible=false;
   showToast(isTouch?'🚗 スティックで運転・「降りる」で降りる':`🚗 ${kn('forward')}/${kn('back')}：アクセル・バック　${kn('left')}/${kn('right')}：ハンドル　${kn('jump')}：ブレーキ　${kn('run')}：ブースト　${kn('car')}：降りる`);
   engineOn();
+  if(!BATTLE.on&&!C._ringHint){ C._ringHint=true; setTimeout(()=>{ if(C.driving) showToast('🏁 マップのオレンジの丸＝リングチャレンジ！ くぐるとタイムアタック開始（コインがもらえるよ）'); },3500); }
 }
 function exit(silent){
   const c=C.driving; if(!c) return; C.driving=null; c.driver=null; c.v=0; c.steer=0;
@@ -187,9 +207,7 @@ C.pre=dt=>{
   player.g.visible=false;
   if(T-lastLook>1.2) cam.yaw=lerpAngle(cam.yaw,c.h+Math.PI,Math.min(1,dt*2.5));
   // run over
-  if(BATTLE.on&&Math.abs(c.v)>7){ const A=BATTLE.api, me=A.me();
-    for(const f of A.fighters()){ if(f===me||!f.alive||f.state!=='play') continue;
-      if(Math.hypot(f.x-c.x,f.z-c.z)<1.9&&Math.abs(f.y-c.y)<1.6&&(c.hitCd[f.id]||0)<T){ c.hitCd[f.id]=T+1; A.hit(f,Math.round(Math.abs(c.v)*2.4)); c.v*=0.7; thud(); } } }
+  runOver(c);
   engineUpd(c);
   $('carSpeed').style.display='block'; $('carSpeed').innerHTML=Math.round(Math.abs(c.v)*3.6)+' <small>km/h</small>';
   if(fQ){ fQ=false; exit(); }
@@ -210,6 +228,7 @@ C.post=dt=>{
   for(const c of C.list){ if(c===C.driving||c.remote) continue;
     const g=groundAt(c.x,c.z,c.y+0.7); if(c.y>g+0.02){ c.vy-=26*dt; c.y=Math.max(g,c.y+c.vy*dt); if(c.y===g) c.vy=0; tilt(c,0.2); place(c); } }
   for(const c of C.list) c.remote=false;
+  ringsTick(dt);
 };
 // remote drivers (called from battle.js puppetUpdate)
 C.remoteDrive=f=>{
@@ -231,10 +250,57 @@ C.onNet=(m,from,conn)=>{
 };
 C.map=()=>{
   const S=340, sc=S/150, ctx=mapCtx;
+  if(!BATTLE.on) for(const co of COURSES){ const run=RUN.co===co; const list=run?[co.rings[RUN.i]]:(RUN.co?[]:[co.rings[0]]); for(const r of list){ if(!r) continue; const x=S/2+(r.position.x-P.x)*sc, y=S/2+(r.position.z-P.z)*sc; const cx=Math.max(8,Math.min(S-8,x)), cy=Math.max(8,Math.min(S-8,y)); ctx.fillStyle=run?'#ffd23f':'#ff7a45'; ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(cx,cy,run?7:6,0,6.3); ctx.fill(); ctx.stroke(); } }
   for(const c of C.list){ const x=S/2+(c.x-P.x)*sc, y=S/2+(c.z-P.z)*sc; if(x<-10||y<-10||x>S+10||y>S+10) continue;
     ctx.save(); ctx.translate(x,y); ctx.rotate(-c.h); ctx.fillStyle=COLS[c.id%COLS.length]; ctx.strokeStyle='#fff'; ctx.lineWidth=2;
     ctx.fillRect(-5,-8,10,16); ctx.strokeRect(-5,-8,10,16); ctx.restore(); }
 };
+
+// ---------------------------------------------------------- ring time attack (さんぽ)
+const COURSES=[
+  {id:'street',name:'村の大通りコース',start:[0,-26],pts:[[4,-8],[0,16],[0,38],[0,58],[-2,78],[-2,92],[7,106],[14,112]]},
+  {id:'castle',name:'お城への台地コース',start:[72,2],pts:[[75,-18],[75,-40],[76,-62],[85,-84],[89,-108],[91,-132]]},
+];
+const ringGeo=new THREE.TorusGeometry(3.1,0.28,8,28);
+const ringMat=new THREE.MeshBasicMaterial({color:'#ffd23f',transparent:true,opacity:0.9,fog:false});
+const ringMatN=new THREE.MeshBasicMaterial({color:'#7fe8ff',transparent:true,opacity:0.45,fog:false});
+const ringMatS=new THREE.MeshBasicMaterial({color:'#ff7a45',transparent:true,opacity:0.95,fog:false});
+function ringAt(x,z,toX,toZ,mat){ const m=new THREE.Mesh(ringGeo,mat); const y=Math.max(gh(x,z),groundAt(x,z,99))+3.0; m.position.set(x,y,z); m.rotation.y=Math.atan2(toX-x,toZ-z); scene.add(m); m.visible=false; return m; }
+for(const co of COURSES){ const all=[co.start,...co.pts];
+  co.rings=all.map((p,i)=>{ const q=all[Math.min(i+1,all.length-1)], pr=all[Math.max(0,i-1)]; const tx=i<all.length-1?q[0]:p[0]+(p[0]-pr[0]), tz=i<all.length-1?q[1]:p[1]+(p[1]-pr[1]); return ringAt(p[0],p[1],tx,tz,i===0?ringMatS:ringMat); });
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=128; const x=cv.getContext('2d'); x.font='bold 54px sans-serif'; x.textAlign='center'; x.fillStyle='#fff'; x.strokeStyle='rgba(0,0,0,.55)'; x.lineWidth=10;
+  x.strokeText('🏁 '+co.name,256,80); x.fillText('🏁 '+co.name,256,80);
+  co.label=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,fog:false})); co.label.scale.set(9,2.25,1); co.label.position.copy(co.rings[0].position).add(new THREE.Vector3(0,4.4,0)); co.label.visible=false; scene.add(co.label); }
+const RUN={co:null,i:0,t:0,lastT:0};
+const rh=document.createElement('div'); rh.id='ringHud'; rh.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);color:#fff;font-weight:900;font-size:22px;text-shadow:0 2px 6px rgba(0,0,0,.5);background:rgba(28,30,40,.45);padding:6px 16px;border-radius:14px;display:none;pointer-events:none;white-space:nowrap;z-index:11';
+document.body.appendChild(rh);
+const best=id=>{ try{ return +localStorage.getItem('hidamari_ring_'+id)||0; }catch(e){ return 0; } };
+function ringChime(n){ if(typeof chime==='function') chime(n); }
+function endRun(ok){ const co=RUN.co; if(!co) return; RUN.co=null; rh.style.display='none';
+  if(!ok){ showToast('⏱ リングチャレンジ中止'); return; }
+  const tm=RUN.t, b=best(co.id), first=!b, nb=!b||tm<b;
+  const coins=(first?30:10)+(nb&&!first?20:0);
+  let total=0; try{ if(nb) localStorage.setItem('hidamari_ring_'+co.id,tm.toFixed(2)); total=+(localStorage.getItem('hidamari_coins')||0)+coins; localStorage.setItem('hidamari_coins',total); }catch(e){}
+  showBanner(tm.toFixed(2)+' 秒'+(nb?'  ベスト更新！':''),'🏁 '+co.name+' ゴール！');
+  showToast('🪙 +'+coins+' コイン（合計 '+total+'）'+(b&&!nb?'　ベストは '+b.toFixed(2)+' 秒':'')); ringChime(2); }
+function ringsTick(dt){
+  const show=started&&!BATTLE.on;
+  for(const co of COURSES){ const d=Math.hypot(co.start[0]-P.x,co.start[1]-P.z);
+    const running=RUN.co===co;
+    co.rings.forEach((r,i)=>{ r.visible=show&&(running?(i===RUN.i||i===RUN.i+1):(i===0&&d<160)); r.material=running?(i===RUN.i?ringMat:ringMatN):(i===0?ringMatS:ringMat); r.rotation.z+=dt*0.6; });
+    co.label.visible=show&&!RUN.co&&d<90; }
+  if(!show){ if(RUN.co) endRun(false); return; }
+  const c=C.driving;
+  if(RUN.co){ if(!c){ endRun(false); return; }
+    RUN.t+=dt; const r=RUN.co.rings[RUN.i];
+    if(Math.hypot(r.position.x-c.x,r.position.z-c.z)<3.8&&Math.abs(r.position.y-3-c.y)<4){ RUN.i++; RUN.lastT=RUN.t; ringChime(1);
+      if(RUN.i>=RUN.co.rings.length){ endRun(true); return; } }
+    if(RUN.t-RUN.lastT>30){ endRun(false); return; }
+    const b=best(RUN.co.id); rh.style.display='block'; rh.textContent='🏁 '+RUN.co.name+'  '+(RUN.i-1)+' / '+(RUN.co.rings.length-1)+'   ⏱ '+RUN.t.toFixed(1)+' 秒'+(b?'  （ベスト '+b.toFixed(1)+'）':'');
+    return; }
+  if(c) for(const co of COURSES){ const r=co.rings[0]; if(Math.hypot(r.position.x-c.x,r.position.z-c.z)<3.8&&Math.abs(r.position.y-3-c.y)<4&&Math.abs(c.v)>1){ RUN.co=co; RUN.i=1; RUN.t=0; RUN.lastT=0; ringChime(1); showToast('🏁 スタート！ 光るリングを順番にくぐってね'); break; } }
+}
+C.rings={COURSES,RUN,tick:ringsTick};
 
 // ---------------------------------------------------------- sound
 let eng=null;

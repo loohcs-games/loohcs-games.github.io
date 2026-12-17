@@ -35,6 +35,8 @@ canvas#c{display:block;width:100%;height:100%}
 #bRun{right:108px;bottom:22px;width:58px;height:58px;font-size:12px}
 #bRun.on{background:rgba(224,102,58,.7)}
 #bView{right:22px;bottom:118px;width:58px;height:58px;font-size:12px}
+#bCrouch{right:100px;bottom:96px;width:58px;height:58px;font-size:11px}
+#bCrouch.on{background:rgba(47,167,184,.7)}
 #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35);pointer-events:none;display:none}
 #viewTag{position:fixed;left:14px;bottom:14px;color:#fff;font-size:13px;font-weight:bold;background:rgba(28,30,40,.5);padding:4px 10px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .5s}
 .isTouch #viewTag{display:none}
@@ -55,7 +57,7 @@ canvas#c{display:block;width:100%;height:100%}
 <div id="mapwrap"><canvas id="map" width="340" height="340"></canvas><div id="area">ひだまり村</div></div>
 <div id="banner"></div>
 <div id="toast"></div>
-<div id="touch"><div id="joy"><div id="knob"></div></div><div class="tbtn" id="bJump">ジャンプ</div><div class="tbtn" id="bRun">ダッシュ</div><div class="tbtn" id="bView">視点</div></div>
+<div id="touch"><div id="joy"><div id="knob"></div></div><div class="tbtn" id="bJump">ジャンプ</div><div class="tbtn" id="bRun">ダッシュ</div><div class="tbtn" id="bView">視点</div><div class="tbtn" id="bCrouch">しゃがむ</div></div>
 <div id="cross"></div>
 <div id="viewTag">V：視点きりかえ（三人称）</div>
 <div id="title">
@@ -67,7 +69,7 @@ canvas#c{display:block;width:100%;height:100%}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="areas.js?v=20261217-fix"></script>
+<script src="areas.js?v=20261218-crouch"></script>
 <script>
 'use strict';
 // ================= utilities =================
@@ -182,6 +184,17 @@ function gh(x,z){
   return hc+(hb-hc)*(1-fx)+(hd-hc)*(1-fz);
 }
 const inVillage=(x,z)=>Math.abs(x)<54&&z>-60&&z<56;
+// village ground: stone-paved main street & lanes, green yards (hash-based so the seeded world layout doesn't change)
+const vHash=(x,z)=>{ const v=Math.sin(x*127.1+z*311.7)*43758.5453; return v-Math.floor(v); };
+function villageGround(x,z,r0){
+  const m=((z+44)%12+12)%12, main=Math.abs(x)<4.6, laneZ=(m<1.3||m>10.7)&&Math.abs(x)<50;
+  const laneX=[16,28,40].some(v=>Math.abs(Math.abs(x)-v)<1.3)&&z>-56&&z<52;
+  const h=vHash(Math.floor(x*0.9),Math.floor(z*0.9));
+  if(main) return Math.abs(x)>3.9?'#a39a8a':(h<0.33?'#c9c0ae':h<0.66?'#bdb4a2':'#d3cab8');
+  if(laneZ||laneX) return h<0.5?'#cbbf9f':'#c2b594';
+  const g=vHash(x*0.37,z*0.41); if(g<0.12) return '#d8c79b';
+  return r0<0.5?(g<0.5?'#9cc45f':'#93bb58'):(g<0.6?'#a6cb68':'#8fb655');
+}
 {
   const n=SEG*SEG*6, P=new Float32Array(n*3), C=new Float32Array(n*3);
   const cA=new THREE.Color(),cB=new THREE.Color(),tmp=new THREE.Color();
@@ -200,7 +213,7 @@ const inVillage=(x,z)=>Math.abs(x)<54&&z>-60&&z<56;
     else if(ny<0.74){ tmp.copy(rock[((Math.floor(h/1.7)%4)+4)%4]); }
     else if(h<SEA+0.35) tmp.set('#f7f3e6');
     else if(h<SEA+1.6) tmp.set('#eed9a6');
-    else if(inVillage(mx,mz)) tmp.set(rand()<0.5?'#dcc59d':'#d5bc93');
+    else if(inVillage(mx,mz)){ const r0=rand(); tmp.set(villageGround(mx,mz,r0)); }
     else { cA.set('#acca6a'); cB.set('#86b257'); tmp.copy(cA).lerp(cB,rand()); if(ny<0.86) tmp.lerp(rock[0],0.45); }
     tmp.multiplyScalar(j);
     for(let i=0;i<3;i++){C[(k+i)*3]=tmp.r;C[(k+i)*3+1]=tmp.g;C[(k+i)*3+2]=tmp.b;}
@@ -894,6 +907,7 @@ function animalSound(k){ if(!actx) return; const t=actx.currentTime, o=actx.crea
   o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t+0.65); }
 animators.push((dt,T)=>{
   for(const a of animals){
+    if(a.kn){ if(stepKnock(a.m.g,a.kn,dt)){ a.kn=null; const g=a.m.g.position; if(g.y<SEA+0.3){ g.set(a.hx,gh(a.hx,a.hz),a.hz); } a.x=g.x; a.z=g.z; a.y=g.y; a.tx=a.x; a.tz=a.z; a.wait=R(1,3); } else continue; }
     const m=a.m, near=started&&!CARS.driving&&Math.hypot(P.x-a.x,P.z-a.z)<(a.k==='cat'?2.4:3.2)&&Math.abs(P.y-a.y)<2;
     let moving=false;
     if(near){ a.h=lerpAngle(a.h,Math.atan2(P.x-a.x,P.z-a.z),Math.min(1,dt*4)); a.wait=Math.max(a.wait,1.5);
@@ -1171,12 +1185,17 @@ function animChar(ch,mode,speed,dt,t){
   const L=ch.legs,A=ch.arms;
   if(mode==='walk'){ ch.ph+=dt*speed*1.75; const a=Math.min(0.85,0.3+speed*0.07), s=Math.sin(ch.ph);
     L[0].rotation.x=s*a; L[1].rotation.x=-s*a; A[0].rotation.x=-s*a*0.8; A[1].rotation.x=s*a*0.8; ch.body.position.y=Math.abs(Math.cos(ch.ph))*0.06; ch.hip.rotation.x=speed>7?0.12:0.04; }
+  else if(mode==='crouch'||mode==='cwalk'){ let s=0; if(mode==='cwalk'){ ch.ph+=dt*speed*2.2; s=Math.sin(ch.ph)*0.3; }
+    const k=Math.min(1,dt*12), lean=0.32; ch.hip.rotation.x+=(lean-ch.hip.rotation.x)*k;
+    L[0].rotation.x+=(-1.05-lean+s-L[0].rotation.x)*k; L[1].rotation.x+=(0.85-lean-s-L[1].rotation.x)*k;
+    A[0].rotation.x+=(-0.5-A[0].rotation.x)*k; A[1].rotation.x+=(-0.5-A[1].rotation.x)*k; ch.body.position.y=0; }
   else if(mode==='climb'){ ch.ph+=dt*7; const s=Math.sin(ch.ph);
     A[0].rotation.x=-2.7+s*0.35; A[1].rotation.x=-2.7-s*0.35; L[0].rotation.x=-0.5+s*0.4; L[1].rotation.x=-0.5-s*0.4; ch.body.position.y=0; ch.hip.rotation.x=0; }
   else if(mode==='glide'){ A[0].rotation.x=A[1].rotation.x=-2.95; L[0].rotation.x=0.25+Math.sin(t*6)*0.1; L[1].rotation.x=0.1-Math.sin(t*6)*0.1; ch.hip.rotation.x=0.15; ch.body.position.y=0; }
   else if(mode==='air'){ A[0].rotation.x=-1.1; A[1].rotation.x=-0.7; L[0].rotation.x=-0.7; L[1].rotation.x=0.35; ch.body.position.y=0; ch.hip.rotation.x=0; }
   else if(mode==='swim'){ ch.ph+=dt*4; const s=Math.sin(ch.ph); A[0].rotation.x=-1.4+s*0.8; A[1].rotation.x=-1.4-s*0.8; L[0].rotation.x=s*0.4; L[1].rotation.x=-s*0.4; ch.hip.rotation.x=0.5; ch.body.position.y=0; }
   else { const k=Math.min(1,dt*8); for(const p of [...L,...A]) p.rotation.x+= (0-p.rotation.x)*k; ch.body.position.y=Math.sin(t*2)*0.012; ch.hip.rotation.x=0; }
+  const cr=mode==='crouch'||mode==='cwalk'; ch.ck=(ch.ck||0)+((cr?1:0)-(ch.ck||0))*Math.min(1,dt*12); ch.hip.position.y=0.82-0.34*ch.ck;
 }
 
 const player=makeChar({shirt:'#46c2b0',pants:'#4a3328',hat:'#d9452b',bag:'#e8962f'});
@@ -1207,8 +1226,49 @@ npcDefs.push(...AREA_NPCS);
 for(const d of npcDefs){
   const z=d.z===null?findShore(d.x):d.z; const ch=makeChar(d.c); ch.g.position.set(d.x,Math.max(groundAt(d.x,z,999),SEA),z); scene.add(ch.g);
   const b=document.createElement('div'); b.className='bubble'; b.textContent=d.line; document.body.appendChild(b);
-  npcs.push({ch,b,x:d.x,z});
+  const n={ch,b,x:d.x,z,say:'💥 わわっ！ あぶないよ〜'}; n.pos=()=>n.ch.g.position; n.knock=kv=>{ n.kn={v:kv.slice(),t:0}; }; npcs.push(n);
 }
+// ---- getting bumped by a car (さんぽ): fly, land, lie down a moment, get back up ----
+function stepKnock(g,k,dt){
+  k.t+=dt;
+  if(!k.landed){ k.v[1]-=26*dt; const nx=g.position.x+k.v[0]*dt, nz=g.position.z+k.v[2]*dt;
+    if(!insideSolid(nx,g.position.y+0.5,nz)){ g.position.x=nx; g.position.z=nz; } else { k.v[0]*=-0.3; k.v[2]*=-0.3; }
+    g.position.y+=k.v[1]*dt; g.rotation.x-=dt*9;
+    const gr=Math.max(groundAt(g.position.x,g.position.z,g.position.y+0.5),SEA-1.1);
+    if(g.position.y<=gr&&k.v[1]<0){ g.position.y=gr; k.landed=true; k.lt=0; g.rotation.x=-Math.PI/2; }
+    if(k.t>4){ k.landed=true; k.lt=0; } }
+  else { k.lt+=dt; if(k.lt>1.3) g.rotation.x+=(0-g.rotation.x)*Math.min(1,dt*6); if(k.lt>2.1){ g.rotation.x=0; return true; } }
+  return false;
+}
+function bumpables(){ return BUMPS; }
+const BUMPS=npcs.slice();
+// ---- villagers strolling along the main street (visual only; deterministic paths not needed) ----
+const walkers=[];
+{ const looks=[{shirt:'#e88a55',pants:'#3b4a6b',hat:'#f6f0e4'},{shirt:'#7fb8e6',pants:'#5a4a3a',hat:'#d9452b'},{shirt:'#f0b72f',pants:'#4a3328',hat:'#5a9e6f'},{shirt:'#ff8fb0',pants:'#3b4a6b',hat:'#7a4bd6'},{shirt:'#5a9e6f',pants:'#6e4a2e',hat:'#f0b72f'},{shirt:'#b66bd8',pants:'#4a3328',hat:'#2f6f8f'},{shirt:'#f6efe0',pants:'#2f6f8f',hat:'#e2553a'}];
+  const lines=['💥 わわっ！ あぶないよ〜','💥 きゃー！','💥 おっとっと！','💥 ひゃっ！ 安全運転でね'];
+  looks.forEach((c,i)=>{ const ch=makeChar(c); const side=i%2?1:-1, x=side*3.2, z=-48+i*14; ch.g.position.set(x,gh(x,z),z); ch.g.userData.noCull=true; scene.add(ch.g);
+    const w={ch,x,z,dir:i%3?1:-1,sp:1.1+(i%3)*0.18,wait:0,pause:3+i,ph:i,say:lines[i%lines.length]};
+    w.pos=()=>w.ch.g.position; w.knock=kv=>{ w.kn={v:kv.slice(),t:0}; }; walkers.push(w); BUMPS.push(w); }); }
+animators.push((dt,T)=>{
+  for(const w of walkers){ const g=w.ch.g;
+    if(w.kn){ if(stepKnock(g,w.kn,dt)){ w.kn=null; w.x=Math.abs(g.position.x)<6?g.position.x:Math.sign(g.position.x||1)*3.2; w.z=clamp(g.position.z,-50,50); if(g.position.y<SEA+0.3) w.x=3.2; } else continue; }
+    const far=BATTLE.on||Math.hypot(w.x-P.x,w.z-P.z)>110; if(far){ g.visible=false; continue; } g.visible=true;
+    let moving=false;
+    if(w.wait>0){ w.wait-=dt; }
+    else { const nz=w.z+w.dir*w.sp*dt;
+      if(nz>50||nz<-50||insideSolid(w.x,gh(w.x,nz)+0.6,nz+w.dir*0.6)||(CARS.list||[]).some(c=>Math.hypot(c.x-w.x,c.z-nz)<2.6)){ w.dir*=-1; w.wait=0.6+((T*7+w.ph)%1.5); }
+      else { w.z=nz; moving=true; w.pause-=dt; if(w.pause<=0){ w.pause=6+((T*13+w.ph)%9); w.wait=2+((T*3+w.ph)%3); } } }
+    const y=groundAt(w.x,w.z,g.position.y+0.6); g.position.set(w.x,y,w.z);
+    g.rotation.y=lerpAngle(g.rotation.y,moving?(w.dir>0?0:Math.PI):(Math.hypot(P.x-w.x,P.z-w.z)<5?Math.atan2(P.x-w.x,P.z-w.z):g.rotation.y),Math.min(1,dt*6));
+    animChar(w.ch,moving?'walk':'idle',moving?w.sp:0,dt,T+w.ph); }
+});
+// ---- birds circling over the village & coast ----
+{ const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0.25, -0.9,0.15,-0.1, 0,0,-0.15,  0,0,0.25, 0,0,-0.15, 0.9,0.15,-0.1],3)); bg.computeVertexNormals();
+  const N=22, im=new THREE.InstancedMesh(bg,new THREE.MeshBasicMaterial({color:'#3a3a44',side:THREE.DoubleSide}),N); im.frustumCulled=false; scene.add(im);
+  const fl=[]; for(let i=0;i<N;i++){ const grp=i%3; fl.push({cx:[0,-20,40][grp],cz:[0,-90,30][grp],r:[38,26,30][grp]+(i%5)*3,h:[44,30,52][grp]+(i%4)*2.5,sp:(0.16+(i%5)*0.015)*(grp===1?-1:1),ph:i*0.7,f:2.4+(i%3)*0.6}); }
+  const o=new THREE.Object3D();
+  animators.push((dt,T)=>{ for(let i=0;i<N;i++){ const b=fl[i], a=b.ph+T*b.sp; o.position.set(b.cx+Math.cos(a)*b.r,b.h+Math.sin(T*0.7+i)*1.5,b.cz+Math.sin(a)*b.r); o.rotation.set(0,-a+(b.sp>0?Math.PI:0),Math.sin(T*1.3+i)*0.25); const fp=Math.sin(T*b.f*3+i); o.scale.set(1.5,1.5+fp*1.2,1.5); o.updateMatrix(); im.setMatrixAt(i,o.matrix); } im.instanceMatrix.needsUpdate=true; }); }
+for(const a of animals){ a.pos=()=>a.m.g.position; a.knock=kv=>{ a.kn={v:kv.map(v=>v*1.2),t:0}; }; a.say=a.k==='cat'?'💥 ニャッ！':'💥 メェ〜！'; BUMPS.push(a); }
 
 // ================= collectibles =================
 const TYPES=[{name:'貝がら',ic:'🐚'},{name:'赤い実',ic:'🍒'},{name:'星のかけら',ic:'⭐'},{name:'むらさきの花',ic:'🌸'}];
@@ -1260,7 +1320,7 @@ const P={x:0,y:0,z:40,vx:0,vz:0,vy:0,heading:Math.PI,grounded:false,climbing:fal
   P.x=best.cx; P.z=best.cz; P.y=best.ridgeTop+0.5;
 }
 const cam={yaw:0,pitch:0.32,dist:7.5,tx:P.x,ty:P.y+1.5,tz:P.z};
-const keys={}; let jumpQ=false, runToggle=false;
+const keys={}; let jumpQ=false, runToggle=false, crouchToggle=false;
 let started=false;
 let fpv=false;
 const PITCH=()=>(fpv||BATTLE.on)?[-1.35,1.35]:[-0.35,1.25];
@@ -1268,12 +1328,13 @@ function toggleView(){ if(!started) return; fpv=!fpv; player.g.visible=!fpv; doc
   const [a,b]=PITCH(); cam.pitch=fpv?0:clamp(cam.pitch,a,b)||0.32; if(!fpv) cam.pitch=0.32;
   document.getElementById('viewTag').textContent='V：視点きりかえ（'+(fpv?'一人称':'三人称')+'）'; showToast(fpv?'👀 一人称視点':'🎥 三人称視点'); }
 // ---------------- key bindings (rebindable) ----------------
-const ACTIONS=[['forward','前へ進む'],['back','うしろへ'],['left','左へ'],['right','右へ'],['camLeft','視点を左へ'],['camRight','視点を右へ'],['camUp','視点を上へ'],['camDown','視点を下へ'],['jump','ジャンプ／グライダー／ブレーキ'],['run','ダッシュ／ブースト'],['view','視点きりかえ'],['fire','撃つ／アイテムを使う'],['aim','ねらう／スコープ'],['reload','リロード'],['heal','回復（押し続ける）'],['pick','拾う／持ちかえる'],['car','車に乗る／降りる'],['horn','クラクション'],['nextWep','次の武器へ'],['prevWep','前の武器へ'],['slot1','持ち物 1'],['slot2','持ち物 2'],['slot3','持ち物 3'],['slot4','持ち物 4'],['slot5','持ち物 5']];
-const DEFAULT_BIND={forward:['KeyW',null],back:['KeyS',null],left:['KeyA',null],right:['KeyD',null],camLeft:['ArrowLeft',null],camRight:['ArrowRight',null],camUp:['ArrowUp',null],camDown:['ArrowDown',null],jump:['Space',null],run:['ShiftLeft',null],view:['KeyV',null],fire:['Mouse0',null],aim:['Mouse2','KeyC'],reload:['KeyR',null],heal:['KeyQ',null],pick:['KeyE',null],car:['KeyF',null],horn:['KeyH',null],nextWep:['KeyX',null],prevWep:['KeyZ',null],slot1:['Digit1',null],slot2:['Digit2',null],slot3:['Digit3',null],slot4:['Digit4',null],slot5:['Digit5',null]};
+const ACTIONS=[['forward','前へ進む'],['back','うしろへ'],['left','左へ'],['right','右へ'],['camLeft','視点を左へ'],['camRight','視点を右へ'],['camUp','視点を上へ'],['camDown','視点を下へ'],['jump','ジャンプ／グライダー／ブレーキ'],['run','ダッシュ／ブースト'],['crouch','しゃがむ'],['view','視点きりかえ'],['fire','撃つ／アイテムを使う'],['aim','ねらう／スコープ'],['reload','リロード'],['heal','回復（押し続ける）'],['pick','拾う／持ちかえる'],['car','車に乗る／降りる'],['horn','クラクション'],['nextWep','次の武器へ'],['prevWep','前の武器へ'],['slot1','持ち物 1'],['slot2','持ち物 2'],['slot3','持ち物 3'],['slot4','持ち物 4'],['slot5','持ち物 5']];
+const DEFAULT_BIND={forward:['KeyW',null],back:['KeyS',null],left:['KeyA',null],right:['KeyD',null],camLeft:['ArrowLeft',null],camRight:['ArrowRight',null],camUp:['ArrowUp',null],camDown:['ArrowDown',null],jump:['Space',null],run:['ShiftLeft',null],crouch:['KeyC','ControlLeft'],view:['KeyV',null],fire:['Mouse0',null],aim:['Mouse2',null],reload:['KeyR',null],heal:['KeyQ',null],pick:['KeyE',null],car:['KeyF',null],horn:['KeyH',null],nextWep:['KeyX',null],prevWep:['KeyZ',null],slot1:['Digit1',null],slot2:['Digit2',null],slot3:['Digit3',null],slot4:['Digit4',null],slot5:['Digit5',null]};
 const copyBind=b=>JSON.parse(JSON.stringify(b));
 let BIND=copyBind(DEFAULT_BIND);
 try{ const sv=JSON.parse(localStorage.getItem('hidamari_keys')||'{}');
   for(const k in sv) if(k in DEFAULT_BIND) BIND[k]=Array.isArray(sv[k])?[sv[k][0]||null,sv[k][1]||null]:[sv[k],null];
+  if(!('crouch' in sv)) for(const k in BIND) if(k!=='crouch') BIND[k]=BIND[k].map(c=>c==='KeyC'||c==='ControlLeft'?null:c); // C / Ctrl now crouch
   const used=new Set(); for(const k in BIND) for(let i=0;i<2;i++){ const c=BIND[k][i]; if(c&&used.has(c)) BIND[k][i]=null; else if(c) used.add(c); }
 }catch(e){}
 const held={}, ACT_HANDLERS=[], pressed=new Set(); let rebinding=null;
@@ -1382,7 +1443,7 @@ addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
   document.getElementById('ksReset').addEventListener('click',()=>{ BIND=copyBind(DEFAULT_BIND); try{ localStorage.removeItem('hidamari_keys'); }catch(e){} rebinding=null; render(); renderHelp(); });
   window.renderHelp=function(){
     if(isTouch) return;
-    document.getElementById('help').innerHTML=`${kn('forward')}${kn('left')}${kn('back')}${kn('right')}：移動　${kn('run')}：ダッシュ　${kn('jump')}：ジャンプ（空中でもう一度：グライダー）<br>壁に向かって歩く：よじ登る　${kn('view')}：一人称視点　${kn('car')}：車に乗る<br>視点：マウス${OPTS.freeLook?'を動かすだけ':'ドラッグ'}／${kn('camLeft')}${kn('camRight')}${kn('camUp')}${kn('camDown')}<br>バトル：${kn('fire')}：撃つ　${kn('aim')}：ねらう／スコープ　${kn('heal')}：回復　${kn('reload')}：リロード　${kn('pick')}：拾う　${kn('prevWep')}/${kn('nextWep')}：武器を切りかえ`;
+    document.getElementById('help').innerHTML=`${kn('forward')}${kn('left')}${kn('back')}${kn('right')}：移動　${kn('run')}：ダッシュ　${kn('crouch')}：しゃがむ　${kn('jump')}：ジャンプ（空中でもう一度：グライダー）<br>壁に向かって歩く：よじ登る　${kn('view')}：一人称視点　${kn('car')}：車に乗る<br>視点：マウス${OPTS.freeLook?'を動かすだけ':'ドラッグ'}／${kn('camLeft')}${kn('camRight')}${kn('camUp')}${kn('camDown')}<br>バトル：${kn('fire')}：撃つ　${kn('aim')}：ねらう／スコープ　${kn('heal')}：回復　${kn('reload')}：リロード　${kn('pick')}：拾う　${kn('prevWep')}/${kn('nextWep')}：武器を切りかえ`;
   };
   renderHelp();
   setInterval(()=>{ gear.style.display=started&&!isTouch?'block':'none'; },500);
@@ -1441,6 +1502,7 @@ const tEnd=e=>{ for(const t of e.changedTouches){ if(t.identifier===joy.id){joy.
 addEventListener('touchend',tEnd); addEventListener('touchcancel',tEnd);
 document.getElementById('bJump').addEventListener('touchstart',e=>{e.preventDefault();jumpQ=true;});
 document.getElementById('bView').addEventListener('touchstart',e=>{e.preventDefault();toggleView();});
+const bCrouch=document.getElementById('bCrouch'); bCrouch.addEventListener('touchstart',e=>{e.preventDefault();crouchToggle=!crouchToggle;bCrouch.classList.toggle('on',crouchToggle);});
 const bRun=document.getElementById('bRun'); bRun.addEventListener('touchstart',e=>{e.preventDefault();runToggle=!runToggle;bRun.classList.toggle('on',runToggle);});
 
 function lockPtr(){ try{ const r=canvas.requestPointerLock(); if(r&&r.catch) r.catch(()=>{ ptrLockOK=false; }); }catch(e){ ptrLockOK=false; } }
@@ -1707,7 +1769,9 @@ function updatePlayer(dt){
   let len=Math.hypot(ix,iz); if(len>1){ix/=len;iz/=len;len=1;}
   const fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
   let mx=fx*iz+rx*ix, mz=fz*iz+rz*ix;
-  const running=held.run||runToggle;
+  P.crouch=!!(held.crouch||crouchToggle)&&P.grounded&&!P.swim&&!P.gliding&&!CARS.driving;
+  const running=(held.run||runToggle)&&!P.crouch;
+  P.ck=(P.ck||0)+((P.crouch?1:0)-(P.ck||0))*Math.min(1,dt*12);
   if(len>0.08) P.heading=lerpAngle(P.heading,Math.atan2(mx,mz),Math.min(1,dt*(P.gliding?3:12)));
 
   // jump / glide
@@ -1719,7 +1783,7 @@ function updatePlayer(dt){
   }
   P.climbCool=Math.max(0,(P.climbCool||0)-dt);
 
-  let speed=P.swim?3.4:(running?9:5.2);
+  let speed=P.swim?3.4:(P.crouch?2.6:(running?9:5.2));
   let tvx=mx*speed, tvz=mz*speed;
   if(P.gliding){ const gs=running?12:10; tvx=Math.sin(P.heading)*gs; tvz=Math.cos(P.heading)*gs; }
   const acc=P.grounded?14:(P.gliding?2.5:4);
@@ -1734,7 +1798,7 @@ function updatePlayer(dt){
   const hit=collide();
   const pushing=hit&&len>0.15&&(mx*-hit.nx+mz*-hit.nz)>0.45;
   const wasClimb=P.climbing;
-  P.climbing=!!(pushing&&!P.gliding&&!P.swim&&P.climbCool<=0);
+  P.climbing=!!(pushing&&!P.gliding&&!P.swim&&!P.crouch&&P.climbCool<=0);
   if(P.climbing){ P.wall=hit; P.vy=0; P.y+=3.4*dt; P.heading=Math.atan2(-hit.nx,-hit.nz); P.grounded=false; P.vx=P.vz=0; }
   else if(wasClimb&&!hit){ P.vy=Math.max(P.vy,3.5); }
 
@@ -1755,7 +1819,7 @@ function updatePlayer(dt){
   player.g.position.set(P.x,P.y,P.z); player.g.rotation.y=P.heading;
   const hs=Math.hypot(P.vx,P.vz);
   let mode='idle';
-  if(P.climbing||(P.steep&&hs>0.5)) mode='climb'; else if(P.swim) mode='swim'; else if(P.gliding) mode='glide'; else if(!P.grounded) mode='air'; else if(hs>0.4) mode='walk';
+  if(P.climbing||(P.steep&&hs>0.5)) mode='climb'; else if(P.swim) mode='swim'; else if(P.gliding) mode='glide'; else if(!P.grounded) mode='air'; else if(P.crouch) mode=hs>0.4?'cwalk':'crouch'; else if(hs>0.4) mode='walk';
   animChar(player,mode,hs,dt,T);
   gliderHold.visible=P.gliding;
   if(P.gliding){ glider.rotation.z=Math.sin(T*2)*0.05; }
@@ -1784,12 +1848,12 @@ function updateCamera(dt){
     }
   }
   const k=Math.min(1,dt*10);
-  cam.tx+=(P.x-cam.tx)*k; cam.ty+=(P.y+1.5-cam.ty)*Math.min(1,dt*6); cam.tz+=(P.z-cam.tz)*k;
+  cam.tx+=(P.x-cam.tx)*k; cam.ty+=(P.y+1.5-0.55*(P.ck||0)-cam.ty)*Math.min(1,dt*10); cam.tz+=(P.z-cam.tz)*k;
   const indoor=!!INSIDE&&!CARS.driving&&started;
   if((fpv||BATTLE.scoped||indoor)&&started){
     setFade(indoor&&!fpv?0:1);
     const hs=Math.hypot(P.vx,P.vz), bob=P.grounded&&hs>0.5?Math.sin(player.ph*2)*0.045:0;
-    const eye=P.swim?1.2:1.58;
+    const eye=P.swim?1.2:1.58-0.55*(P.ck||0);
     camera.position.set(P.x,P.y+eye+bob,P.z);
     const cp=Math.cos(cam.pitch);
     camera.lookAt(P.x-Math.sin(cam.yaw)*cp,P.y+eye+bob-Math.sin(cam.pitch),P.z-Math.cos(cam.yaw)*cp);
@@ -1838,7 +1902,8 @@ function loop(){
         if(counts.every((c,i)=>c===totals[i])) setTimeout(()=>showBanner('ぜんぶ集めた！','おめでとう'),900);
       } } }
   // npcs
-  for(const n of npcs){ const dx=P.x-n.x, dz=P.z-n.z, d=Math.hypot(dx,dz);
+  for(const n of npcs){ if(n.kn){ n.b.style.display='none'; if(stepKnock(n.ch.g,n.kn,dt)){ n.kn=null; n.ch.g.position.set(n.x,Math.max(groundAt(n.x,n.z,999),SEA),n.z); } else continue; }
+    const dx=P.x-n.x, dz=P.z-n.z, d=Math.hypot(dx,dz);
     if(d<9) n.ch.g.rotation.y=lerpAngle(n.ch.g.rotation.y,Math.atan2(dx,dz),Math.min(1,dt*4));
     animChar(n.ch,'idle',0,dt,T+n.x);
     if(started&&d<4.2){ tmpV.set(n.x,n.ch.g.position.y+2.25,n.z).project(camera);
@@ -1875,7 +1940,7 @@ function perfTick(dt){
   const cp=camera.position, sc=BATTLE.scoped;
   for(const m of DETAIL_CHUNKS){ const b=m.geometry.boundingSphere; m.visible=sc||cp.distanceTo(b.center)-b.radius<PERF.detail; }
   if(!PERF.list&&T>1.5&&!BATTLE.on){ PERF.list=[]; const bx=new THREE.Box3(), sp=new THREE.Sphere();
-    for(const o of scene.children){ if(!(o.isGroup||o.isMesh)||o===player.g||o.isInstancedMesh||DETAIL_CHUNKS.includes(o)) continue;
+    for(const o of scene.children){ if(!(o.isGroup||o.isMesh)||o===player.g||o.userData.noCull||o.isInstancedMesh||DETAIL_CHUNKS.includes(o)) continue;
       bx.setFromObject(o); if(bx.isEmpty()) continue; bx.getBoundingSphere(sp); if(!(sp.radius<8)) continue; PERF.list.push({o,off:sp.center.clone().sub(o.position)}); } }
   if(PERF.list) for(const c of PERF.list){ const o=c.o; if(!o.parent) continue;
     const far=!sc&&cp.distanceTo(_mv.copy(o.position).add(c.off))>PERF.far;
@@ -1885,7 +1950,7 @@ loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="cars.js?v=20261217-fix"></script>
-<script src="battle.js?v=20261217-fix"></script>
+<script src="cars.js?v=20261218-crouch"></script>
+<script src="battle.js?v=20261218-crouch"></script>
 </body>
 </html>
