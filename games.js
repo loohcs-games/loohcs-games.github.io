@@ -63,6 +63,7 @@ window.GAMES = [
   { id: "masatotaniguchi-14", title: "見得拍子", author: "MasatoTaniguchi", date: "2026-12-16 14:10", description: "歌舞伎の舞台で、鼓とツケを拍に合わせて打ち、金色の合図で見得を決めよう。四幕をクリアすると千秋楽が開幕。スマホ・PC対応、音あり。" },
   { id: "masatotaniguchi-15", title: "大坂夏の陣", author: "MasatoTaniguchi", date: "2026-12-16 14:10", description: "真田隊を率いて馬で駆ける3D合戦。豊臣・徳川の両陣営から武将を選び、馬上での戦いと上空からの部隊指揮を切り替えて敵本陣を目指そう。スマホ・PC対応、音あり。" },
   { id: "masatotaniguchi-16", title: "Loohcs BUZZ!｜リベラルアーツ早押しクイズ", author: "MasatoTaniguchi", date: "2026-12-16 16:35", updated: "2026-12-16 17:38", description: "招待リンクか合言葉で友達とオンライン早押し対戦（2〜4人）！ リベラルアーツガイドブック全36分野・1,008問。CPU戦・1台でふたり対戦・自主練も。スマホ・PC対応、音あり。" },
+  { id: "masatotaniguchi-17", title: "LOGOS DUEL｜リベラルアーツカードバトル", author: "MasatoTaniguchi", date: "2026-12-17 15:58", description: "シュンペーターの「創造的破壊」やヘーゲルの「止揚」をコンボで決めよう。リベラルアーツガイドブックから全48種のカードで対戦。CPU戦・1台でふたり対戦・デッキ編成。クリック・タップで操作。音あり。" },
   
   // ---- komasauna ----
   { id: "komasauna", title: "コロコロめいきゅう", author: "komasauna", date: "2026-12-15 16:18", description: "暗い3D迷路からボールを転がして脱出。かげから逃げて、カギを集めよう。矢印/WASDで移動、Spaceでダッシュ。音あり" },
