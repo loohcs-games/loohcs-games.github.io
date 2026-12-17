@@ -193,7 +193,10 @@ const NAMES=['もちお','ポテト','くるみ','ソラ','ハル','コタロウ
 
 // ------------------------------------------------------------ models
 const gmc={}; const gm=c=>gmc[c]||(gmc[c]=new THREE.MeshToonMaterial({color:c,gradientMap:grad}));
-function makeGun(type,rar){
+const _mcache={}; const _share=o=>{ o.traverse(m=>{ if(m.geometry) m.geometry.userData.shared=true; }); return o; };
+function makeGun(type,rar){ const k='g'+type+rar; const src=_mcache[k]||(_mcache[k]=_share(makeGun0(type,rar))); const c=src.clone(); const mi=src.children.indexOf(src.userData.muzzle); c.userData={muzzle:c.children[mi]}; return c; }
+function makeHeal(type){ const k='h'+type; return (_mcache[k]||(_mcache[k]=_share(makeHeal0(type)))).clone(); }
+function makeGun0(type,rar){
   const w=WP[type], g=new THREE.Group(), L=w.len;
   const add=(geo,c,x,y,z,rx=0)=>{ const m=new THREE.Mesh(geo,gm(c)); m.position.set(x,y,z); m.rotation.x=rx; m.castShadow=true; g.add(m); return m; };
   add(new THREE.BoxGeometry(0.09,0.13,L),'#3e434d',0,0,L/2-0.12);
@@ -207,7 +210,7 @@ function makeGun(type,rar){
   const mz=new THREE.Object3D(); mz.position.set(0,0.02,L*0.92); g.add(mz); g.userData.muzzle=mz;
   return g;
 }
-function makeHeal(type){
+function makeHeal0(type){
   const g=new THREE.Group(), c=HEALS[type].col;
   if(type==='bandage'){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,0.16,10),gm(c)); m.rotation.z=Math.PI/2; g.add(m); }
   else if(type==='potion'){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.13,0.3,10),gm(c)); g.add(m); const n=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.1,8),gm('#f4f0e6')); n.position.y=0.2; g.add(n); }
@@ -249,6 +252,15 @@ function newFighter(isPlayer,name,ch){
 }
 
 // ------------------------------------------------------------ world queries
+function rayBoxSpan(ox,oy,oz,dx,dy,dz,x0,y0,z0,x1,y1,z1,maxT){
+  let t0=0,t1=maxT;
+  for(const [o,d,a,b] of [[ox,dx,x0,x1],[oy,dy,y0,y1],[oz,dz,z0,z1]]){
+    if(Math.abs(d)<1e-9){ if(o<a||o>b) return null; continue; }
+    let ta=(a-o)/d, tb=(b-o)/d; if(ta>tb){ const t=ta; ta=tb; tb=t; }
+    if(ta>t0) t0=ta; if(tb<t1) t1=tb; if(t0>t1) return null;
+  }
+  return [t0,t1];
+}
 function rayBox(ox,oy,oz,dx,dy,dz,x0,y0,z0,x1,y1,z1,maxT){
   let t0=0,t1=maxT;
   const ax=[[ox,dx,x0,x1],[oy,dy,y0,y1],[oz,dz,z0,z1]];
@@ -266,9 +278,12 @@ function raySphere(ox,oy,oz,dx,dy,dz,cx,cy,cz,r){
 function rayWorld(o,d,maxT){
   let best=maxT;
   for(const s of solids){
-    const top=s.roof?s.ridgeTop:s.wallTop;
-    const t=rayBox(o.x,o.y,o.z,d.x,d.y,d.z,s.minX,s.base,s.minZ,s.maxX,top,s.maxZ,best);
+    const t=rayBox(o.x,o.y,o.z,d.x,d.y,d.z,s.minX,s.base,s.minZ,s.maxX,s.wallTop,s.maxZ,best);
     if(t>=0&&t<best) best=t;
+    if(s.roof&&s.ridgeTop>s.wallTop){ // sloped roof: march through its bounding box and test the real roof surface
+      const e=rayBoxSpan(o.x,o.y,o.z,d.x,d.y,d.z,s.minX-s.o,s.wallTop,s.minZ-s.o,s.maxX+s.o,s.ridgeTop,s.maxZ+s.o,best);
+      if(e) for(let u=e[0];u<=e[1];u+=0.2){ const x=o.x+d.x*u, y=o.y+d.y*u, z=o.z+d.z*u; if(y<solidTop(s,x,z)-0.02){ if(u<best) best=u; break; } }
+    }
   }
   for(const tr of treeCol){
     const cy=tr.y+2.2*tr.s, r=1.25*tr.s;
@@ -351,6 +366,7 @@ function spawnLoot(it,x,y,z,id){
   if(NET.mode==='host'&&netLive) bcast({t:'loot+',id:L.id,it,x:r2(x),y:r2(y),z:r2(z)});
   return L;
 }
+function freeGeo(o){ o.traverse(m=>{ if(m.isMesh&&m.geometry&&!m.geometry.userData.shared) m.geometry.dispose(); }); }
 function removeLoot(L){ scene.remove(L.g); const i=loot.indexOf(L); if(i>=0) loot.splice(i,1); if(NET.mode==='host'&&netLive) bcast({t:'loot-',id:L.id}); }
 const lootById=id=>loot.find(L=>L.id===id);
 function buildSpots(){
@@ -563,7 +579,7 @@ function buildFighter(d){
   if(d.id===NET.myId){ const f=newFighter(true,d.name,player); f.id=d.id; f.kind='me'; f.human=true; if(d.col) recolorPlayer(d.col); return f; }
   const ch=makeChar(d.col); scene.add(ch.g); ch.g.visible=false;
   const f=newFighter(false,d.name,ch); f.id=d.id; f.human=!!d.human; f.kind=hostSim()?(d.human?'remote':'bot'):'puppet';
-  const can=new THREE.Mesh(glider.geometry,new THREE.MeshToonMaterial({color:d.col.shirt||'#e2553a',gradientMap:grad,side:THREE.DoubleSide}));
+  glider.geometry.userData.shared=true; const can=new THREE.Mesh(glider.geometry,new THREE.MeshToonMaterial({color:d.col.shirt||'#e2553a',gradientMap:grad,side:THREE.DoubleSide}));
   can.rotation.x=-Math.PI/2; can.position.y=0.8; can.visible=false; ch.g.add(can); f.canopy=can;
   f.skill=RR(0.7,1.3)*DIFF[diff].skill; f.jumpAt=RR(0.12,0.92)*34;
   if(d.human){ const tag=document.createElement('div'); tag.className='ntag'; tag.textContent=d.name; document.body.appendChild(tag); f.tag=tag; }
@@ -580,7 +596,7 @@ function netPos(f,x,y,z){
 }
 function puppetUpdate(f,dt){
   const ch=f.ch; if(f.tag) f.tag.style.display='none';
-  if(!f.alive){ f.deadT+=dt; ch.g.rotation.x=Math.max(-Math.PI/2,ch.g.rotation.x-dt*4); if(f.canopy) f.canopy.visible=false; if(f.deadT>4&&ch.g.parent) scene.remove(ch.g); return; }
+  if(!f.alive){ f.deadT+=dt; ch.g.rotation.x=Math.max(-Math.PI/2,ch.g.rotation.x-dt*4); if(f.canopy) f.canopy.visible=false; if(f.deadT>4&&ch.g.parent){ scene.remove(ch.g); freeGeo(ch.g); } return; }
   if(f.state==='ship'||!f.placed&&f.nx===0&&f.nz===0){ ch.g.visible=false; return; }
   ch.g.visible=true;
   if(!f.placed){ f.x=f.nx; f.y=f.ny; f.z=f.nz; f.placed=true; }
@@ -617,13 +633,13 @@ function botThink(b){
   const inCur=Math.hypot(b.x-storm.x,b.z-storm.z)<storm.r*0.85;
   if(!inCur||(!inNext&&storm.stage!=='pre'&&(storm.stage==='shrink'||storm.t>10))){ const c=storm.next||storm; b.goal={x:c.x+RR(-5,5),z:c.z+RR(-5,5)}; return; }
   const free=b.slots.some(s=>!s), wantGun=!hasGun||b.slots.filter(s=>s&&s.kind==='gun').length<2;
-  if(free||wantGun){ let nl=null,nd=60; for(const L of loot){ if(L.it.kind==='heal'&&!free) continue; const d=Math.hypot(L.x-b.x,L.z-b.z)+Math.abs(L.y-b.y)*2; if(d<nd&&Math.hypot(L.x-storm.x,L.z-storm.z)<storm.r){nd=d;nl=L;} } if(nl){ b.goal={x:nl.x,z:nl.z,loot:nl}; return; } }
+  if(free||wantGun){ let nl=null,nd=60; for(const L of loot){ if(L.it.kind==='heal'&&!free) continue; if(b.badLoot&&b.badLoot.has(L)) continue; const d=Math.hypot(L.x-b.x,L.z-b.z)+Math.abs(L.y-b.y)*2; if(d<nd&&Math.hypot(L.x-storm.x,L.z-storm.z)<storm.r){nd=d;nl=L;} } if(nl){ b.goal={x:nl.x,z:nl.z,loot:nl}; return; } }
   if(!b.wander||Math.hypot(b.wander.x-b.x,b.wander.z-b.z)<4||Math.random()<0.02){ const c=storm.next||storm; b.wander=landPoint(c.x,c.z,Math.max(5,(c.r||20)*0.6)); }
   b.goal=b.wander;
 }
 function botUpdate(b,dt){
   const ch=b.ch;
-  if(!b.alive){ b.deadT+=dt; ch.g.rotation.x=Math.max(-Math.PI/2,ch.g.rotation.x-dt*4); if(b.deadT>4&&ch.g.parent) scene.remove(ch.g); return; }
+  if(!b.alive){ b.deadT+=dt; ch.g.rotation.x=Math.max(-Math.PI/2,ch.g.rotation.x-dt*4); if(b.deadT>4&&ch.g.parent){ scene.remove(ch.g); freeGeo(ch.g); } return; }
   if(b.state==='ship'){ if(shipPath.t>=b.jumpAt||shipPath.t>=shipPath.dur) jumpOut(b); return; }
   if(b.state==='sky'){
     const dx=b.drop.x-b.x, dz=b.drop.z-b.z, d=Math.hypot(dx,dz)||1, g=groundAt(b.x,b.z,b.y);
@@ -656,15 +672,26 @@ function botUpdate(b,dt){
       if(!WP[it.type].auto) b.cool+=RR(0.1,0.5); b.cool+=DIFF[diff].pause*RR(0.5,1.5);
     }
   } else if(b.goal){
-    const dx=b.goal.x-b.x, dz=b.goal.z-b.z, d=Math.hypot(dx,dz);
+    let gx=b.goal.x, gz=b.goal.z;
+    { // inside a house and the goal is outside → walk out through the door first
+      const inR=(h,x,z,m)=>x>h.cx-h.w/2-m&&x<h.cx+h.w/2+m&&z>h.cz-h.d/2-m&&z<h.cz+h.d/2+m;
+      const h=OPEN_HOUSES.find(h=>h.f!==undefined&&inR(h,b.x,b.z,0)&&b.y<h.wallTop-0.5&&b.y>h.groundY-0.9);
+      if(h&&!inR(h,gx,gz,0)){ const fi=faceInfo(h.cx,h.cz,h.w,h.d,h.f,0); const ix=fi.x-fi.nx*1.3, iz=fi.z-fi.nz*1.3;
+        if(b.exitH!==h){ b.exitH=h; b.exitStage=0; }
+        if(b.exitStage===0&&Math.hypot(ix-b.x,iz-b.z)<0.9) b.exitStage=1;
+        if(b.exitStage===0){ gx=ix; gz=iz; } else { gx=fi.x+fi.nx*2.5; gz=fi.z+fi.nz*2.5; } }
+      else b.exitH=null; }
+    const dx=gx-b.x, dz=gz-b.z, d=Math.hypot(dx,dz);
     if(d>0.8){ mx=dx/d; mz=dz/d; speed=d>25?7.5:5.2; b.heading=Math.atan2(dx,dz); }
     // heal when safe
     if(b.hp<60||b.sh<40){ const hi=b.slots.findIndex(s=>s&&s.kind==='heal'&&((s.type==='potion'&&b.sh<80)||(s.type!=='potion'&&b.hp<HEALS[s.type].max)));
       if(hi>=0){ if(b.cur!==hi){ b.cur=hi; equip(b); } b.healT+=dt; mx*=0.4; mz*=0.4; const it=b.slots[hi], h=HEALS[it.type];
         if(b.healT>=h.time){ applyHeal(b,it); b.healT=0; } } }
   }
+  // loot we stand over but can't reach (on a roof above it, under a floor…) → give up on it
+  if(!t&&b.goal&&b.goal.loot&&Math.hypot(b.goal.loot.x-b.x,b.goal.loot.z-b.z)<2&&Math.abs(b.goal.loot.y-b.y)>=1.8){ (b.badLoot||(b.badLoot=new Set())).add(b.goal.loot); b.goal=null; b.think=0; }
   // stuck detection
-  b.lastProg+=dt; if(b.lastProg>2.5){ if(b.progPos&&Math.hypot(b.x-b.progPos.x,b.z-b.progPos.z)<1.2&&(mx||mz)){ jump=true; b.wander=null; b.strafe*=-1; } b.progPos={x:b.x,z:b.z}; b.lastProg=0; }
+  b.lastProg+=dt; if(b.lastProg>2.5){ if(b.progPos&&Math.hypot(b.x-b.progPos.x,b.z-b.progPos.z)<1.2&&(mx||mz)){ jump=true; b.wander=null; b.strafe*=-1; b.stuckN=(b.stuckN||0)+1; if(b.goal&&b.goal.loot&&b.stuckN>=3){ (b.badLoot||(b.badLoot=new Set())).add(b.goal.loot); b.think=0; } } else b.stuckN=0; b.progPos={x:b.x,z:b.z}; b.lastProg=0; }
   entPhys(b,dt,mx,mz,speed,jump);
   // pickups
   for(let i=loot.length-1;i>=0;i--){ const L=loot[i]; if(Math.abs(L.x-b.x)<1.6&&Math.abs(L.z-b.z)<1.6&&Math.abs(L.y-b.y)<1.8){ if(giveItem(b,L.it)){ removeLoot(L); if(b.slots[b.cur]&&!b.gun) equip(b); } } }
@@ -1122,7 +1149,7 @@ function resetMatch(){
   if(CARS.driving&&CARS.debug) CARS.debug.exit(true);
   for(const f of fighters){ if(f.hpb) f.hpb.remove(); if(f.tag) f.tag.remove();
     if(f.isPlayer){ if(f.gun){ f.gun.parent&&f.gun.parent.remove(f.gun); f.gun=null; } continue; }
-    if(f.ch.g.parent) scene.remove(f.ch.g); }
+    if(f.ch.g.parent) scene.remove(f.ch.g); freeGeo(f.ch.g); }
   for(const L of loot) scene.remove(L.g); loot=[];
   if(stormMesh){ scene.remove(stormMesh); stormMesh=null; } storm=null;
   if(ship){ scene.remove(ship); ship=null; }

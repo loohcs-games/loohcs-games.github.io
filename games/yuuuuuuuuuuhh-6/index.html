@@ -67,7 +67,7 @@ canvas#c{display:block;width:100%;height:100%}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="areas.js?v=20261217-smooth"></script>
+<script src="areas.js?v=20261217-fix"></script>
 <script>
 'use strict';
 // ================= utilities =================
@@ -1305,6 +1305,8 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; inputCode(e.code,false,e); });
 addEventListener('blur',releaseAll);
+addEventListener('change',e=>{ const t=e.target; if(t&&t.tagName==='SELECT') setTimeout(()=>t.blur(),0); },true);
+addEventListener('click',e=>{ const b=e.target&&e.target.closest&&e.target.closest('button,select'); if(b&&b.tagName==='BUTTON') setTimeout(()=>{ if(document.activeElement===b) b.blur(); },0); },true);
 addEventListener('mouseup',e=>{ if(e.button===3||e.button===4) e.preventDefault(); inputCode('Mouse'+e.button,false,e); });
 addEventListener('auxclick',e=>{ if(started) e.preventDefault(); });
 // settings panel
@@ -1764,7 +1766,7 @@ function insideSolid(x,y,z){
     if(s.roof&&inTop(s,x,z)&&y>s.wallTop-0.3&&y<solidTop(s,x,z)+0.25) return true; }
   return false;
 }
-let INSIDE=null;
+let INSIDE=null, inSwitchT=0, areaCand='', areaCandT=0; const areaSeen={};
 function setFade(al){ if(Math.abs(al-(player.fade??1))<=0.01) return; player.fade=al; player.g.traverse(o=>{ if(o.isMesh&&o.material&&o!==glider){ o.material.transparent=al<0.999; o.material.opacity=al; o.material.depthWrite=al>0.5; } }); }
 function updateCamera(dt){
   if(!started){ cam.yaw+=dt*0.05; }
@@ -1815,9 +1817,14 @@ function loop(){
   blades.rotation.x+=dt*0.7;
   windU.value=T; updDayNight(dt);
   for(const f of animators) f(dt,T);
-  { let inH=null; for(const h of OPEN_HOUSES){ if(P.x>h.cx-h.w/2&&P.x<h.cx+h.w/2&&P.z>h.cz-h.d/2&&P.z<h.cz+h.d/2&&P.y<h.wallTop-0.5&&P.y>h.groundY-0.6){ inH=h; break; } }
+  { // hysteresis + debounce so the view doesn't flicker in doorways
+    const inRect=(h,m)=>P.x>h.cx-h.w/2+m&&P.x<h.cx+h.w/2-m&&P.z>h.cz-h.d/2+m&&P.z<h.cz+h.d/2-m&&P.y<h.wallTop-0.5&&P.y>h.groundY-0.9;
+    const mg=h=>h.kind==='cave'?0:0.55;
+    let cand=null; if(INSIDE&&inRect(INSIDE,-mg(INSIDE)-0.05)) cand=INSIDE; else for(const h of OPEN_HOUSES){ if(inRect(h,mg(h))){ cand=h; break; } }
+    let inH=INSIDE; if(cand===INSIDE) inSwitchT=0; else { inSwitchT+=dt; if(inSwitchT>0.35||(INSIDE&&cand)||!started){ inH=cand; inSwitchT=0; } }
+    if(!started) INSIDE=inH;
     if(inH!==INSIDE&&started){ const pk=INSIDE&&INSIDE.kind; INSIDE=inH; const k=inH&&(inH.kind||'home');
-      if(inH&&!(k==='cave'&&pk==='cave')) showToast({home:'🏠 おうちの中',kitchen:'🍳 台所のあるおうち',cafe:'☕ カフェ',shop:'🛒 お店',hall:'👑 お城の大広間',cave:'💎 ほたる石の洞くつ（ランタンが灯ったよ）',warehouse:'📦 倉庫の中'}[k]+(k==='cave'?'':'（中では一人称視点になるよ）')); }
+      if(inH&&!(k==='cave'&&pk==='cave')&&!(inH._toastT>T-20)&&(inH._toastT=T)) showToast({home:'🏠 おうちの中',kitchen:'🍳 台所のあるおうち',cafe:'☕ カフェ',shop:'🛒 お店',hall:'👑 お城の大広間',cave:'💎 ほたる石の洞くつ（ランタンが灯ったよ）',warehouse:'📦 倉庫の中'}[k]+(k==='cave'?'':'（中では一人称視点になるよ）')); }
     const tgt=inH?1.15:0; roomLight.intensity+=(tgt-roomLight.intensity)*Math.min(1,dt*5); if(inH&&inH.lamp) roomLight.position.set(inH.lamp.x,inH.lamp.y,inH.lamp.z); }
   for(const c of clouds){ c.position.x+=dt*1.2; if(c.position.x>700) c.position.x=-700; }
   for(const s of smoke){ const u=s.userData; u.t+=dt*0.16; if(u.t>1)u.t-=1; const t=u.t;
@@ -1838,7 +1845,8 @@ function loop(){
       if(tmpV.z<1){ n.b.style.display='block'; n.b.style.left=((tmpV.x+1)/2*innerWidth)+'px'; n.b.style.top=((1-tmpV.y)/2*innerHeight)+'px'; } else n.b.style.display='none'; }
     else n.b.style.display='none'; }
   if(started){
-    const a=areaAt(P.x,P.z); if(a!==curArea){ curArea=a; areaEl.textContent=a; showBanner(a,'— AREA —'); }
+    const a=areaAt(P.x,P.z); if(a!==curArea){ if(a!==areaCand){ areaCand=a; areaCandT=0; } areaCandT+=dt;
+      if(areaCandT>1.2){ curArea=a; areaEl.textContent=a; if(!(areaSeen[a]>T-25)) showBanner(a,'— AREA —'); areaSeen[a]=T; } } else areaCand='';
     drawMap(); if(BATTLE.on) BATTLE.map(); if(CARS.map) CARS.map();
   }
   post.render();
@@ -1848,7 +1856,7 @@ function setPR(pr){ pr=Math.round(pr*20)/20; if(Math.abs(pr-curPR)<0.01) return;
 function setShadowSize(n){ if(sun.shadow.mapSize.x===n) return; sun.shadow.mapSize.set(n,n); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
 const PERF={frames:0,t:0,cullT:0,list:null,far:100,detail:110,step:1,good:0,lastDown:-99,worst:0};
 // auto quality ladder: [pixelRatio, normals(outlines), bloom, shadow size]
-const LADDER=[[Math.min(DPR,1.25),1,1,2048],[1.0,1,1,2048],[1.0,0,1,2048],[0.85,0,1,1536],[0.75,0,0,1024],[0.65,0,0,1024]];
+const LADDER=[[Math.min(DPR,1.25),1,1,2048],[1.0,1,1,2048],[0.85,1,1,1536],[0.85,1,0,1024],[0.75,0,0,1024],[0.65,0,0,1024]];
 function applyStep(i){ PERF.step=i=Math.max(0,Math.min(LADDER.length-1,i)); const [pr,n,b,sh]=LADDER[i]; setPR(Math.min(pr,DPR)); post.setFx(!!n,!!b); setShadowSize(sh); }
 function applyQuality(){ const q=OPTS.quality||'auto';
   if(q==='high'){ setPR(DPR); setShadowSize(4096); post.setFx(true,true); PERF.far=160; PERF.detail=160; }
@@ -1861,9 +1869,8 @@ function perfTick(dt){
   const now=performance.now(), real=now-_lastFrame; _lastFrame=now;
   if(!document.hidden&&(OPTS.quality||'auto')==='auto'&&started&&real<250){ PERF.frames++; PERF.t+=real/1000;
     if(PERF.t>2){ const fps=PERF.frames/PERF.t; PERF.frames=0; PERF.t=0;
-      if(fps<45&&PERF.step<LADDER.length-1){ applyStep(PERF.step+1); PERF.lastDown=T; PERF.good=0; }
-      else if(fps>58){ PERF.good++; if(PERF.good>=5&&T-PERF.lastDown>30&&PERF.step>0){ applyStep(PERF.step-1); PERF.good=0; } }
-      else PERF.good=0; } }
+      // only ever steps DOWN (never flips back and forth), and only after 2 slow checks in a row (ignores one-off hitches)
+      if(fps<45){ PERF.slow=(PERF.slow||0)+1; if(PERF.slow>=2&&PERF.step<LADDER.length-1){ applyStep(PERF.step+1); PERF.slow=0; } } else PERF.slow=0; } }
   PERF.cullT-=dt; if(PERF.cullT>0) return; PERF.cullT=0.15;
   const cp=camera.position, sc=BATTLE.scoped;
   for(const m of DETAIL_CHUNKS){ const b=m.geometry.boundingSphere; m.visible=sc||cp.distanceTo(b.center)-b.radius<PERF.detail; }
@@ -1878,7 +1885,7 @@ loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="cars.js?v=20261217-smooth"></script>
-<script src="battle.js?v=20261217-smooth"></script>
+<script src="cars.js?v=20261217-fix"></script>
+<script src="battle.js?v=20261217-fix"></script>
 </body>
 </html>
