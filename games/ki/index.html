@@ -223,8 +223,10 @@ function resize(){
   cv.width=W*DPR|0;cv.height=H*DPR|0;
   hz=H*.62;groundY=H*.74;baseY=H*.80;TS=Math.min(H*.6,W*.95);U=Math.max(W*.3,TS*.42);LREF=Math.max(W,H);
   const R=rng(77),XR=U+W*.75;
-  grass=[];for(let i=0;i<230;i++){const d=Math.pow(R(),1.25),y=groundY+3+d*(H-groundY),x=(R()*2-1)*XR,n=4+(R()*6|0),s=.6+R()*.8;
-    for(let j=0;j<n;j++){const u=(j+R())/n*2-1,h=(6+R()*13)*s*(.4+1.35*d)*H/800;grass.push({x:x+u*(2+5*d)*H/800,y:y+(R()-.5)*3*d,h,ln:u*h*(.3+R()*.35),ph:R()*6.283,c:R()*4|0,w:(.4+R()*.5)*(.45+d)*H/800})}}
+  // 草の株：ところどころに寄り合って生える。まん中ほど大きく、あいだは空けておく
+  grass=[];{const R=rng(4242);for(let g=0;g<17;g++){const d0=Math.pow(R(),.9),gx=((g+.15+R()*.7)/17*2-1)*XR,m=3+(R()*5|0);
+    for(let i=0;i<m;i++){const o=(R()+R()-1),d=clamp(d0+(R()-.5)*.09,.02,1),x=gx+o*(26+80*d)*H/800,y=groundY+3+d*(H-groundY),n=4+(R()*6|0),s=(.5+R()*.7)*(1.25-.75*Math.abs(o));
+      for(let j=0;j<n;j++){const u=(j+R())/n*2-1,h=(6+R()*13)*s*(.4+1.35*d)*H/800;grass.push({x:x+u*(2+5*d)*H/800,y:y+(R()-.5)*3*d,h,ln:u*h*(.3+R()*.35),ph:R()*6.283,c:R()*4|0,w:(.4+R()*.5)*(.45+d)*H/800})}}}}
   grass.sort((a,b)=>a.y-b.y);
   front=mkFront();
   flowers=[0,1,2].map(s=>{const a=[];for(let i=0;i<[170,70,90][s];i++){const d=Math.pow(R(),1.3);
@@ -264,13 +266,15 @@ function mkGrove(par,s,y0,amp,step,size,seed){const R=rng(seed*91),k=H/800,X0=U*
 function tintSet(o,cols){const key=cols.map(([c,a])=>c.map(v=>Math.round(v/2)).join()+a.toFixed(2)).join('|');if(o.key!==key){o.key=key;const x=o.out.getContext('2d'),y=o.tmp.getContext('2d'),w=o.out.width,h=o.out.height;x.globalAlpha=1;x.clearRect(0,0,w,h);
     cols.forEach(([c,a],i)=>{if(a<.01)return;y.globalCompositeOperation='copy';y.drawImage(o.M[i],0,0);y.globalCompositeOperation='source-in';y.fillStyle=css(c);y.fillRect(0,0,w,h);x.globalAlpha=a;x.drawImage(o.tmp,0,0)})}
   ctx.drawImage(o.out,o.x,o.y,o.w,o.h)}
-/* 野原の地の草：遠くは短く細かく、近くは長く。むらをつけた1万数千本を、暗・中・明の3枚に描いておく */
-function mkMeadow(){const R=rng(512),fb=mkFbm(rng(61)),XR=U+W*.75,k=H/800,y0=groundY-8*k,h=H+12-y0,q=Math.min(DPR,8000/(XR*2));
-  const M=[0,1,2].map(()=>{const c=mkc(XR*2*q,h*q),x=c.getContext('2d');x.setTransform(q,0,0,q,XR*q,-y0*q);x.fillStyle='#fff';return{c,x}}),rows=46;
-  for(let j=0;j<rows;j++){const d=Math.pow(j/(rows-1),1.55),y=groundY+1*k+d*(H-groundY+6),bh=(2.2+15*d)*k,n=Math.round(XR*2/((1.9+8.5*d)*k));
-    for(let m=0;m<3;m++){const x=M[m].x;x.globalAlpha=[.5,.5,.42][m];x.beginPath();for(let i=0;i<n/3;i++){const px=(R()*2-1)*XR,p=fb(px/(150*k)+50,y/(34*k)+9,4);if(m===2&&p<.46||m===0&&p>.56)continue;
-        const yy=y+(R()-.5)*(3+9*d)*k,l=bh*(.5+R()*.9)*(.7+p*.7),ln=(R()-.42)*l*.95,w=(.28+.5*d)*k*(.7+R()*.6);x.moveTo(px-w,yy);x.quadraticCurveTo(px-w*.3+ln*.15,yy-l*.62,px+ln,yy-l);x.quadraticCurveTo(px+w*.7+ln*.15,yy-l*.55,px+w,yy)}x.fill()}}
-  return{M:M.map(m=>m.c),x:-XR,y:y0,w:XR*2,h,out:mkc(XR*2*q,h*q),tmp:mkc(XR*2*q,h*q),key:''}}
+/* 野原の地：草を1本ずつは見せない。ゆるい起伏に落ちる影と光のむらだけを、暗・中・明の3枚に持つ */
+function mkMeadow(){const fb=mkFbm(rng(61)),XR=U+W*.75,y0=groundY-8*H/800,h=H+12-y0,w=720,n=150;
+  const M=[0,1,2].map(()=>mkc(w,n)),im=M.map(c=>c.getContext('2d').createImageData(w,n));
+  for(let b=0;b<n;b++){const d=b/n,Y=Math.log(.16+d)*3.1,e=smooth((d-.05)/.16);for(let a=0;a<w;a++){const X=(a/w*2-1)*XR/H*(2.1-.9*d),o=(b*w+a)*4+3;
+      const wx=fb(X*1.3+9,Y*.8+3,2)-.5,p=fb(X*1.15+wx*1.2+40,Y+wx*.8+20,4),q=fb(X*2.6+80,Y*2.1+60,4);
+      const v=[smooth((.5-p)/.24)*.62,smooth((q-.46)/.3)*.4,smooth((p-.5)/.24)*(.55+.5*q)*.62];
+      for(let m=0;m<3;m++){const D=im[m].data;D[o-3]=D[o-2]=D[o-1]=255;D[o]=255*clamp(v[m])*e}}}
+  M.forEach((c,m)=>c.getContext('2d').putImageData(im[m],0,0));
+  return{M,x:-XR,y:y0,w:XR*2,h,out:mkc(w,n),tmp:mkc(w,n),key:''}}
 /* 手前の草むら：葉、季節の穂、花。下ほど暗く、先ほど光をすかす */
 function mkFront(){const R=rng(8080),XR=U+W*.75,k=H/800,A={blade:[],stalk:[]};
   const near=x=>{let m=1e9;for(let i=0;i<3;i++)m=Math.min(m,Math.abs(x-treeX(i)));return .62+.38*smooth(m/(W*.2))};
@@ -867,7 +871,7 @@ seasonF+=clamp(stg-seasonF,-dt/5,dt/5);
       drawTree(tree,gd,T,wind+gust(x),x,ty,rot,al,pop);
       // 根元の草
       if(!cutting&&gd>.04){const rw=tree.sp.w*TS*(.15+gd*1.05),q=smooth(gd/.2);for(let c=0;c<3;c++){ctx.fillStyle=lit(se.gr[c],.92);ctx.beginPath();
-        for(let i=c;i<27;i+=3){const u=(i+.5)/27*2-1,bx=x+u*rw*1.25,by=baseY+TS*.008*(1-u*u)+2,bh=TS*(.013+.013*((i*37)%11)/11)*q,ln=u*bh*.5+(wind+gust(x))*bh*.18+((i*53)%7-3)*bh*.07,bw=TS*.0021;
+        for(let i=c;i<27;i+=3){if((i*11%27)/27>.22+.8*q)continue;const u=(i+.5)/27*2-1,bx=x+u*rw*1.25,by=baseY+TS*.008*(1-u*u)*q+1+((i*29)%5)*TS*.0007,bh=TS*(.011+.017*((i*37)%11)/11),ln=u*bh*.5+(wind+gust(x))*bh*.18+((i*53)%7-3)*bh*.07,bw=TS*.0021;
           ctx.moveTo(bx-bw,by);ctx.quadraticCurveTo(bx-bw*.4+ln*.2,by-bh*.6,bx+ln,by-bh);ctx.quadraticCurveTo(bx+bw*.6+ln*.2,by-bh*.5,bx+bw,by)}ctx.fill()}}
       // 舞う花びら・落ち葉
       if(!cutting&&fa>0&&samples.length&&Math.random()<tree.sp.fall*fa*dt*(.5+Math.max(0,wind))){
