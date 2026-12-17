@@ -108,6 +108,7 @@ window.GAMES = [
   { id: "stevenfridley42-tech-37", title: "ひと皿の星", author: "stevenfridley42-tech", date: "2026-12-16 14:36", description: "小さな洋食店の厨房で、注文をひと皿ずつ作る3D料理ゲーム。切る回数、両面の焼き加減、火力、塩のグラムまで気にして調理し、覆面審査員から星を3つ集める。料理長と一緒に作るチュートリアルつき。マウスで操作（スマホはタップと長押し）。音あり" },
   { id: "stevenfridley42-tech-38", title: "MY LIFE ～ぼくたちの人生ゲーム～", author: "stevenfridley42-tech", date: "2026-12-16 14:35", description: "山や川のある3Dの町を、6歳から85歳までルーレットで進む人生ゲーム。270マス・5つの分かれ道・20の職業・人生の夢。結婚・子ども・家・投資で最終資産を競う。1〜4人（CPU対戦あり）。セーブあり。マウス・タッチで操作。音あり" },
   { id: "stevenfridley42-tech-39", title: "玉座のうしろ", author: "stevenfridley42-tech", date: "2026-12-16 14:35", description: "王の背後に忍び寄る盗賊になり、王が振り向く前にナイフを構えて殺意をためるワンボタンゲーム。王を倒すと今度は自分が王になり、暗い背後から迫る刺客を何人返り討ちにできるかに挑む。長押し・タップ（スペースキー）で操作。音あり" },
+  { id: "stevenfridley42-tech-40", title: "言葉はおもい", author: "stevenfridley42-tech", date: "2026-12-17 16:00", description: "打ったことばが、字の形そのままの物になって落ちてくる物理パズル。「ー」は平らな板、「〇」は転がる輪、漢字はかなより重い。橋をかけ、シーソーを傾け、細い字をすき間に通して、ことだまをゴールの門まで歩かせる。全10面＋自由あそび。キーボードで字を打つので PC 向け。音あり" },
 
   // ---- mineiyuki ----
   // { id: "mineiyuki", title: "ゲームの名前", author: "mineiyuki", description: "ひとこと説明" },
