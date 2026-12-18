@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>ビートライト</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05040a; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  canvas { position: fixed; inset: 0; display: block; }
+  [hidden] { display: none !important; }
+
+  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(520px, 92vw); max-height: 92vh; overflow: auto; padding: 28px 26px;
+    background: rgba(10, 8, 20, .82); border: 1px solid rgba(255,255,255,.14); border-radius: 18px;
+    text-align: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  h1 { margin: 0 0 6px; font-size: 40px; letter-spacing: .06em;
+    background: linear-gradient(90deg, #ff3b6b, #ffb800, #2fd6ff, #9b5cff);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { margin: 0 0 12px; font-size: 24px; }
+  p { margin: 8px 0; line-height: 1.6; color: #d8d4ea; font-size: 15px; }
+  .small { font-size: 13px; color: #a9a3c4; }
+  .err { color: #ff8aa5; min-height: 1.2em; }
+  .btn { display: inline-block; margin: 8px 6px 0; padding: 13px 24px; border: 0; border-radius: 999px;
+    font: inherit; font-size: 17px; font-weight: 700; color: #120d22; background: #fff; cursor: pointer; }
+  .btn.main { background: linear-gradient(90deg, #ffb800, #ff3b6b); color: #fff; }
+  .btn.sub { background: rgba(255,255,255,.12); color: #fff; }
+  .btn:hover { filter: brightness(1.1); }
+  .keys { display: flex; justify-content: center; gap: 8px; margin: 12px 0 4px; }
+  .keys span { width: 42px; height: 42px; line-height: 42px; border-radius: 10px; font-weight: 800; color: #120d22; }
+  .bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; margin: 14px 0 4px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2fd6ff, #9b5cff); }
+  table.res { margin: 10px auto; border-collapse: collapse; font-size: 16px; }
+  table.res td { padding: 4px 12px; text-align: left; }
+  table.res td:last-child { text-align: right; font-weight: 700; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud .tl { position: absolute; left: 14px; top: 12px; text-shadow: 0 1px 4px #000; }
+  #hud .tr { position: absolute; right: 14px; top: 12px; text-align: right; text-shadow: 0 1px 4px #000; }
+  #songName { font-weight: 700; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bpmText, #offsetText { font-size: 13px; color: #c9c3e6; }
+  #scoreText { font-size: 28px; font-weight: 800; }
+  #comboText { font-size: 15px; color: #ffe08a; min-height: 1.2em; }
+  #hud .btns { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); pointer-events: auto; white-space: nowrap; }
+  #hud .btns button { margin: 0 3px; padding: 7px 12px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
+    background: rgba(0,0,0,.45); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; color: rgba(255,255,255,.55); }
+
+  #drop { position: fixed; inset: 12px; border: 3px dashed #2fd6ff; border-radius: 20px; background: rgba(5,4,10,.7);
+    display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" hidden>
+  <div class="tl"><div id="songName"></div><div id="bpmText"></div><div id="offsetText"></div></div>
+  <div class="tr"><div id="scoreText">0</div><div id="comboText"></div></div>
+  <div class="btns"><button id="pauseBtn">⏸ 一時停止</button><button id="changeBtn">曲を変える</button></div>
+  <div id="hint">D F J K（スマホは画面をタップ）でライト ・ 白い輪が重なった瞬間に押す ・ ← → でタイミング調整</div>
+</div>
+
+<section id="title" class="panel">
+  <h1>ビートライト</h1>
+  <p>好きな曲を読み込むと、ビートに合わせて照明が光る。<br>あなたは足もとの4つのライトを操作する照明係。</p>
+  <button class="btn main" id="pickBtn">🎵 音楽ファイルを選ぶ</button>
+  <input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" hidden>
+  <p class="small">パソコンに入っている mp3 / m4a / wav などを選ぶか、この画面にドラッグして落とす。<br>曲はこのブラウザの中だけで使い、どこにも送らない。</p>
+  <p class="err" id="errText"></p>
+  <p class="small"><a href="../../" style="color:#9ff0ff">← ゲーム一覧にもどる</a></p>
+</section>
+
+<section id="loading" class="panel" hidden>
+  <h2 id="loadText">曲を読み込み中…</h2>
+  <div class="bar"><i id="loadBar"></i></div>
+  <p class="small">長い曲だと数秒かかる</p>
+</section>
+
+<section id="ready" class="panel" hidden>
+  <h2 id="readyName"></h2>
+  <p id="readyInfo"></p>
+  <div class="keys">
+    <span style="background:#ff3b6b">D</span><span style="background:#ffb800">F</span>
+    <span style="background:#2fd6ff">J</span><span style="background:#9b5cff">K</span>
+  </div>
+  <p>キーを押すと、そのライトが光る（スマホは画面の左〜右をタップ）。<br>
+     まん中の白い輪が重なった瞬間（ビート）に押すと <b>PERFECT</b>。<br>ずれると MISS、ビートを見のがすとコンボが切れる。</p>
+  <p class="small">音とずれて感じたら、プレイ中に ← → キーで調整できる。</p>
+  <button class="btn main" id="startBtn">▶ スタート（スペース）</button>
+  <button class="btn sub" id="backBtn">別の曲にする</button>
+</section>
+
+<section id="paused" class="panel" hidden>
+  <h2>一時停止中</h2>
+  <button class="btn main" id="resumeBtn">▶ つづける</button>
+  <button class="btn sub" id="retryBtn2">はじめから</button>
+  <button class="btn sub" id="changeBtn2">曲を変える</button>
+</section>
+
+<section id="result" class="panel" hidden>
+  <h2>ライトショー終了！</h2>
+  <p id="resName" class="small"></p>
+  <table class="res">
+    <tr><td>スコア</td><td id="rScore"></td></tr>
+    <tr><td>PERFECT</td><td id="rPerfect"></td></tr>
+    <tr><td>GOOD</td><td id="rGood"></td></tr>
+    <tr><td>MISS（ずれ）</td><td id="rMiss"></td></tr>
+    <tr><td>最大コンボ</td><td id="rCombo"></td></tr>
+    <tr><td>ビートに合わせた割合</td><td id="rRate"></td></tr>
+  </table>
+  <button class="btn main" id="retryBtn">もう一度</button>
+  <button class="btn sub" id="changeBtn3">別の曲</button>
+</section>
+
+<div id="drop" hidden>ここに音楽ファイルを落とす</div>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+// ===================== 画面 =====================
+var cv = $('cv'), g = cv.getContext('2d');
+var W = 0, H = 0;
+function resize() {
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+var PANELS = ['title', 'loading', 'ready', 'paused', 'result'];
+function show(name) {
+  PANELS.forEach(function (p) { $(p).hidden = (p !== name); });
+  $('hud').hidden = !(name === null || name === 'paused');
+}
+
+// プレイヤーが操作する4つのライト
+var LANES = [
+  { code: 'KeyD', label: 'D', rgb: [255, 59, 107] },
+  { code: 'KeyF', label: 'F', rgb: [255, 184, 0] },
+  { code: 'KeyJ', label: 'J', rgb: [47, 214, 255] },
+  { code: 'KeyK', label: 'K', rgb: [155, 92, 255] }
+];
+function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+
+// ===================== 音 =====================
+var actx = null;
+function ensureCtx() {
+  if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; actx = new AC(); }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function decode(ab) {
+  return new Promise(function (res, rej) {
+    var p = actx.decodeAudioData(ab, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+}
+
+// ===================== ビート解析 =====================
+// 1) 音を約11kHzのモノラルに縮める  2) 短い区間ごとの「音の立ち上がり（スペクトルの増え方）」を出す
+// 3) その周期性からテンポ（BPM）を出す  4) 動的計画法で、立ち上がりに合い、間隔がそろったビート列を選ぶ
+function makeFFT(n) {
+  var levels = Math.round(Math.log2(n)), rev = new Uint32Array(n), i;
+  for (i = 0; i < n; i++) { var r = 0, x = i; for (var b = 0; b < levels; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  var cs = new Float32Array(n / 2), sn = new Float32Array(n / 2);
+  for (i = 0; i < n / 2; i++) { cs[i] = Math.cos(2 * Math.PI * i / n); sn[i] = Math.sin(2 * Math.PI * i / n); }
+  return function (re, im) {
+    for (var i = 0; i < n; i++) { var j = rev[i]; if (j > i) { var t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (var size = 2; size <= n; size <<= 1) {
+      var half = size >> 1, step = n / size;
+      for (var s = 0; s < n; s += size) {
+        for (var j2 = 0, k = 0; j2 < half; j2++, k += step) {
+          var a = s + j2, bb = a + half;
+          var tr = re[bb] * cs[k] + im[bb] * sn[k], ti = im[bb] * cs[k] - re[bb] * sn[k];
+          re[bb] = re[a] - tr; im[bb] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  };
+}
+function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+async function analyze(buf, progress) {
+  progress = progress || function () {};
+  var sr = buf.sampleRate, ch = buf.numberOfChannels;
+  var dec = Math.max(1, Math.round(sr / 11025)), tsr = sr / dec;
+  var N = Math.floor(buf.length / dec), mono = new Float32Array(N), i, c, j;
+  for (c = 0; c < ch; c++) {
+    var d = buf.getChannelData(c), k = 1 / (dec * ch);
+    for (i = 0; i < N; i++) { var s = 0, o = i * dec; for (j = 0; j < dec; j++) s += d[o + j]; mono[i] += s * k; }
+  }
+  await tick();
+
+  var FFT = 512, HOP = 128, BINS = FFT / 2, fft = makeFFT(FFT), fps = tsr / HOP;
+  var win = new Float32Array(FFT); for (i = 0; i < FFT; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / FFT);
+  var n = Math.max(1, Math.floor((N - FFT) / HOP) + 1);
+  var flux = new Float32Array(n), fluxLow = new Float32Array(n), rms = new Float32Array(n);
+  var lowBins = Math.max(2, Math.round(180 / (tsr / FFT))); // 180Hz までを「低音（キック・ベース）」とみる
+  var re = new Float32Array(FFT), im = new Float32Array(FFT), prev = new Float32Array(BINS);
+  for (var f = 0; f < n; f++) {
+    var off = f * HOP, e = 0;
+    for (i = 0; i < FFT; i++) { var v = mono[off + i] || 0; e += v * v; re[i] = v * win[i]; im[i] = 0; }
+    rms[f] = Math.sqrt(e / FFT);
+    fft(re, im);
+    var sum = 0, sumLow = 0;
+    for (var b = 1; b < BINS; b++) {
+      var m = Math.log(1 + 1000 * Math.sqrt(re[b] * re[b] + im[b] * im[b]));
+      var dd = m - prev[b]; if (dd > 0) { sum += dd; if (b <= lowBins) sumLow += dd; } prev[b] = m;
+    }
+    flux[f] = f === 0 ? 0 : sum; fluxLow[f] = f === 0 ? 0 : sumLow;
+    if ((f & 2047) === 0) { progress(0.1 + 0.8 * f / n); await tick(); }
+  }
+
+  // 立ち上がりの強さ（まわりの平均を引いて、ばらつきで割る）。
+  // ビートはキックなどの低音に出やすいので、低音を重く足す（裏拍のハイハットに合わないように）
+  function norm(x) {
+    var y = new Float32Array(n), R = 16, acc = 0, cnt = 0, q;
+    for (q = 0; q < Math.min(n, R); q++) { acc += x[q]; cnt++; }
+    for (q = 0; q < n; q++) {
+      if (q + R < n) { acc += x[q + R]; cnt++; }
+      if (q - R - 1 >= 0) { acc -= x[q - R - 1]; cnt--; }
+      y[q] = Math.max(0, x[q] - acc / cnt);
+    }
+    var sq = 0; for (q = 0; q < n; q++) sq += y[q] * y[q];
+    var sd = Math.sqrt(sq / n) || 1; for (q = 0; q < n; q++) y[q] /= sd;
+    return y;
+  }
+  var onFull = norm(flux), onLow = norm(fluxLow), on = new Float32Array(n);
+  for (f = 0; f < n; f++) on[f] = (onLow[f] * 1.4 + onFull[f]) / 2.4;
+
+  // テンポ：自己相関（同じ形がどの間隔でくり返すか）＋ 120BPM 付近をやや優先
+  var minLag = Math.floor(fps * 60 / 200), maxLag = Math.ceil(fps * 60 / 55);
+  // 鋭い山のままだと、間隔が小数のときに重ならないので、少しぼかしてから比べる
+  var sm = new Float32Array(n), GK = [0.06, 0.24, 0.4, 0.24, 0.06];
+  for (f = 0; f < n; f++) { var gs = 0; for (j = -2; j <= 2; j++) gs += (on[f + j] || 0) * GK[j + 2]; sm[f] = gs; }
+  var ac = new Float32Array(maxLag + 2), bestL = 0, bestV = -1, L;
+  for (L = minLag; L <= maxLag + 1 && L < n; L++) {
+    var a2 = 0; for (f = 0; f + L < n; f++) a2 += sm[f] * sm[f + L];
+    ac[L] = a2 / (n - L);
+  }
+  function ac2(L2) { if (L2 >= n) return 0; var a3 = 0; for (var q = 0; q + L2 < n; q++) a3 += sm[q] * sm[q + L2]; return a3 / (n - L2); }
+  for (L = minLag + 1; L <= maxLag && L < n - 1; L++) {
+    var bpmL = 60 * fps / L, lw = Math.log2(bpmL / 120);
+    var wv = (ac[L] + 0.5 * (ac2(2 * L) || 0)) * Math.exp(-0.5 * lw * lw / (0.9 * 0.9));
+    if (wv > bestV) { bestV = wv; bestL = L; }
+  }
+  var P = bestL || Math.round(fps / 2);
+  if (bestL) { // 間隔を小数まで細かく
+    var y0 = ac[bestL - 1], y1 = ac[bestL], y2 = ac[bestL + 1], den = y0 - 2 * y1 + y2;
+    if (den < 0) P = bestL + Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / den));
+  }
+  var bpm = 60 * fps / P;
+  progress(0.93); await tick();
+
+  // ビート列：立ち上がりに合い、間隔が P に近いほど点が高い並びを選ぶ
+  var loc = new Float32Array(n);
+  for (f = 0; f < n; f++) loc[f] = 0.25 * (on[f - 1] || 0) + 0.5 * on[f] + 0.25 * (on[f + 1] || 0);
+  var lo = Math.max(1, Math.round(P / 2)), hi = Math.round(P * 2), pen = new Float32Array(hi + 1);
+  for (L = lo; L <= hi; L++) { var lg = Math.log(L / P); pen[L] = 100 * lg * lg; }
+  var cum = new Float32Array(n), back = new Int32Array(n);
+  for (f = 0; f < n; f++) {
+    var best = -Infinity, bi = -1;
+    for (L = lo; L <= hi; L++) { var p = f - L; if (p < 0) break; var sc = cum[p] - pen[L]; if (sc > best) { best = sc; bi = p; } }
+    cum[f] = loc[f] + (bi >= 0 ? best : 0); back[f] = bi;
+  }
+  var peaks = [];
+  for (f = 1; f < n - 1; f++) if (cum[f] > cum[f - 1] && cum[f] >= cum[f + 1]) peaks.push(cum[f]);
+  peaks.sort(function (x, y) { return x - y; });
+  var med = peaks.length ? peaks[peaks.length >> 1] : 0, last = n - 1;
+  for (f = n - 2; f >= 1; f--) if (cum[f] > cum[f - 1] && cum[f] >= cum[f + 1] && cum[f] >= 0.5 * med) { last = f; break; }
+  var frames = []; for (f = last; f >= 0; f = back[f]) frames.push(f);
+  frames.reverse();
+
+  // 無音の部分（曲の頭・終わり）のビートは消す
+  var maxR = 0; for (f = 0; f < n; f++) if (rms[f] > maxR) maxR = rms[f];
+  function loud(fr) { var mx = 0; for (var q = Math.max(0, fr - 4); q <= Math.min(n - 1, fr + 4); q++) mx = Math.max(mx, rms[q]); return mx > maxR * 0.03; }
+  while (frames.length && !loud(frames[0])) frames.shift();
+  while (frames.length && !loud(frames[frames.length - 1])) frames.pop();
+
+  var beats = new Float64Array(frames.length), strength = new Float32Array(frames.length), strs = [];
+  for (i = 0; i < frames.length; i++) {
+    beats[i] = (frames[i] * HOP + FFT / 2) / tsr + 0.013; // 0.013秒：試しの音で測ったずれの補正
+    var mx2 = 0; for (var q2 = Math.max(0, frames[i] - 2); q2 <= Math.min(n - 1, frames[i] + 2); q2++) mx2 = Math.max(mx2, on[q2]);
+    strength[i] = mx2; strs.push(mx2);
+  }
+  strs.sort(function (x, y) { return x - y; });
+  var top = strs.length ? strs[Math.floor(strs.length * 0.95)] || 1 : 1;
+  for (i = 0; i < strength.length; i++) strength[i] = Math.min(1, strength[i] / top);
+  progress(1);
+  return { bpm: bpm, beats: beats, strength: strength, duration: buf.duration };
+}
+
+// ===================== ゲームの状態 =====================
+var S = {
+  buf: null, name: '', an: null, src: null, analyser: null, freq: null,
+  startAt: 0, playing: false, paused: false, offsetMs: 0,
+  score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, hits: 0,
+  hit: null, nextJudge: 0,
+  lane: [0, 0, 0, 0], laneBoost: [0, 0, 0, 0], flash: 0, lastBeat: -1, hue: 200, judge: '', judgeT: 0, judgeC: '#fff',
+  bass: 0, high: 0
+};
+try { S.offsetMs = Number(localStorage.getItem('beatlight-offset')) || 0; } catch (e) {}
+
+function latency() { return actx ? (actx.outputLatency || actx.baseLatency || 0) : 0; }
+function songTime() { return actx ? actx.currentTime - S.startAt - latency() + S.offsetMs / 1000 : 0; }
+function upper(arr, t) { var lo = 0, hi = arr.length; while (lo < hi) { var m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; } return lo; }
+
+function loadAnalyzed(buf, an, name) {
+  S.buf = buf; S.an = an; S.name = name;
+  $('readyName').textContent = name;
+  var msg = 'BPM 約' + Math.round(an.bpm) + ' ・ 見つけたビート ' + an.beats.length + '個 ・ ' + fmtTime(an.duration);
+  if (an.beats.length < 8) msg += '<br>（ビートがうまく見つからなかった。リズムのはっきりした曲だと遊びやすい）';
+  $('readyInfo').innerHTML = msg;
+  show('ready');
+}
+function fmtTime(s) { s = Math.round(s); return Math.floor(s / 60) + '分' + ('0' + s % 60).slice(-2) + '秒'; }
+
+async function handleFile(file) {
+  if (!file) return;
+  ensureCtx(); stopSong();
+  $('errText').textContent = '';
+  show('loading'); setLoad('曲を読み込み中…', 0.03);
+  try {
+    var ab = await file.arrayBuffer();
+    var buf = await decode(ab);
+    setLoad('ビートを解析中…', 0.1);
+    var an = await analyze(buf, function (p) { setLoad('ビートを解析中…', p); });
+    loadAnalyzed(buf, an, file.name.replace(/\.[^.]+$/, ''));
+  } catch (e) {
+    console.error(e);
+    show('title');
+    $('errText').textContent = 'このファイルは読み込めなかった。mp3 / m4a / wav などの音楽ファイルを選んでね。';
+  }
+}
+function setLoad(t, p) { $('loadText').textContent = t; $('loadBar').style.width = Math.round(p * 100) + '%'; }
+
+function startSong() {
+  if (!S.buf) return;
+  ensureCtx(); stopSong();
+  if (actx.state === 'suspended') actx.resume();
+  var src = actx.createBufferSource(); src.buffer = S.buf;
+  var an = actx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.6;
+  src.connect(an); an.connect(actx.destination);
+  S.src = src; S.analyser = an; S.freq = new Uint8Array(an.frequencyBinCount);
+  S.startAt = actx.currentTime + 0.15;
+  src.start(S.startAt);
+  S.playing = true; S.paused = false;
+  S.score = S.combo = S.maxCombo = S.perfect = S.good = S.miss = S.hits = 0;
+  S.hit = new Uint8Array(S.an.beats.length); S.nextJudge = 0; S.lastBeat = -1; S.judge = '';
+  $('songName').textContent = S.name;
+  $('bpmText').textContent = 'BPM 約' + Math.round(S.an.bpm);
+  updateHud();
+  show(null);
+}
+function stopSong() {
+  if (S.src) { try { S.src.stop(); } catch (e) {} S.src.disconnect(); S.src = null; }
+  S.playing = false; S.paused = false;
+  if (actx && actx.state === 'suspended') actx.resume();
+}
+function pause() {
+  if (!S.playing || S.paused) return;
+  S.paused = true; actx.suspend(); show('paused');
+}
+function resume() {
+  if (!S.paused) return;
+  S.paused = false; actx.resume(); show(null);
+}
+function finish() {
+  var total = S.an.beats.length;
+  stopSong();
+  $('resName').textContent = S.name;
+  $('rScore').textContent = S.score;
+  $('rPerfect').textContent = S.perfect;
+  $('rGood').textContent = S.good;
+  $('rMiss').textContent = S.miss;
+  $('rCombo').textContent = S.maxCombo;
+  $('rRate').textContent = total ? Math.round(S.hits / total * 100) + '%' : '-';
+  show('result');
+}
+function toTitle() { stopSong(); S.buf = null; show('title'); }
+
+// ライトを押したとき
+function press(l) {
+  if (!S.playing || S.paused) return;
+  S.lane[l] = 1;
+  var t = songTime(), B = S.an.beats, i = upper(B, t), cand = -1, best = 1e9;
+  [i - 1, i].forEach(function (k) { if (k >= 0 && k < B.length && Math.abs(B[k] - t) < best) { best = Math.abs(B[k] - t); cand = k; } });
+  if (cand >= 0 && best <= 0.13) {
+    if (S.hit[cand]) return; // 同じビートで2つ目以降のライト（和音）は、そのまま光るだけ
+    S.hit[cand] = 1; S.hits++; S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
+    if (best <= 0.06) { S.perfect++; S.score += 100 + Math.min(S.combo, 50) * 2; setJudge('PERFECT', '#fff3a8'); S.laneBoost[l] = 1; }
+    else { S.good++; S.score += 50 + Math.min(S.combo, 50); setJudge('GOOD', '#9ff0ff'); S.laneBoost[l] = 0.5; }
+  } else {
+    S.miss++; S.combo = 0; setJudge('MISS', '#ff8aa5'); S.lane[l] = 0.45;
+  }
+  updateHud();
+}
+function setJudge(t, c) { S.judge = t; S.judgeC = c; S.judgeT = 1; }
+function updateHud() {
+  $('scoreText').textContent = S.score;
+  $('comboText').textContent = S.combo >= 2 ? S.combo + ' コンボ' : '';
+  $('offsetText').textContent = S.offsetMs ? 'タイミング調整 ' + (S.offsetMs > 0 ? '+' : '') + S.offsetMs + 'ms' : '';
+}
+function nudge(ms) {
+  S.offsetMs = Math.max(-300, Math.min(300, S.offsetMs + ms));
+  try { localStorage.setItem('beatlight-offset', S.offsetMs); } catch (e) {}
+  updateHud();
+}
+
+// ===================== 入力 =====================
+$('pickBtn').onclick = function () { ensureCtx(); $('fileInput').click(); };
+$('fileInput').onchange = function () { handleFile(this.files[0]); this.value = ''; };
+$('startBtn').onclick = startSong;
+$('backBtn').onclick = toTitle;
+$('pauseBtn').onclick = pause;
+$('resumeBtn').onclick = resume;
+$('retryBtn').onclick = startSong;
+$('retryBtn2').onclick = startSong;
+$('changeBtn').onclick = toTitle;
+$('changeBtn2').onclick = toTitle;
+$('changeBtn3').onclick = toTitle;
+
+addEventListener('keydown', function (e) {
+  for (var l = 0; l < LANES.length; l++) {
+    if (e.code === LANES[l].code) { if (!e.repeat) press(l); e.preventDefault(); return; }
+  }
+  if ((e.code === 'Space' || e.code === 'Enter') && !$('ready').hidden) { e.preventDefault(); startSong(); return; }
+  if ((e.code === 'Space' || e.code === 'Enter') && !$('paused').hidden) { e.preventDefault(); resume(); return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (S.paused) resume(); else pause(); return; }
+  if (e.code === 'ArrowLeft' && (S.playing || !$('ready').hidden)) { nudge(-10); e.preventDefault(); }
+  if (e.code === 'ArrowRight' && (S.playing || !$('ready').hidden)) { nudge(10); e.preventDefault(); }
+});
+cv.addEventListener('pointerdown', function (e) {
+  if (!S.playing || S.paused) return;
+  e.preventDefault();
+  press(Math.max(0, Math.min(3, Math.floor(e.clientX / W * 4))));
+});
+
+var dragDepth = 0;
+addEventListener('dragenter', function (e) { e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+addEventListener('dragleave', function (e) { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+addEventListener('dragover', function (e) { e.preventDefault(); });
+addEventListener('drop', function (e) {
+  e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+// ===================== 描画 =====================
+var lastNow = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+
+  // いまの曲の位置と、ビートの何拍目か
+  var t, beatPos, interval, nextBeatIn, strength = 0.6;
+  if (S.playing && S.an && S.an.beats.length > 1) {
+    t = songTime();
+    var B = S.an.beats, i = upper(B, t) - 1;
+    if (i < 0) { interval = B[1] - B[0]; beatPos = -1 + (t - (B[0] - interval)) / interval; nextBeatIn = B[0] - t; }
+    else if (i >= B.length - 1) { interval = B[B.length - 1] - B[B.length - 2]; beatPos = i + (t - B[i]) / interval; nextBeatIn = 1e9; }
+    else { interval = B[i + 1] - B[i]; beatPos = i + (t - B[i]) / interval; nextBeatIn = B[i + 1] - t; }
+    if (i >= 0 && i !== S.lastBeat) { // ビートが来た瞬間
+      S.lastBeat = i; strength = S.an.strength[i];
+      S.flash = Math.max(S.flash, 0.45 + 0.55 * strength);
+      if (i % 4 === 0) S.hue = (S.hue + 67) % 360;
+    }
+    // 見のがしたビートはコンボが切れる
+    if (!S.paused) {
+      while (S.nextJudge < B.length && B[S.nextJudge] < t - 0.13) {
+        if (!S.hit[S.nextJudge] && S.combo) { S.combo = 0; updateHud(); }
+        S.nextJudge++;
+      }
+    }
+    if (t > S.an.duration + 0.4 && !S.paused) finish();
+  } else {
+    // 曲がないとき：120BPM の見本で光らせておく
+    t = now / 1000; interval = 0.5; beatPos = t / interval; nextBeatIn = 1e9;
+    var bi = Math.floor(beatPos);
+    if (bi !== S.lastBeat) { S.lastBeat = bi; S.flash = Math.max(S.flash, bi % 2 ? 0.35 : 0.6); if (bi % 4 === 0) S.hue = (S.hue + 67) % 360; }
+  }
+
+  // 今鳴っている音の低音・高音の大きさ
+  var bass = 0, high = 0;
+  if (S.analyser && S.playing && !S.paused) {
+    S.analyser.getByteFrequencyData(S.freq);
+    var hz = actx.sampleRate / S.analyser.fftSize, k, nb = 0, nh = 0;
+    for (k = 1; k * hz < 160; k++) { bass += S.freq[k]; nb++; }
+    for (k = Math.floor(4000 / hz); k < S.freq.length && k * hz < 12000; k++) { high += S.freq[k]; nh++; }
+    bass = nb ? bass / nb / 255 : 0; high = nh ? high / nh / 255 : 0;
+  }
+  S.bass += (bass - S.bass) * Math.min(1, dt * 12);
+  S.high += (high - S.high) * Math.min(1, dt * 12);
+
+  if (!S.paused) {
+    S.flash = Math.max(0, S.flash - dt * 3.2);
+    for (var l = 0; l < 4; l++) { S.lane[l] = Math.max(0, S.lane[l] - dt * 2.6); S.laneBoost[l] = Math.max(0, S.laneBoost[l] - dt * 2); }
+    S.judgeT = Math.max(0, S.judgeT - dt * 1.6);
+  }
+
+  draw(beatPos, interval, nextBeatIn);
+}
+
+function beam(x, y, ang, len, w0, w1, color, a) {
+  if (a <= 0.003) return;
+  g.save(); g.translate(x, y); g.rotate(ang);
+  var gr = g.createLinearGradient(0, 0, 0, len);
+  gr.addColorStop(0, rgba(color, a)); gr.addColorStop(0.6, rgba(color, a * 0.35)); gr.addColorStop(1, rgba(color, 0));
+  g.fillStyle = gr;
+  g.beginPath(); g.moveTo(-w0, 0); g.lineTo(w0, 0); g.lineTo(w1, len); g.lineTo(-w1, len); g.closePath(); g.fill();
+  g.restore();
+}
+function glow(x, y, rx, ry, color, a) {
+  if (a <= 0.003) return;
+  g.save(); g.translate(x, y); g.scale(1, ry / rx);
+  var gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+  gr.addColorStop(0, rgba(color, a)); gr.addColorStop(1, rgba(color, 0));
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function hsl(h, s, l) { // HSL → [r,g,b]
+  s /= 100; l /= 100;
+  var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2, r = 0, gg = 0, b = 0;
+  if (h < 60) { r = c; gg = x; } else if (h < 120) { r = x; gg = c; } else if (h < 180) { gg = c; b = x; }
+  else if (h < 240) { gg = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+  return [Math.round((r + m) * 255), Math.round((gg + m) * 255), Math.round((b + m) * 255)];
+}
+
+function draw(beatPos, interval, nextBeatIn) {
+  var trussY = Math.max(48, H * 0.09), floorY = H * 0.74;
+  // 背景
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#05040a'; g.fillRect(0, 0, W, H);
+  var fg = g.createLinearGradient(0, floorY, 0, H);
+  fg.addColorStop(0, '#120e22'); fg.addColorStop(1, '#07060d');
+  g.fillStyle = fg; g.fillRect(0, floorY, W, H - floorY);
+
+  g.globalCompositeOperation = 'lighter';
+  var energy = S.flash * 0.75 + S.bass * 0.45;
+  // 部屋全体がビートでほんのり明るくなる
+  var room = hsl(S.hue, 70, 45);
+  glow(W / 2, H * 0.45, Math.max(W, H) * 0.7, H * 0.6, room, 0.05 + energy * 0.12);
+
+  // 上のトラスのムービングライト（自動でビートに合わせて動く・光る）
+  var NA = 6;
+  for (var i = 0; i < NA; i++) {
+    var x = W * (i + 0.5) / NA;
+    var sway = Math.sin(beatPos * Math.PI / 2 + i * 1.3) * 0.45 * (i % 2 ? 1 : -1);
+    var col = hsl((S.hue + i * 24) % 360, 90, 60);
+    var a = 0.06 + energy * 0.45;
+    var len = (floorY - trussY) / Math.cos(sway);
+    beam(x, trussY, sway, len, 4, H * 0.07, col, a);
+    var hx = x - Math.tan(sway) * (floorY - trussY);
+    glow(hx, floorY, W * 0.09, H * 0.025, col, a * 0.9);
+  }
+  // 高音でトラスがチカチカ（ストロボ）
+  var NS = 18;
+  for (i = 0; i < NS; i++) {
+    var on = Math.random() < S.high * 1.4 - 0.15;
+    if (on) glow(W * (i + 0.5) / NS, trussY - 6, 18, 18, [255, 255, 255], 0.7);
+  }
+
+  // 足もとの4つのライト（プレイヤーが操作）
+  for (var l = 0; l < 4; l++) {
+    var lx = W * (0.2 + 0.2 * l), ly = H * 0.9, c = LANES[l].rgb, pw = S.lane[l], boost = S.laneBoost[l];
+    var spread = (l - 1.5) * 0.12;
+    beam(lx, ly, Math.PI + spread, ly + 40, 10, W * 0.05 + boost * W * 0.05, c, 0.05 + pw * 0.6 + boost * 0.3);
+    glow(lx, ly, 46 + pw * 40, 46 + pw * 40, c, 0.15 + pw * 0.8);
+    if (boost > 0) glow(W / 2, H / 2, Math.max(W, H) * 0.8, H, c, boost * 0.18);
+  }
+
+  // ビートの輪（白い輪が小さくなって、まん中の輪に重なったときがビート）
+  g.globalCompositeOperation = 'source-over';
+  var cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.085;
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(255,255,255,' + (0.35 + S.flash * 0.5) + ')';
+  g.fillStyle = 'rgba(255,255,255,' + S.flash * 0.25 + ')';
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill(); g.stroke();
+  if (S.playing && nextBeatIn < interval * 1.5) {
+    var r = R * (1 + 2.2 * Math.max(0, nextBeatIn) / interval);
+    g.strokeStyle = 'rgba(255,255,255,' + Math.max(0, 1 - nextBeatIn / (interval * 1.5)) + ')';
+    g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  }
+  if (S.judgeT > 0 && S.judge) {
+    g.globalAlpha = Math.min(1, S.judgeT * 1.5);
+    g.fillStyle = S.judgeC; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 ' + Math.round(R * 0.55) + 'px system-ui, sans-serif';
+    g.fillText(S.judge, cx, cy + R * 1.75 - (1 - S.judgeT) * 12);
+    g.globalAlpha = 1;
+  }
+
+  // トラスと、ライトの本体
+  g.fillStyle = '#2a2640'; g.fillRect(0, trussY - 10, W, 8);
+  for (i = 0; i < NA; i++) { g.fillStyle = '#3b3656'; g.fillRect(W * (i + 0.5) / NA - 9, trussY - 6, 18, 12); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (l = 0; l < 4; l++) {
+    var bx = W * (0.2 + 0.2 * l), by = H * 0.9, cc = LANES[l].rgb;
+    g.fillStyle = '#1b1729'; g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 3; g.strokeStyle = rgba(cc, 0.5 + S.lane[l] * 0.5); g.stroke();
+    g.fillStyle = rgba(cc, 0.3 + S.lane[l] * 0.7); g.beginPath(); g.arc(bx, by, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '700 14px system-ui, sans-serif';
+    g.fillText(LANES[l].label, bx, by + 38);
+  }
+}
+requestAnimationFrame(frame);
+
+// 動作確認用（ブラウザのコンソールから使える）
+window.beatLight = { analyze: analyze, loadAnalyzed: loadAnalyzed, startSong: startSong, press: press, songTime: songTime, state: S };
+</script>
+</body>
+</html>
