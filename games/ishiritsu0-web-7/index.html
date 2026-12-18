@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ウソかホントか</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: #fdf6ec;
+    color: #2f2a24;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100%;
+  }
+  #app {
+    width: 100%;
+    max-width: 560px;
+    padding: 20px 16px 40px;
+  }
+  h1 { font-size: 34px; text-align: center; margin: 24px 0 8px; letter-spacing: 2px; }
+  h1 .lie { color: #d64545; }
+  h1 .truth { color: #2f8f5b; }
+  .lead { text-align: center; line-height: 1.8; margin: 0 0 24px; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  .back-to-list { display: inline-block; font-size: 14px; color: #7a7066; }
+  .bar { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 14px; }
+
+  .speaker { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 22px; }
+  .face {
+    flex: none; width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 38px; background: #fff; border: 3px solid #2f2a24;
+  }
+  .who { font-size: 14px; font-weight: bold; margin-bottom: 4px; }
+  .bubble {
+    position: relative; background: #fff; border: 3px solid #2f2a24; border-radius: 16px;
+    padding: 14px 16px; font-size: 19px; line-height: 1.7;
+  }
+  .bubble::before {
+    content: ""; position: absolute; left: -14px; bottom: 14px;
+    border-width: 8px 14px 8px 0; border-style: solid;
+    border-color: transparent #2f2a24 transparent transparent;
+  }
+
+  .choices { display: flex; gap: 12px; }
+  .btn {
+    font: inherit; font-weight: bold; cursor: pointer;
+    border: 3px solid #2f2a24; border-radius: 14px; padding: 14px 10px;
+    background: #fff; color: #2f2a24; box-shadow: 0 4px 0 #2f2a24;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #2f2a24; }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 4px 0 #2f2a24; }
+  .choices .btn { flex: 1; font-size: 26px; padding: 20px 10px; }
+  .btn.lie { background: #ffe1e1; }
+  .btn.truth { background: #ddf5e6; }
+  .btn.wide { display: block; width: 100%; font-size: 20px; margin-top: 16px; background: #ffe9a8; }
+  .keys { text-align: center; font-size: 13px; color: #7a7066; margin-top: 10px; }
+
+  .result {
+    display: none; margin-top: 18px; border: 3px solid #2f2a24; border-radius: 14px;
+    background: #fff; padding: 14px 16px;
+  }
+  .result.on { display: block; }
+  .judge { font-size: 28px; font-weight: bold; margin-bottom: 4px; }
+  .judge.ok { color: #2f8f5b; }
+  .judge.ng { color: #d64545; }
+  .answer { font-weight: bold; margin-bottom: 6px; }
+  .why { line-height: 1.7; }
+
+  .score-big { text-align: center; font-size: 56px; font-weight: bold; margin: 16px 0 0; }
+  .rank { text-align: center; font-size: 20px; margin: 4px 0 20px; }
+  .review { list-style: none; padding: 0; margin: 0; }
+  .review li {
+    border-bottom: 1px dashed #c9bfb3; padding: 10px 2px; line-height: 1.6; font-size: 15px;
+  }
+  .review .mark { font-weight: bold; margin-right: 6px; }
+  .review .ok { color: #2f8f5b; }
+  .review .ng { color: #d64545; }
+</style>
+</head>
+<body>
+<div id="app">
+  <a class="back-to-list" href="../../">← ゲーム一覧にもどる</a>
+
+  <!-- はじめの画面 -->
+  <section id="title" class="screen on">
+    <h1><span class="lie">ウソ</span>か<span class="truth">ホント</span>か</h1>
+    <p class="lead">
+      いろんな人が、ちょっと信じられない話をします。<br>
+      その話が <b>ウソ</b> か <b>ホント</b> か、見ぬいてください。<br>
+      全部で <b id="total-label">10</b> 問。
+    </p>
+    <button class="btn wide" id="start">はじめる</button>
+    <p class="keys">キーボード：← ウソ ／ → ホント ／ Enter 次へ</p>
+  </section>
+
+  <!-- 問題の画面 -->
+  <section id="play" class="screen">
+    <div class="bar">
+      <span id="count">1 / 10 問目</span>
+      <span id="score">正解 0</span>
+    </div>
+    <div class="speaker">
+      <div class="face" id="face">🙂</div>
+      <div>
+        <div class="who" id="who">だれか</div>
+        <div class="bubble" id="text">……</div>
+      </div>
+    </div>
+    <div class="choices">
+      <button class="btn lie" id="btn-lie">ウソ</button>
+      <button class="btn truth" id="btn-truth">ホント</button>
+    </div>
+    <div class="result" id="result">
+      <div class="judge" id="judge"></div>
+      <div class="answer" id="answer"></div>
+      <div class="why" id="why"></div>
+      <button class="btn wide" id="next">次へ</button>
+    </div>
+  </section>
+
+  <!-- 結果の画面 -->
+  <section id="end" class="screen">
+    <h1>けっか</h1>
+    <div class="score-big" id="final">0 / 10</div>
+    <div class="rank" id="rank"></div>
+    <ul class="review" id="review"></ul>
+    <button class="btn wide" id="again">もう一度あそぶ</button>
+  </section>
+
+</div>
+
+<script>
+// ===== 話し手 =====
+var PEOPLE = [
+  { name: "物知りのハカセ", face: "🧓" },
+  { name: "となりのクラスのミナ", face: "👧" },
+  { name: "旅好きのケンタ", face: "🧑" },
+  { name: "商店街のおばちゃん", face: "👩" },
+  { name: "うわさ好きのタロウ", face: "👦" },
+  { name: "ネコのタマ", face: "🐱" }
+];
+
+// ===== 話のリスト =====
+// truth: true ならホント、false ならウソ
+// あとで問題を足すときは、この形で1行ずつ足す
+var TALKS = [
+  { text: "タコには心臓が3つあるんだって。", truth: true,
+    why: "タコには、体に血を送る心臓が1つと、えらに血を送る心臓が2つ、合わせて3つあります。" },
+  { text: "イルカは、脳の半分ずつを休ませながら眠るんだよ。", truth: true,
+    why: "イルカは片方の脳だけを眠らせ、もう片方で息つぎや見張りをしながら眠ります。" },
+  { text: "植物の分け方だと、バナナは「ベリー」の仲間なんだ。", truth: true,
+    why: "植物学では、バナナはベリー（液果）に入ります。逆にイチゴは植物学ではベリーではありません。" },
+  { text: "日本でいちばん面積が小さい都道府県は、香川県なんだよ。", truth: true,
+    why: "香川県が47都道府県でいちばん小さく、2番目が大阪府です。" },
+  { text: "金星では、1日の長さが1年より長いんだ。", truth: true,
+    why: "金星が1回自転するのに約243日、太陽のまわりを1周するのに約225日かかるので、1日のほうが長くなります。" },
+  { text: "エッフェル塔は、夏になると少し背が高くなるらしいよ。", truth: true,
+    why: "鉄は温まるとのびるので、暑い日のエッフェル塔は寒い日より十数センチ高くなります。" },
+  { text: "キリンの首の骨の数は、人間と同じ7個なんだって。", truth: true,
+    why: "首が長くても、キリンの首の骨は人間と同じ7個。1個1個がとても長いのです。" },
+  { text: "1円玉は、そっと置けば水に浮かぶんだよ。", truth: true,
+    why: "1円玉はとても軽いので、水の表面張力で支えられて浮かびます。" },
+  { text: "ペンギンにもひざがあるんだよ。羽毛の中にかくれているだけ。", truth: true,
+    why: "ペンギンの足の骨は体の中で曲がっていて、ひざは羽毛にかくれて見えないだけです。" },
+  { text: "カタツムリには、何千本もの小さな歯があるんだって。", truth: true,
+    why: "カタツムリの口には「歯舌（しぜつ）」という、細かい歯がたくさん並んだ部分があります。" },
+  { text: "富士山の頂上のあたりは、静岡県と山梨県の県境が決まっていないんだ。", truth: true,
+    why: "富士山の8合目より上は、県境が決まっていません。" },
+
+  { text: "金魚の記憶って、3秒しかもたないんだよ。", truth: false,
+    why: "金魚は、えさの時間や合図を何か月も覚えていられることが、実験で分かっています。" },
+  { text: "万里の長城は、宇宙から目で見える唯一の建物なんだって。", truth: false,
+    why: "長城は幅がせまく、まわりの土と色も近いので、宇宙から肉眼で見分けるのはほぼ無理です。" },
+  { text: "雷は、同じ場所には2回落ちないんだよ。", truth: false,
+    why: "高いビルや塔には、1年に何回も雷が落ちることがあります。" },
+  { text: "ダチョウはこわくなると、砂に頭をうずめてかくれるんだ。", truth: false,
+    why: "ダチョウはこわいと走って逃げます。頭を下げて巣の卵の世話をする姿が、うずめているように見えただけです。" },
+  { text: "人間は、脳の10%しか使っていないんだって。", truth: false,
+    why: "脳はほぼ全部の部分が、何かしらの仕事をしています。「10%」は根拠のない話です。" },
+  { text: "闘牛の牛は、赤い色を見ると興奮するんだよ。", truth: false,
+    why: "牛は赤い色を見分けるのが苦手です。布がひらひら動くことに反応しています。" },
+  { text: "ペンギンは、北極にもたくさん住んでいるよ。", truth: false,
+    why: "野生のペンギンは、ほとんどが南半球にすんでいて、北極にはいません。" },
+  { text: "コウモリって、目がまったく見えないんだよ。", truth: false,
+    why: "コウモリにも目があり、ちゃんと見えます。暗い所では音のはね返りも使って飛んでいます。" },
+  { text: "月の裏側は、いつも真っ暗なんだ。", truth: false,
+    why: "月の裏側にも太陽の光は当たります。地球からいつも見えない、というだけです。" },
+  { text: "シロクマの毛は、雪みたいに真っ白な色をしているんだよ。", truth: false,
+    why: "シロクマの毛は色がなくすき通っていて、光がはね返るので白く見えています。" },
+  { text: "日本でいちばん高い山は、北海道にあるんだよ。", truth: false,
+    why: "日本でいちばん高い山は、静岡県と山梨県にまたがる富士山（3776m）です。" }
+];
+
+var ROUND = 10; // 1回に出す問題の数
+
+// ===== ゲームの状態 =====
+var order = [];   // 今回出す問題
+var now = 0;      // 何問目か（0から）
+var score = 0;
+var answered = false;
+var log = [];     // { talk, pick, ok }
+
+var $ = function (id) { return document.getElementById(id); };
+
+function show(id) {
+  ["title", "play", "end"].forEach(function (s) {
+    $(s).classList.toggle("on", s === id);
+  });
+}
+
+function shuffle(list) {
+  var a = list.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function start() {
+  order = shuffle(TALKS).slice(0, ROUND).map(function (t) {
+    return { talk: t, person: PEOPLE[Math.floor(Math.random() * PEOPLE.length)] };
+  });
+  now = 0; score = 0; log = [];
+  show("play");
+  ask();
+}
+
+function ask() {
+  var q = order[now];
+  answered = false;
+  $("count").textContent = (now + 1) + " / " + order.length + " 問目";
+  $("score").textContent = "正解 " + score;
+  $("face").textContent = q.person.face;
+  $("who").textContent = q.person.name;
+  $("text").textContent = "「" + q.talk.text + "」";
+  $("btn-lie").disabled = false;
+  $("btn-truth").disabled = false;
+  $("result").classList.remove("on");
+}
+
+function pick(saysTruth) {
+  if (answered) return;
+  answered = true;
+  var talk = order[now].talk;
+  var ok = (saysTruth === talk.truth);
+  if (ok) score++;
+  log.push({ talk: talk, pick: saysTruth, ok: ok });
+
+  $("btn-lie").disabled = true;
+  $("btn-truth").disabled = true;
+  $("score").textContent = "正解 " + score;
+
+  var judge = $("judge");
+  judge.textContent = ok ? "○ 正解！" : "× ざんねん";
+  judge.className = "judge " + (ok ? "ok" : "ng");
+  $("answer").textContent = "この話は「" + (talk.truth ? "ホント" : "ウソ") + "」でした。";
+  $("why").textContent = talk.why;
+  $("next").textContent = (now + 1 < order.length) ? "次へ" : "けっかを見る";
+  $("result").classList.add("on");
+  $("next").focus();
+}
+
+function next() {
+  if (!answered) return;
+  now++;
+  if (now < order.length) ask();
+  else finish();
+}
+
+function finish() {
+  $("final").textContent = score + " / " + order.length;
+  var rate = score / order.length;
+  $("rank").textContent =
+    rate === 1 ? "完ぺき！ ウソは全部お見通し" :
+    rate >= 0.8 ? "すごい！ かなりの名探偵" :
+    rate >= 0.5 ? "なかなか。でもまだだまされるかも" :
+                  "だまされやすいかも……";
+  var ul = $("review");
+  ul.innerHTML = "";
+  log.forEach(function (r, i) {
+    var li = document.createElement("li");
+    var mark = document.createElement("span");
+    mark.className = "mark " + (r.ok ? "ok" : "ng");
+    mark.textContent = (r.ok ? "○" : "×");
+    li.appendChild(mark);
+    li.appendChild(document.createTextNode(
+      (i + 1) + ". " + r.talk.text + " → " + (r.talk.truth ? "ホント" : "ウソ")
+    ));
+    ul.appendChild(li);
+  });
+  show("end");
+}
+
+$("total-label").textContent = ROUND;
+$("start").onclick = start;
+$("again").onclick = start;
+$("btn-lie").onclick = function () { pick(false); };
+$("btn-truth").onclick = function () { pick(true); };
+$("next").onclick = next;
+
+document.addEventListener("keydown", function (e) {
+  if ($("play").classList.contains("on")) {
+    if (e.key === "ArrowLeft") pick(false);
+    else if (e.key === "ArrowRight") pick(true);
+    else if (e.key === "Enter" && answered) { e.preventDefault(); next(); }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    start();
+  }
+});
+</script>
+</body>
+</html>
