@@ -47,6 +47,7 @@ window.GAMES = [
   { id: "ishiritsu0-web-2", title: "もちもちアーチェリー", author: "ishiritsu0-web", date: "2026-11-12 15:15", description: "押しっぱなしで弓をひいて、はなして撃つ。風を読んで的の真ん中をねらう。全10本、100点満点。音あり" },
   { id: "ishiritsu0-web-3", title: "もしもの世界史", author: "ishiritsu0-web", date: "2026-12-10 14:43", updated: "2026-12-10 16:31", description: "紀元前500年から2026年まで、ローマや中国など実在の国（または地図の好きな地域）を導いて、史実とちがう世界史をつくる歴史シミュレーション。地図をクリックして農業・研究・兵器の購入・侵攻・外交の指示を出し、「次のターン ▶」で進める。音なし" },
   { id: "ishiritsu0-web-4", title: "RAPSTAR", author: "ishiritsu0-web", date: "2026-12-18 15:53", description: "8小節ずつ交代でラップするMCバトル。一人でCPU（弱い・普通・強いの3人）と対戦するか、2台のパソコンをつないで友達と対戦。CPUは歌詞を表示して読み上げ、あなたの最後の言葉に韻で返す。マイク・イヤホン推奨。音あり" },
+  { id: "ishiritsu0-web-5", title: "ほどほどホタル", author: "ishiritsu0-web", date: "2026-12-18 22:22", description: "夜の池をただようホタルをタップして見つける、刺激ひかえめのゲーム。1回90秒、点はいつも1点、速く取りすぎるとホタルが減り、3回続けたら10分休けい。音あり（小さめ）" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },

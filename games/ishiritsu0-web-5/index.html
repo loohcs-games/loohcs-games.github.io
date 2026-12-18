@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>ほどほどホタル</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10182a; color: #e8ecf2;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+    align-items: center; padding: 10px 14px; font-size: 14px; pointer-events: none; opacity: .85; }
+  .hud .right { display: flex; gap: 12px; align-items: center; }
+  .meter { width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: #9fc5a8; transition: width .5s, background .5s; }
+  .timebar { position: fixed; left: 0; bottom: 0; height: 3px; background: rgba(220,230,200,.35); width: 100%; }
+  .note { position: fixed; top: 44px; left: 0; right: 0; text-align: center; font-size: 15px;
+    opacity: 0; transition: opacity 1.2s; pointer-events: none; color: #cfe0c9; }
+  .note.show { opacity: .9; }
+  .panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(12,18,32,.72); }
+  .panel.show { display: flex; }
+  .box { max-width: 420px; margin: 20px; padding: 26px 24px; border-radius: 16px; text-align: center;
+    background: rgba(30,40,60,.9); line-height: 1.7; }
+  .box h1 { font-size: 26px; margin: 0 0 8px; font-weight: normal; color: #f3eec8; }
+  .box h2 { font-size: 20px; margin: 0 0 8px; font-weight: normal; color: #f3eec8; }
+  .box p { margin: 8px 0; font-size: 15px; }
+  .box ul { text-align: left; font-size: 14px; padding-left: 20px; margin: 10px 0; opacity: .85; }
+  .small { font-size: 13px; opacity: .7; }
+  button { font: inherit; font-size: 16px; padding: 10px 26px; margin: 8px 4px 0; border: 0; border-radius: 22px;
+    background: #6f8f7a; color: #fff; cursor: pointer; }
+  button:disabled { background: #4a5466; color: #aab; cursor: default; }
+  button.sub { background: transparent; border: 1px solid rgba(255,255,255,.3); font-size: 14px; padding: 6px 16px; }
+  .breath { width: 70px; height: 70px; margin: 14px auto; border-radius: 50%; background: rgba(243,238,200,.25);
+    animation: breath 8s ease-in-out infinite; }
+  @keyframes breath { 0%,100% { transform: scale(.6); } 50% { transform: scale(1.1); } }
+  .back-to-list { position: fixed; left: 12px; bottom: 10px; font-size: 13px; color: #aab; z-index: 5; }
+</style>
+</head>
+<body>
+<a class="back-to-list" href="../../">← ゲーム一覧にもどる</a>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" style="display:none">
+  <div>見つけたホタル <span id="score">0</span></div>
+  <div class="right"><span class="small">刺激メーター</span><div class="meter"><i id="meter"></i></div></div>
+</div>
+<div class="timebar" id="timebar" style="display:none"></div>
+<div class="note" id="note">すこし ゆっくり いこう</div>
+
+<!-- タイトル -->
+<div class="panel show" id="p-title"><div class="box">
+  <h1>ほどほどホタル</h1>
+  <p>夜の池をただようホタルを、タップ（クリック）して見つけるゲームです。</p>
+  <ul>
+    <li>1回は <span class="cfg-play"></span>。のこり時間の数字は出しません</li>
+    <li>点はいつも1ぴき1点。ボーナスや当たりはありません</li>
+    <li>見つけるペースが速すぎると、ホタルが少なくなります</li>
+    <li>続けて <span class="cfg-plays"></span> 回遊んだら、<span class="cfg-rest"></span> 休けいです</li>
+  </ul>
+  <button id="btn-start">はじめる</button><br>
+  <button class="sub" id="btn-sound">音：あり</button>
+  <p class="small" id="title-left"></p>
+</div></div>
+
+<!-- 1回おわり -->
+<div class="panel" id="p-end"><div class="box">
+  <h2>おつかれさま</h2>
+  <p>ホタルを <b id="end-score">0</b> ひき 見つけました。</p>
+  <div class="breath"></div>
+  <p class="small">円に合わせて、ゆっくり息をしてみよう</p>
+  <button id="btn-again" disabled>もう1回</button>
+  <button class="sub" id="btn-quit">ここでおわる</button>
+</div></div>
+
+<!-- 休けい -->
+<div class="panel" id="p-rest"><div class="box">
+  <h2>休けいの時間です</h2>
+  <p>続けて遊んだので、ひと休みしましょう。<br>目を休めたり、水を飲んだり。</p>
+  <div class="breath"></div>
+  <p>また遊べるまで あと <b id="rest-left"></b></p>
+  <p class="small">この画面は閉じても大丈夫です</p>
+</div></div>
+
+<!-- おわり -->
+<div class="panel" id="p-bye"><div class="box">
+  <h2>またね</h2>
+  <p>今日もほどほどに。</p>
+  <button class="sub" id="btn-back">タイトルにもどる</button>
+</div></div>
+
+<script>
+// =====================================================================
+//  「出すぎ」を決める設定。あとで基準を決めたら、ここの数字を変える。
+// =====================================================================
+var CALM = {
+  playSeconds: 90,          // 1回の長さ（秒）
+  playsBeforeRest: 3,       // 続けて遊べる回数
+  restMinutes: 10,          // 休けいの長さ（分）。これだけ間をあけたら「続けて」は0回にもどる
+  replayWaitSeconds: 10,    // 1回おわってから「もう1回」を押せるまで（秒）
+  meterWindowSeconds: 10,   // 刺激メーターが見る時間（秒）
+  meterLimit: 10,           // その時間に見つけた数がこれ以上なら「出すぎ」
+  meterBackTo: 0.6,         // メーターがこの割合まで下がったら、ふつうにもどす
+  spawnEverySeconds: 1.4,   // ホタルが出る間隔（ふつう）
+  calmSpawnFactor: 3,       // 「出すぎ」のときは間隔をこれ倍にする
+  maxOnScreen: 6,           // 画面にいるホタルの上限
+  fireflyLifeSeconds: 9     // ホタルが消えるまで（見つけなくても減点なし）
+};
+
+var STORE_KEY = "hodohodo-hotaru-v1";
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+}
+function saveState(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {} }
+
+// 続けて遊んだ回数。最後に遊んでから restMinutes 以上あいていたら0にもどす
+function playsInRow() {
+  var s = loadState();
+  if (!s.lastEnd || Date.now() - s.lastEnd >= CALM.restMinutes * 60000) return 0;
+  return s.inRow || 0;
+}
+function restLeftMs() {
+  var s = loadState();
+  return Math.max(0, (s.restUntil || 0) - Date.now());
+}
+
+// ---------------- 画面 ----------------
+var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+var W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize); resize();
+
+var $ = function (id) { return document.getElementById(id); };
+function show(id) {
+  ["p-title", "p-end", "p-rest", "p-bye"].forEach(function (p) { $(p).classList.toggle("show", p === id); });
+}
+
+// ---------------- 音（小さく、いつも同じ高さ） ----------------
+var soundOn = true, actx = null;
+function blip() {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = "sine"; o.frequency.value = 660;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.65);
+  } catch (e) {}
+}
+
+// ---------------- ゲーム ----------------
+var mode = "title";       // title / play / end / rest
+var flies = [], rings = [], stars = [];
+var score = 0, playTime = 0, spawnTimer = 0;
+var hits = [];            // 見つけた時刻（刺激メーター用）
+var calm = false;         // 「出すぎ」でゆっくりモード中か
+
+for (var i = 0; i < 70; i++) stars.push({ x: Math.random(), y: Math.random() * 0.55, r: Math.random() * 1.2 + .3, p: Math.random() * 6 });
+
+function spawnFly() {
+  flies.push({
+    x: W * (0.1 + Math.random() * 0.8), y: H * (0.3 + Math.random() * 0.55),
+    vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 14,
+    age: 0, life: CALM.fireflyLifeSeconds * (0.8 + Math.random() * 0.4), ph: Math.random() * 6
+  });
+}
+
+function meterLevel() {
+  var now = playTime;
+  hits = hits.filter(function (t) { return now - t <= CALM.meterWindowSeconds; });
+  return hits.length / CALM.meterLimit;
+}
+
+function startPlay() {
+  if (mode === "play") return;
+  if (restLeftMs() > 0) { enterRest(); return; }
+  flies = []; rings = []; hits = []; score = 0; playTime = 0; spawnTimer = 0; calm = false;
+  $("score").textContent = "0";
+  $("hud").style.display = ""; $("timebar").style.display = "";
+  show(null); mode = "play";
+  for (var i = 0; i < 2; i++) spawnFly();
+}
+
+function endPlay() {
+  mode = "end";
+  $("hud").style.display = "none"; $("timebar").style.display = "none"; $("note").classList.remove("show");
+  var s = loadState();
+  s.inRow = playsInRow() + 1;
+  s.lastEnd = Date.now();
+  if (s.inRow >= CALM.playsBeforeRest) {
+    s.restUntil = Date.now() + CALM.restMinutes * 60000;
+    s.inRow = 0;
+  }
+  saveState(s);
+  if (restLeftMs() > 0) { enterRest(); return; }
+  $("end-score").textContent = score;
+  var btn = $("btn-again"), wait = CALM.replayWaitSeconds;
+  btn.disabled = true;
+  var left = CALM.playsBeforeRest - playsInRow();
+  var tick = function () {
+    if (mode !== "end") return;
+    if (wait <= 0) { btn.disabled = false; btn.textContent = "もう1回（続けてあと" + left + "回）"; return; }
+    btn.textContent = "もう1回（" + wait + "秒まってね）";
+    wait--; setTimeout(tick, 1000);
+  };
+  tick();
+  show("p-end");
+}
+
+function enterRest() {
+  mode = "rest"; show("p-rest");
+  var tick = function () {
+    if (mode !== "rest") return;
+    var ms = restLeftMs();
+    if (ms <= 0) { toTitle(); return; }
+    var m = Math.floor(ms / 60000), sec = Math.ceil((ms % 60000) / 1000);
+    if (sec === 60) { m++; sec = 0; }
+    $("rest-left").textContent = (m > 0 ? m + "分" : "") + sec + "秒";
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+function toTitle() {
+  mode = "title";
+  var left = CALM.playsBeforeRest - playsInRow();
+  $("title-left").textContent = left < CALM.playsBeforeRest ? "休けいまで あと" + left + "回" : "";
+  show("p-title");
+}
+
+function tap(px, py, touch) {
+  if (mode !== "play") return;
+  var best = null, bd = touch ? 44 : 32;
+  flies.forEach(function (f) {
+    var d = Math.hypot(f.x - px, f.y - py);
+    if (d < bd) { bd = d; best = f; }
+  });
+  if (!best) return;
+  flies.splice(flies.indexOf(best), 1);
+  rings.push({ x: best.x, y: best.y, t: 0 });
+  score++; hits.push(playTime);
+  $("score").textContent = score;
+  blip();
+}
+cv.addEventListener("pointerdown", function (e) { tap(e.clientX, e.clientY, e.pointerType === "touch"); });
+
+function update(dt) {
+  if (mode !== "play") return;
+  playTime += dt;
+
+  // 刺激メーター：一定時間に見つけた数で決める。出すぎたらホタルを減らす
+  var lv = meterLevel();
+  if (!calm && lv >= 1) calm = true;
+  if (calm && lv <= CALM.meterBackTo) calm = false;
+  $("note").classList.toggle("show", calm);
+  var m = $("meter");
+  m.style.width = Math.min(100, lv * 100) + "%";
+  m.style.background = lv >= 1 ? "#d6b57a" : "#9fc5a8";
+
+  spawnTimer += dt;
+  var every = CALM.spawnEverySeconds * (calm ? CALM.calmSpawnFactor : 1);
+  if (spawnTimer >= every) {
+    spawnTimer = 0;
+    if (flies.length < (calm ? 2 : CALM.maxOnScreen)) spawnFly();
+  }
+
+  flies.forEach(function (f) {
+    f.age += dt;
+    f.vx += (Math.random() - .5) * 30 * dt; f.vy += (Math.random() - .5) * 24 * dt;
+    f.vx = Math.max(-26, Math.min(26, f.vx)); f.vy = Math.max(-18, Math.min(18, f.vy));
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.x < 20 || f.x > W - 20) f.vx *= -1;
+    if (f.y < H * 0.25 || f.y > H - 30) f.vy *= -1;
+  });
+  flies = flies.filter(function (f) { return f.age < f.life; });
+
+  $("timebar").style.width = Math.max(0, 100 - playTime / CALM.playSeconds * 100) + "%";
+  if (playTime >= CALM.playSeconds) endPlay();
+}
+
+function draw(t) {
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0e1526"); g.addColorStop(0.6, "#16223a"); g.addColorStop(1, "#1b2b33");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  stars.forEach(function (s) {
+    ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t / 1600 + s.p);
+    ctx.fillStyle = "#dfe6f0";
+    ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 池と草
+  ctx.fillStyle = "rgba(40,60,70,.55)";
+  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.9, W * 0.5, H * 0.08, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(70,100,80,.5)"; ctx.lineWidth = 2;
+  for (var i = 0; i < 40; i++) {
+    var x = (i / 40) * W + 8, h = 20 + (i * 37 % 30);
+    ctx.beginPath(); ctx.moveTo(x, H); ctx.quadraticCurveTo(x + 4, H - h / 2, x + 2 + Math.sin(t / 2000 + i) * 3, H - h); ctx.stroke();
+  }
+
+  // ホタル（出はじめと消えぎわはうすく）
+  flies.forEach(function (f) {
+    var a = Math.min(1, f.age / 1.2, (f.life - f.age) / 1.5);
+    a *= 0.65 + 0.35 * Math.sin(t / 500 + f.ph);
+    var r = 28;
+    var rg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+    rg.addColorStop(0, "rgba(245,245,190," + a + ")");
+    rg.addColorStop(0.2, "rgba(215,230,130," + (0.5 * a) + ")");
+    rg.addColorStop(1, "rgba(200,220,120,0)");
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,220," + a + ")";
+    ctx.beginPath(); ctx.arc(f.x, f.y, 2.5, 0, 7); ctx.fill();
+  });
+
+  // 見つけたときの輪（小さく、すぐ消える）
+  rings = rings.filter(function (r) { return r.t < 0.8; });
+  rings.forEach(function (r) {
+    ctx.strokeStyle = "rgba(240,240,190," + (0.5 * (1 - r.t / 0.8)) + ")";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(r.x, r.y, 8 + r.t * 30, 0, 7); ctx.stroke();
+  });
+}
+
+var last = performance.now();
+function loop(now) {
+  var dt = Math.min(0.05, (now - last) / 1000); last = now;
+  rings.forEach(function (r) { r.t += dt; });
+  update(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// 別のタブに行ったら止める（時間は進めない）
+document.addEventListener("visibilitychange", function () { last = performance.now(); });
+
+// ---------------- ボタン ----------------
+document.querySelectorAll(".cfg-play").forEach(function (e) {
+  e.textContent = CALM.playSeconds >= 60 && CALM.playSeconds % 60 === 0 ? (CALM.playSeconds / 60) + "分" : CALM.playSeconds + "秒";
+});
+document.querySelectorAll(".cfg-plays").forEach(function (e) { e.textContent = CALM.playsBeforeRest; });
+document.querySelectorAll(".cfg-rest").forEach(function (e) { e.textContent = CALM.restMinutes + "分"; });
+
+$("btn-start").onclick = startPlay;
+$("btn-again").onclick = function () { if (mode === "end" && !this.disabled) startPlay(); };
+$("btn-quit").onclick = function () { mode = "bye"; show("p-bye"); };
+$("btn-back").onclick = toTitle;
+$("btn-sound").onclick = function () { soundOn = !soundOn; this.textContent = "音：" + (soundOn ? "あり" : "なし"); };
+
+// 動作確認用：window.hodohodo.reset() で休けいを消す
+window.hodohodo = { config: CALM, flies: function () { return flies; }, calm: function () { return calm; }, reset: function () { saveState({}); toTitle(); }, end: function () { if (mode === "play") endPlay(); } };
+
+if (restLeftMs() > 0) enterRest(); else toTitle();
+</script>
+</body>
+</html>
