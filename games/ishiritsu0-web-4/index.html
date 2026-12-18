@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>RAPSTAR</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body class="screen-title">
+
+<!-- ライブハウスの照明（ビートに合わせて光る） -->
+<div id="stage" aria-hidden="true">
+  <i class="beam" style="--x:8%;--r:16deg;--d:-1s"></i>
+  <i class="beam alt" style="--x:28%;--r:-12deg;--d:-3s"></i>
+  <i class="beam" style="--x:50%;--r:10deg;--d:-2s"></i>
+  <i class="beam alt" style="--x:72%;--r:-14deg;--d:-4s"></i>
+  <i class="beam" style="--x:92%;--r:18deg;--d:-5s"></i>
+  <i class="haze"></i>
+  <i class="floor"></i>
+</div>
+
+<!-- ===== 1. 最初の画面：名前と場所をえらぶ ===== -->
+<section id="screen-title" class="screen">
+  <a class="back-to-list" href="../../">← ゲーム一覧にもどる</a>
+  <h1 class="logo">RAP<span>STAR</span></h1>
+  <p class="tagline">— TONIGHT'S MC BATTLE —</p>
+  <p class="lead">マイクを取って、8小節ずつ交代でラップ。<br>2往復で勝負だ！</p>
+
+  <label class="name-field">
+    <span>MCネーム</span>
+    <input id="nameInput" maxlength="12" autocomplete="off">
+  </label>
+
+  <p class="ask">だれと対戦する？</p>
+  <div class="mode-cards">
+    <button class="mode-card gold" id="soloBtn">
+      <b>🎤 一人でCPUと対戦</b>
+      <small>通信なし。3人のCPU MC から相手を選んで勝負。</small>
+    </button>
+    <button class="mode-card blue" id="friendBtn">
+      <b>👥 友達と対戦</b>
+      <small>2台のパソコンをつないで、交代でラップ。</small>
+    </button>
+  </div>
+</section>
+
+<!-- ===== 1-b. 友達と対戦：場所をえらぶ ===== -->
+<section id="screen-friend" class="screen">
+  <h2 class="section">どこで対戦する？</h2>
+  <div class="mode-cards">
+    <button class="mode-card" data-mode="same">
+      <b>🏠 同じ場所</b>
+      <small>2台を近くに置いて対戦。<br>ビートはラップする人のパソコンだけで鳴ります。</small>
+    </button>
+    <button class="mode-card blue" data-mode="remote">
+      <b>🌏 離れた場所</b>
+      <small>別々の場所から対戦。<br>ビートと声を相手に送ります（マイクとイヤホンが必要）。</small>
+    </button>
+  </div>
+  <p class="hint">1台で試すときは、このページをタブ2つで開いて、片方で「部屋を作る」、もう片方で合言葉を入れてください。</p>
+  <button class="link-btn back-btn">← 最初の画面へ</button>
+</section>
+
+<!-- ===== 1-c. 一人でCPUと対戦：相手と順番をえらぶ ===== -->
+<section id="screen-cpu" class="screen">
+  <h2 class="section">対戦するCPUを選ぶ</h2>
+  <div class="cpu-cards" id="cpuCards"></div>
+
+  <h2 class="section">先攻・後攻</h2>
+  <div class="toggle" id="firstToggle">
+    <button data-first="me" class="on">先攻（先にラップ）</button>
+    <button data-first="cpu">後攻（あとから返す）</button>
+  </div>
+
+  <div class="status-box">
+    <div>🔊 CPUの声：<span id="ttsStatus"></span></div>
+    <div>🎤 聞き取り：<span id="srStatus"></span></div>
+    <label class="check" id="listenRow"><input type="checkbox" id="listenChk" checked> あなたの最後の言葉をCPUに聞かせて、韻で返させる</label>
+    <small>イヤホンを使うと、ビートが混ざらず聞き取りやすくなります。</small>
+  </div>
+
+  <button id="cpuStartBtn" class="big-btn">バトル開始！</button>
+  <button class="link-btn back-btn">← 最初の画面へ</button>
+</section>
+
+<!-- ===== 2. 部屋を作る / 入る ===== -->
+<section id="screen-room" class="screen">
+  <div class="mode-badge" id="roomModeBadge"></div>
+  <div class="remote-only notice" id="remoteNotice">
+    🎧 <b>イヤホンを使ってください。</b>スピーカーだと、相手の音がマイクに入ってループします。
+    <div class="mic-row">
+      <button id="micBtn" class="small-btn">マイクを使えるようにする</button>
+      <span id="micStatus" class="mic-status">まだ許可されていません</span>
+      <div class="meter"><i id="micMeterRoom"></i></div>
+    </div>
+  </div>
+
+  <div id="roomChoose">
+    <button id="createBtn" class="big-btn">部屋を作る</button>
+    <div class="or">または</div>
+    <div class="join-row">
+      <input id="codeInput" maxlength="4" placeholder="合言葉" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="joinBtn" class="big-btn">部屋に入る</button>
+    </div>
+    <p id="roomMsg" class="msg"></p>
+  </div>
+
+  <div id="roomWaiting" hidden>
+    <p>相手にこの合言葉を伝えてね</p>
+    <div class="code-big" id="codeBig">----</div>
+    <p class="waiting">相手が入ってくるのを待っています<span class="dots"></span></p>
+  </div>
+
+  <button class="link-btn back-btn">← 最初の画面へ</button>
+</section>
+
+<!-- ===== 3. ロビー（2人そろった） ===== -->
+<section id="screen-lobby" class="screen">
+  <div class="mode-badge" id="lobbyModeBadge"></div>
+  <p class="room-code">合言葉 <b id="lobbyCode"></b></p>
+  <p id="modeChanged" class="msg" hidden></p>
+
+  <div class="players">
+    <div class="player me">
+      <small>あなた</small>
+      <b id="meName"></b>
+      <span class="ready-tag" id="meReady">まだ</span>
+    </div>
+    <div class="vs">VS</div>
+    <div class="player them">
+      <small>相手</small>
+      <b id="themName"></b>
+      <span class="ready-tag" id="themReady">まだ</span>
+    </div>
+  </div>
+
+  <div class="remote-only notice">
+    🎧 イヤホン推奨。マイクの「エコー除去」と「ノイズ除去」は切ってあります。
+    <div class="mic-row">
+      <button class="small-btn mic-btn2">マイクを使えるようにする</button>
+      <span class="mic-status mic-status2"></span>
+    </div>
+    <div class="meters">
+      <label>自分のマイク <span class="meter"><i id="micMeterLobby"></i></span></label>
+      <label>相手の音 <span class="meter"><i id="remoteMeterLobby"></i></span></label>
+    </div>
+  </div>
+
+  <button id="readyBtn" class="big-btn">準備OK！</button>
+  <p class="hint" id="lobbyHint">2人とも「準備OK」を押すとスタート。先攻・後攻はランダムで決まります。</p>
+  <button class="link-btn back-btn">← 最初の画面へ（部屋を出る）</button>
+</section>
+
+<!-- ===== 4. バトル ===== -->
+<section id="screen-battle" class="screen">
+  <div class="battle-top">
+    <span id="roundLabel"></span>
+    <span id="remainLabel"></span>
+  </div>
+  <div class="turn-label" id="turnLabel"></div>
+  <div class="turn-sub" id="turnSub"></div>
+  <div class="count-big" id="countBig"></div>
+  <div class="lyric-box" id="lyricBox" hidden>
+    <div class="lyric" id="lyric"></div>
+    <div class="lyric-next" id="lyricNext"></div>
+  </div>
+  <div class="heard" id="heard" hidden></div>
+
+  <div class="bars" id="bars"></div>
+  <div class="beats" id="beats">
+    <i></i><i></i><i></i><i></i>
+  </div>
+
+  <div class="timeline" id="timeline"></div>
+
+  <div class="remote-only meters battle-meters">
+    <label>自分のマイク <span class="meter"><i id="micMeterBattle"></i></span></label>
+    <label>相手の音 <span class="meter"><i id="remoteMeterBattle"></i></span></label>
+  </div>
+  <button class="link-btn quit-btn back-btn">やめる</button>
+</section>
+
+<!-- ===== 5. 結果（仮） ===== -->
+<section id="screen-result" class="screen">
+  <h2 class="result-title">バトル終了！</h2>
+  <div class="players result-players">
+    <div class="player"><small id="resFirstRole">先攻</small><b id="resFirst"></b></div>
+    <div class="vs">VS</div>
+    <div class="player"><small>後攻</small><b id="resSecond"></b></div>
+  </div>
+  <p class="judge-placeholder">判定は準備中です。<br>どっちがよかったか、2人で話し合ってみよう！</p>
+  <button id="againBtn" class="big-btn">もう一度</button>
+  <button class="link-btn back-btn">← 最初の画面へ</button>
+</section>
+
+<!-- ===== 接続が切れたとき ===== -->
+<div id="lostOverlay" class="overlay" hidden>
+  <div class="overlay-box">
+    <div class="overlay-icon">⚠️</div>
+    <h2>接続が切れました</h2>
+    <p id="lostMsg"></p>
+    <button id="reconnectBtn" class="big-btn">再接続</button>
+    <button class="link-btn back-btn">最初の画面へ</button>
+  </div>
+</div>
+
+<audio id="remoteAudio" autoplay playsinline></audio>
+<script src="rhyme.js"></script>
+<script src="lyrics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
