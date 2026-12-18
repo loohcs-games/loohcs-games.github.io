@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>化石発掘</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b1d14; color: #fff3e0;
+    font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; overflow: hidden; }
+  #wrap { display: flex; flex-direction: column; align-items: center; height: 100%; }
+  #bar { display: flex; gap: 16px; align-items: center; padding: 10px; font-size: 16px; }
+  #bar button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 0;
+    background: #e0a960; color: #2b1d14; cursor: pointer; }
+  #bar a { color: #e0a960; font-size: 14px; }
+  #field { touch-action: none; cursor: crosshair; border-radius: 6px; }
+  #clear { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; background: rgba(0,0,0,.55); font-size: 28px; text-align: center; }
+  #clear.show { display: flex; }
+  #clear button { margin-top: 18px; font-size: 20px; padding: 10px 24px; border-radius: 10px;
+    border: 0; background: #ffd27a; color: #2b1d14; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <a href="../../">← ゲーム一覧にもどる</a>
+    <span>化石 <b id="found">0</b>%</span>
+    <span>掘った回数 <b id="hits">0</b></span>
+    <button id="again">やり直す</button>
+  </div>
+  <canvas id="field"></canvas>
+</div>
+<div id="clear">
+  <div>化石を掘り出した！<br>クリア</div>
+  <div id="result" style="font-size:18px;margin-top:8px"></div>
+  <button id="again2">もう一度</button>
+</div>
+
+<script>
+// ---- 設定 ----
+var COLS = 16, ROWS = 12;          // 地面のマスの数
+var MAX_HP = 3;                    // いちばん固い土は3回たたくと消える
+
+// 化石の形（X が骨）。どれか1つがランダムに埋まる
+var SHAPES = [
+  [ // 魚の骨
+    "...X.X.X.X.....",
+    "X..X.X.X.X..XX.",
+    "XXXXXXXXXXXXXXX",
+    "X..X.X.X.X..XXX",
+    "...X.X.X.X....."
+  ],
+  [ // 大きな骨
+    "XX......XX",
+    "XXXXXXXXXX",
+    "XXXXXXXXXX",
+    "XX......XX"
+  ],
+  [ // 恐竜の頭
+    "..XXXXX....",
+    ".XX.XXXXX..",
+    "XXXXXXXXXXX",
+    "XX.X.X.XXXX",
+    ".XXXXXXXX.."
+  ]
+];
+
+var canvas = document.getElementById("field");
+var ctx = canvas.getContext("2d");
+var cell = 32;               // 1マスの大きさ（画面に合わせて変わる）
+var dirt = [];               // 各マスの残りの固さ（0 = 掘れた）
+var bone = [];               // 各マスに化石があるか
+var boneTotal = 0, hits = 0, cleared = false;
+var lastCell = -1, digging = false;
+
+function newGame() {
+  dirt = []; bone = []; boneTotal = 0; hits = 0; cleared = false;
+  for (var i = 0; i < COLS * ROWS; i++) {
+    var y = Math.floor(i / COLS);
+    // 下のほうほど固い土になりやすい
+    dirt.push(Math.min(MAX_HP, 1 + Math.floor(Math.random() * 2 + y / ROWS * 1.5)));
+    bone.push(false);
+  }
+  var shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+  var h = shape.length, w = shape[0].length;
+  var ox = 1 + Math.floor(Math.random() * (COLS - w - 1));
+  var oy = 1 + Math.floor(Math.random() * (ROWS - h - 1));
+  for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) {
+    if (shape[r][c] === "X") { bone[(oy + r) * COLS + ox + c] = true; boneTotal++; }
+  }
+  document.getElementById("clear").classList.remove("show");
+  update();
+}
+
+function resize() {
+  var bar = document.getElementById("bar").offsetHeight;
+  cell = Math.floor(Math.min((innerWidth - 16) / COLS, (innerHeight - bar - 16) / ROWS));
+  canvas.width = cell * COLS;
+  canvas.height = cell * ROWS;
+  draw();
+}
+
+function draw() {
+  var dirtColors = ["", "#d9a66b", "#b67c45", "#8f5a30"];   // やわらかい土 → 固い土
+  for (var i = 0; i < COLS * ROWS; i++) {
+    var x = (i % COLS) * cell, y = Math.floor(i / COLS) * cell;
+    if (dirt[i] > 0) {
+      ctx.fillStyle = dirtColors[dirt[i]];
+      ctx.fillRect(x, y, cell, cell);
+      ctx.fillStyle = "rgba(255,255,255,.12)";              // 上のふちを少し明るく
+      ctx.fillRect(x, y, cell, 3);
+      ctx.strokeStyle = "rgba(0,0,0,.2)";
+      ctx.strokeRect(x + .5, y + .5, cell - 1, cell - 1);
+    } else {
+      // 掘ったあとの穴の底（暗く、上側に影）
+      ctx.fillStyle = "#1c120b";
+      ctx.fillRect(x, y, cell, cell);
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.fillRect(x, y, cell, 5);
+      if (bone[i]) {
+        ctx.fillStyle = "#f3e6c8";
+        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        ctx.fillStyle = "rgba(120,90,50,.25)";
+        ctx.fillRect(x + 1, y + cell - 5, cell - 2, 4);
+      }
+    }
+  }
+}
+
+function update() {
+  var shown = 0;
+  for (var i = 0; i < COLS * ROWS; i++) if (bone[i] && dirt[i] === 0) shown++;
+  document.getElementById("found").textContent = Math.floor(shown / boneTotal * 100);
+  document.getElementById("hits").textContent = hits;
+  draw();
+  if (!cleared && shown === boneTotal) {
+    cleared = true;
+    document.getElementById("result").textContent = hits + " 回で掘り出した";
+    setTimeout(function () { document.getElementById("clear").classList.add("show"); }, 300);
+  }
+}
+
+function cellAt(e) {
+  var r = canvas.getBoundingClientRect();
+  var c = Math.floor((e.clientX - r.left) / cell), row = Math.floor((e.clientY - r.top) / cell);
+  if (c < 0 || c >= COLS || row < 0 || row >= ROWS) return -1;
+  return row * COLS + c;
+}
+
+function dig(i) {
+  if (i < 0 || cleared || dirt[i] === 0) return;
+  dirt[i]--;
+  hits++;
+  update();
+}
+
+canvas.addEventListener("pointerdown", function (e) {
+  digging = true;
+  canvas.setPointerCapture(e.pointerId);
+  lastCell = cellAt(e);
+  dig(lastCell);
+});
+canvas.addEventListener("pointermove", function (e) {
+  if (!digging) return;
+  var i = cellAt(e);
+  if (i === lastCell || i < 0) return;
+  // なぞると、通ったマスを1回ずつ掘る（速く動かしても間のマスを飛ばさない）
+  if (lastCell >= 0) {
+    var x0 = lastCell % COLS, y0 = Math.floor(lastCell / COLS);
+    var x1 = i % COLS, y1 = Math.floor(i / COLS);
+    var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (var s = 1; s < steps; s++) {
+      dig(Math.round(y0 + (y1 - y0) * s / steps) * COLS + Math.round(x0 + (x1 - x0) * s / steps));
+    }
+  }
+  lastCell = i;
+  dig(i);
+});
+function stop() { digging = false; lastCell = -1; }
+canvas.addEventListener("pointerup", stop);
+canvas.addEventListener("pointercancel", stop);
+
+document.getElementById("again").onclick = newGame;
+document.getElementById("again2").onclick = newGame;
+addEventListener("resize", resize);
+
+newGame();
+resize();
+
+// 動作確認用
+window.fossil = { dig: dig, state: function () { return { dirt: dirt, bone: bone, cleared: cleared, hits: hits }; } };
+</script>
+</body>
+</html>
