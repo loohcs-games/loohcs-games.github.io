@@ -48,6 +48,9 @@ window.GAMES = [
   { id: "ishiritsu0-web-3", title: "もしもの世界史", author: "ishiritsu0-web", date: "2026-12-10 14:43", updated: "2026-12-10 16:31", description: "紀元前500年から2026年まで、ローマや中国など実在の国（または地図の好きな地域）を導いて、史実とちがう世界史をつくる歴史シミュレーション。地図をクリックして農業・研究・兵器の購入・侵攻・外交の指示を出し、「次のターン ▶」で進める。音なし" },
   { id: "ishiritsu0-web-4", title: "RAPSTAR", author: "ishiritsu0-web", date: "2026-12-18 15:53", description: "8小節ずつ交代でラップするMCバトル。一人でCPU（弱い・普通・強いの3人）と対戦するか、2台のパソコンをつないで友達と対戦。CPUは歌詞を表示して読み上げ、あなたの最後の言葉に韻で返す。マイク・イヤホン推奨。音あり" },
   { id: "ishiritsu0-web-5", title: "化石発掘", author: "ishiritsu0-web", date: "2026-12-18 22:21", description: "地面をクリック（スマホはタップ）して少しずつ掘り、埋まっている化石を全部掘り出したらクリア。なぞると続けて掘れる。下の土ほど固い。音なし" },
+  { id: "ishiritsu0-web-6", title: "ビートライト", author: "ishiritsu0-web", date: "2026-12-18 22:26", description: "自分のパソコンの好きな曲を読み込むと、ビートを読み取って照明が光る。D F J K（スマホはタップ）で足もとのライトを操作し、ビートぴったりで PERFECT。音あり" },
+  { id: "ishiritsu0-web-7", title: "ウソかホントか", author: "ishiritsu0-web", date: "2026-12-18 22:21", description: "いろんな人が話す、ちょっと信じられない話。それがウソかホントかを見ぬくクイズ。1回10問、答えるたびに理由が分かる。クリック・タップ、← → キーでも遊べる。スマホ・PC 両対応" },
+  { id: "ishiritsu0-web-8", title: "ほどほどホタル", author: "ishiritsu0-web", date: "2026-12-18 22:22", description: "夜の池をただようホタルをタップして見つける、刺激ひかえめのゲーム。1回90秒、点はいつも1点、速く取りすぎるとホタルが減り、3回続けたら10分休けい。音あり（小さめ）" },
   { id: "ishiritsu0-web-9", title: "ミクロダイブ", author: "ishiritsu0-web", date: "2026-12-18 22:27", description: "ズームしていくと、葉っぱのしずく→微生物→細胞→分子と、より小さい世界が次々に現れる。光っているところへ潜っていく。ホイール・ピンチ・＋ボタンでズーム、ドラッグで移動。スマホ・PC 両対応。音なし" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
