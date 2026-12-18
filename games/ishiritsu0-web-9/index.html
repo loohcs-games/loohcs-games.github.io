@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ミクロダイブ</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;
+  font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+.panel{position:fixed;background:rgba(0,0,0,.38);border-radius:14px;padding:10px 14px;
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+#top{left:12px;top:12px}
+#top .game{font-size:12px;opacity:.75;letter-spacing:.1em}
+#top .name{font-size:22px;font-weight:bold;margin-top:2px}
+#top .mag{font-size:13px;opacity:.85;margin-top:4px;font-variant-numeric:tabular-nums}
+#gauge{right:12px;top:12px;font-size:13px;line-height:1.2}
+#gauge .row{display:flex;align-items:center;gap:8px;padding:4px 0;opacity:.45}
+#gauge .row.on{opacity:1;font-weight:bold}
+#gauge .dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;flex:none}
+#gauge .row.on .dot{background:#ffe680;border-color:#ffe680;box-shadow:0 0 8px #ffe680}
+#gauge .line{width:2px;height:10px;background:rgba(255,255,255,.4);margin-left:5px}
+#btns{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:10px}
+#btns button{width:56px;height:56px;border-radius:50%;border:none;font-size:28px;font-weight:bold;
+  background:rgba(255,255,255,.85);color:#234;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer;
+  font-family:inherit;touch-action:none}
+#btns button:active{transform:scale(.93);background:#fff}
+#btns #home{font-size:15px}
+#back{position:fixed;left:12px;bottom:12px;color:#fff;font-size:13px;text-decoration:none;background:rgba(0,0,0,.45);padding:6px 10px;border-radius:10px}
+#help{left:50%;bottom:52px;transform:translateX(-50%);font-size:14px;text-align:center;
+  transition:opacity .8s;max-width:calc(100vw - 120px)}
+#help.hide{opacity:0}
+#banner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;
+  pointer-events:none;opacity:0;transition:opacity .6s;text-shadow:0 2px 8px rgba(0,0,0,.6);
+  background:rgba(0,0,0,.5);border-radius:18px;padding:16px 26px;width:max-content;max-width:calc(100vw - 60px);box-sizing:border-box}
+#banner.show{opacity:1}
+#banner .big{font-size:42px;font-weight:bold}
+#banner .small{font-size:16px;margin-top:8px;opacity:.95}
+@media (max-width:600px){
+  #top .name{font-size:18px}
+  #gauge{font-size:11px}
+  #banner .big{font-size:26px}
+  #banner .small{font-size:14px}
+  #help{font-size:12px;left:12px;right:84px;transform:none;max-width:none}
+  #back{font-size:12px}
+}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="top" class="panel">
+  <div class="game">ミクロダイブ</div>
+  <div class="name" id="wname"></div>
+  <div class="mag" id="mag"></div>
+</div>
+<div id="gauge" class="panel"></div>
+<div id="btns">
+  <button id="zin" aria-label="ズームイン">＋</button>
+  <button id="zout" aria-label="ズームアウト">－</button>
+  <button id="home" aria-label="最初にもどる">最初</button>
+</div>
+<a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="help" class="panel">ホイール・ピンチ・＋ でズーム ／ ドラッグで移動<br>光っているところへズームすると、次の世界に入る</div>
+<div id="banner"><div class="big" id="bbig"></div><div class="small" id="bsmall"></div></div>
+
+<script>
+"use strict";
+// =====================================================================
+//  ミクロダイブ — ズームしていくと、より小さい世界が次々に現れる
+//
+//  しくみ（土台）
+//  - WORLDS に世界を上から順に並べる。どの世界も自分の座標で描く
+//    （1つ目以外は「半径1の円の中」が世界）。
+//  - 各世界の door {x, y, r} が、次の世界の入口。入口の円の中に、
+//    次の世界がそのまま縮小して描かれる。
+//  - 入口の円が画面全体をおおうまでズームすると、カメラを次の世界の
+//    座標に切りかえる（cam.level が1つ増える）。ズームアウトで円が
+//    画面からはみ出すと、1つ上の世界にもどる。座標を毎回切りかえるので、
+//    何段深くしても数字がこわれない。
+//  - 世界を増やすときは、WORLDS に { name, sub, color, draw, door, over } を足し、
+//    1つ上の世界に door を付ける。
+// =====================================================================
+
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function rng(seed) {
+  return function () {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function circle(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); }
+function inView(v, x, y, r) { return x + r > v.x0 && x - r < v.x1 && y + r > v.y0 && y - r < v.y1; }
+function fillView(c, v, style) { c.fillStyle = style; c.fillRect(v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0); }
+function pick(R, arr) { return arr[Math.floor(R() * arr.length)]; }
+
+// ---------------------------------------------------------------------
+//  世界 0: 庭の葉っぱ
+// ---------------------------------------------------------------------
+const garden = (() => {
+  const R = rng(11);
+  const leaf = { x: 0.3, y: -0.1, len: 0.66, wid: 0.3, a: -0.45 };
+  const nearLeaf = (x, y, m) => Math.hypot(x - leaf.x, y - leaf.y) < m;
+  const patches = [], blades = [], stones = [], flowers = [];
+  for (let i = 0; i < 170; i++) patches.push({
+    x: R() * 3.6 - 1.8, y: R() * 3.6 - 1.8, rx: 0.06 + R() * 0.2, ry: 0.04 + R() * 0.12,
+    a: R() * TAU, c: pick(R, ['#437d35', '#5b9a45', '#4f8c3d', '#3a7030'])
+  });
+  const bladeColors = ['#3d7a2f', '#5fa046', '#79b854', '#4a8b39', '#2f6526'];
+  for (let i = 0; i < 3200; i++) {
+    const x = R() * 3.6 - 1.8, y = R() * 3.6 - 1.8;
+    if (nearLeaf(x, y, 0.2)) continue;
+    blades.push({ x, y, a: -Math.PI / 2 + (R() - 0.5) * 1.2, l: 0.018 + R() * 0.035, c: Math.floor(R() * bladeColors.length) });
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = R() * 3 - 1.5, y = R() * 3 - 1.5;
+    if (nearLeaf(x, y, 0.42)) continue;
+    stones.push({ x, y, r: 0.02 + R() * 0.06, k: 0.6 + R() * 0.35, a: R() * TAU, c: pick(R, ['#9a958c', '#b1aca2', '#87827a']) });
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = R() * 3 - 1.5, y = R() * 3 - 1.5;
+    if (nearLeaf(x, y, 0.42)) continue;
+    flowers.push({ x, y, r: 0.018 + R() * 0.025, n: 5 + Math.floor(R() * 2), a: R() * TAU,
+      c: pick(R, ['#ffffff', '#ffd1e8', '#ffe066', '#c9a7ff', '#ffb38a']) });
+  }
+  const drops = [{ x: 0.17, y: 0.0, r: 0.013 }, { x: 0.5, y: -0.24, r: 0.01 }, { x: 0.24, y: -0.17, r: 0.007 }, { x: 0.45, y: -0.06, r: 0.006 }];
+
+  function leafPath(c) {
+    const L = leaf.len / 2, W = leaf.wid / 2;
+    c.beginPath();
+    c.moveTo(-L, 0);
+    c.bezierCurveTo(-L * 0.5, -W * 1.25, L * 0.45, -W * 1.1, L, 0);
+    c.bezierCurveTo(L * 0.45, W * 1.1, -L * 0.5, W * 1.25, -L, 0);
+  }
+  function drawDrop(c, d) {
+    c.fillStyle = 'rgba(0,50,0,.25)'; circle(c, d.x + d.r * 0.25, d.y + d.r * 0.3, d.r); c.fill();
+    const g = c.createRadialGradient(d.x - d.r * 0.3, d.y - d.r * 0.3, d.r * 0.1, d.x, d.y, d.r);
+    g.addColorStop(0, 'rgba(235,255,250,.85)'); g.addColorStop(1, 'rgba(150,215,180,.55)');
+    c.fillStyle = g; circle(c, d.x, d.y, d.r); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.9)'; circle(c, d.x - d.r * 0.35, d.y - d.r * 0.4, d.r * 0.22); c.fill();
+  }
+
+  return {
+    name: '庭の葉っぱ', sub: '葉っぱの上に、光るしずくがある', color: '#4f8c3d',
+    door: { x: 0.36, y: -0.09, r: 0.035 },
+    draw(c, t, v) {
+      fillView(c, v, '#4a8739');
+      for (const p of patches) {
+        if (!inView(v, p.x, p.y, p.rx)) continue;
+        c.fillStyle = p.c; c.beginPath(); c.ellipse(p.x, p.y, p.rx, p.ry, p.a, 0, TAU); c.fill();
+      }
+      for (const s of stones) {
+        if (!inView(v, s.x, s.y, s.r)) continue;
+        c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(s.x + s.r * 0.15, s.y + s.r * 0.2, s.r, s.r * s.k, s.a, 0, TAU); c.fill();
+        c.fillStyle = s.c; c.beginPath(); c.ellipse(s.x, s.y, s.r, s.r * s.k, s.a, 0, TAU); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(s.x - s.r * 0.25, s.y - s.r * 0.25, s.r * 0.4, s.r * 0.25 * s.k, s.a, 0, TAU); c.fill();
+      }
+      // 草
+      if (v.px * 0.02 > 0.6) {
+        c.lineCap = 'round'; c.lineWidth = 0.0045;
+        for (let k = 0; k < bladeColors.length; k++) {
+          c.strokeStyle = bladeColors[k]; c.beginPath();
+          for (const b of blades) {
+            if (b.c !== k || !inView(v, b.x, b.y, b.l)) continue;
+            const a = b.a + Math.sin(t * 1.3 + b.x * 6 + b.y * 3) * 0.08;
+            c.moveTo(b.x, b.y); c.lineTo(b.x + Math.cos(a) * b.l, b.y + Math.sin(a) * b.l);
+          }
+          c.stroke();
+        }
+      }
+      for (const f of flowers) {
+        if (!inView(v, f.x, f.y, f.r * 2)) continue;
+        c.fillStyle = f.c;
+        for (let i = 0; i < f.n; i++) {
+          const a = f.a + i * TAU / f.n;
+          c.beginPath(); c.ellipse(f.x + Math.cos(a) * f.r, f.y + Math.sin(a) * f.r, f.r * 0.75, f.r * 0.45, a, 0, TAU); c.fill();
+        }
+        c.fillStyle = '#f6c431'; circle(c, f.x, f.y, f.r * 0.45); c.fill();
+      }
+      // 葉っぱ
+      c.save(); c.translate(leaf.x, leaf.y); c.rotate(leaf.a);
+      c.save(); c.translate(0.015, 0.02); leafPath(c); c.fillStyle = 'rgba(0,30,0,.3)'; c.fill(); c.restore();
+      leafPath(c);
+      const lg = c.createLinearGradient(0, -leaf.wid / 2, 0, leaf.wid / 2);
+      lg.addColorStop(0, '#8fd45f'); lg.addColorStop(1, '#5aa83a');
+      c.fillStyle = lg; c.fill();
+      c.strokeStyle = 'rgba(40,90,20,.6)'; c.lineWidth = 0.005; c.stroke();
+      c.strokeStyle = 'rgba(220,255,190,.75)'; c.lineWidth = 0.006;
+      c.beginPath(); c.moveTo(-leaf.len / 2 - 0.06, 0); c.lineTo(leaf.len / 2 - 0.02, 0); c.stroke();
+      c.lineWidth = 0.003;
+      for (let i = 1; i <= 6; i++) {
+        const x = -leaf.len / 2 + i * leaf.len / 7.5;
+        const w = leaf.wid * 0.42 * Math.sin(Math.PI * i / 7);
+        c.beginPath(); c.moveTo(x, 0); c.quadraticCurveTo(x + 0.03, -w * 0.4, x + 0.07, -w); c.stroke();
+        c.beginPath(); c.moveTo(x, 0); c.quadraticCurveTo(x + 0.03, w * 0.4, x + 0.07, w); c.stroke();
+      }
+      c.restore();
+      for (const d of drops) drawDrop(c, d);
+      // てんとう虫
+      c.save(); c.translate(0.12, -0.2); c.rotate(0.6);
+      c.fillStyle = '#222'; circle(c, 0.024, 0, 0.011); c.fill();
+      c.fillStyle = '#e8322a'; c.beginPath(); c.ellipse(0, 0, 0.024, 0.02, 0, 0, TAU); c.fill();
+      c.strokeStyle = '#222'; c.lineWidth = 0.002; c.beginPath(); c.moveTo(0.022, 0); c.lineTo(-0.024, 0); c.stroke();
+      c.fillStyle = '#222';
+      for (const [x, y] of [[0.008, -0.009], [0.008, 0.009], [-0.008, -0.01], [-0.008, 0.01], [-0.016, 0]]) { circle(c, x, y, 0.0035); c.fill(); }
+      c.restore();
+    },
+    under(c, t, d) {
+      c.fillStyle = 'rgba(0,50,0,.3)'; circle(c, d.x + d.r * 0.25, d.y + d.r * 0.3, d.r * 1.02); c.fill();
+    },
+    over(c, t, d, px) {
+      const fade = clamp(1 - (px - 60) / 260, 0, 1);
+      c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = d.r * 0.05;
+      circle(c, d.x, d.y, d.r * 0.975); c.stroke();
+      if (fade > 0) {
+        c.fillStyle = 'rgba(255,255,255,' + (0.85 * fade) + ')';
+        c.beginPath(); c.ellipse(d.x - d.r * 0.38, d.y - d.r * 0.42, d.r * 0.24, d.r * 0.15, -0.7, 0, TAU); c.fill();
+      }
+    }
+  };
+})();
+
+// ---------------------------------------------------------------------
+//  世界 1: しずくの中（微生物）
+// ---------------------------------------------------------------------
+const droplet = (() => {
+  const R = rng(22);
+  const door = { x: -0.32, y: 0.28, r: 0.09 };
+  const awayFromDoor = (x, y, m) => Math.hypot(x - door.x, y - door.y) > door.r + m;
+  const specks = [], algae = [], diatoms = [], swimmers = [];
+  for (let i = 0; i < 320; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * 0.97;
+    specks.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.002 + R() * 0.005, p: R() * TAU,
+      c: pick(R, ['rgba(255,255,255,.6)', 'rgba(120,190,140,.5)', 'rgba(90,150,170,.45)']) });
+  }
+  for (let i = 0; i < 6; i++) {
+    let x, y; do { const a = R() * TAU, d = Math.sqrt(R()) * 0.75; x = Math.cos(a) * d; y = Math.sin(a) * d; } while (!awayFromDoor(x, y, 0.25));
+    const n = 6 + Math.floor(R() * 7), a0 = R() * TAU, bend = (R() - 0.5) * 0.25, beads = [];
+    let a = a0, px = x, py = y;
+    for (let k = 0; k < n; k++) { beads.push([px, py]); a += bend; px += Math.cos(a) * 0.034; py += Math.sin(a) * 0.034; }
+    algae.push(beads);
+  }
+  for (let i = 0; i < 10; i++) {
+    let x, y; do { const a = R() * TAU, d = Math.sqrt(R()) * 0.85; x = Math.cos(a) * d; y = Math.sin(a) * d; } while (!awayFromDoor(x, y, 0.06));
+    diatoms.push({ x, y, s: 0.025 + R() * 0.03, a: R() * TAU, round: R() < 0.45 });
+  }
+  for (let i = 0; i < 6; i++) {
+    let x, y; do { const a = R() * TAU, d = Math.sqrt(R()) * 0.55; x = Math.cos(a) * d; y = Math.sin(a) * d; } while (!awayFromDoor(x, y, 0.3));
+    swimmers.push({ cx: x, cy: y, rad: 0.12 + R() * 0.18, sp: (0.05 + R() * 0.08) * (R() < 0.5 ? 1 : -1), ph: R() * TAU,
+      L: 0.1 + R() * 0.05, W: 0.035 + R() * 0.015 });
+  }
+
+  return {
+    name: 'しずくの中', sub: '小さな生きものが泳いでいる', color: '#a8def0',
+    door,
+    draw(c, t, v) {
+      const g = c.createRadialGradient(-0.3, -0.35, 0.05, 0, 0, 1.05);
+      g.addColorStop(0, '#effbff'); g.addColorStop(0.6, '#bfe8f5'); g.addColorStop(1, '#88cde6');
+      fillView(c, v, g);
+      for (const s of specks) {
+        const x = s.x + Math.sin(t * 0.3 + s.p) * 0.01, y = s.y + Math.cos(t * 0.25 + s.p) * 0.01;
+        if (!inView(v, x, y, s.r)) continue;
+        c.fillStyle = s.c; circle(c, x, y, s.r); c.fill();
+      }
+      for (const beads of algae) {
+        for (const [x, y] of beads) {
+          if (!inView(v, x, y, 0.02)) continue;
+          c.fillStyle = 'rgba(110,190,90,.85)'; circle(c, x, y, 0.019); c.fill();
+          c.strokeStyle = 'rgba(50,120,40,.8)'; c.lineWidth = 0.003; c.stroke();
+          c.fillStyle = 'rgba(40,130,40,.7)';
+          circle(c, x - 0.006, y - 0.004, 0.005); c.fill(); circle(c, x + 0.006, y + 0.005, 0.004); c.fill();
+        }
+      }
+      for (const d of diatoms) {
+        if (!inView(v, d.x, d.y, d.s * 1.5)) continue;
+        c.save(); c.translate(d.x, d.y); c.rotate(d.a + t * 0.05);
+        c.fillStyle = 'rgba(205,165,80,.75)'; c.strokeStyle = 'rgba(140,100,30,.85)'; c.lineWidth = d.s * 0.06;
+        if (d.round) {
+          circle(c, 0, 0, d.s); c.fill(); c.stroke();
+          c.beginPath();
+          for (let k = 0; k < 12; k++) { const a = k * TAU / 12; c.moveTo(0, 0); c.lineTo(Math.cos(a) * d.s, Math.sin(a) * d.s); }
+          c.stroke();
+        } else {
+          c.beginPath(); c.ellipse(0, 0, d.s * 1.6, d.s * 0.45, 0, 0, TAU); c.fill(); c.stroke();
+          c.beginPath();
+          for (let k = -4; k <= 4; k++) { c.moveTo(k * d.s * 0.3, -d.s * 0.35); c.lineTo(k * d.s * 0.3, d.s * 0.35); }
+          c.stroke();
+        }
+        c.restore();
+      }
+      for (const s of swimmers) {
+        const a = s.ph + t * s.sp;
+        const x = s.cx + Math.cos(a) * s.rad, y = s.cy + Math.sin(a) * s.rad;
+        if (!inView(v, x, y, s.L)) continue;
+        const dir = a + (s.sp > 0 ? Math.PI / 2 : -Math.PI / 2);
+        c.save(); c.translate(x, y); c.rotate(dir);
+        if (v.px * 0.004 > 0.7) {
+          c.strokeStyle = 'rgba(120,170,160,.7)'; c.lineWidth = 0.0015; c.beginPath();
+          for (let k = 0; k < 48; k++) {
+            const b = k * TAU / 48, ex = Math.cos(b) * s.L, ey = Math.sin(b) * s.W;
+            const wv = Math.sin(t * 10 + k * 0.9) * 0.4;
+            const nx = Math.cos(b + wv) * 0.012, ny = Math.sin(b + wv) * 0.012;
+            c.moveTo(ex, ey); c.lineTo(ex + nx, ey + ny);
+          }
+          c.stroke();
+        }
+        c.beginPath(); c.ellipse(0, 0, s.L, s.W, 0, 0, TAU);
+        c.fillStyle = 'rgba(225,248,238,.82)'; c.fill();
+        c.strokeStyle = 'rgba(70,130,120,.9)'; c.lineWidth = 0.003; c.stroke();
+        c.strokeStyle = 'rgba(70,130,120,.6)'; c.lineWidth = 0.0025;
+        c.beginPath(); c.moveTo(s.L * 0.2, -s.W * 0.2); c.quadraticCurveTo(-s.L * 0.1, s.W * 0.5, -s.L * 0.15, -s.W * 0.05); c.stroke();
+        c.fillStyle = 'rgba(150,120,200,.6)'; c.beginPath(); c.ellipse(-s.L * 0.1, 0, s.L * 0.18, s.W * 0.35, 0, 0, TAU); c.fill();
+        c.fillStyle = 'rgba(230,170,80,.65)';
+        circle(c, s.L * 0.45, s.W * 0.25, s.W * 0.18); c.fill(); circle(c, -s.L * 0.5, -s.W * 0.2, s.W * 0.15); c.fill();
+        c.restore();
+      }
+    },
+    over(c, t, d, px) {
+      c.strokeStyle = 'rgba(255,160,195,.35)'; c.lineWidth = d.r * 0.18; circle(c, d.x, d.y, d.r * 1.05); c.stroke();
+      c.strokeStyle = 'rgba(205,90,135,.95)'; c.lineWidth = d.r * 0.07; circle(c, d.x, d.y, d.r * 0.985); c.stroke();
+    }
+  };
+})();
+
+// ---------------------------------------------------------------------
+//  世界 2: 細胞の中
+// ---------------------------------------------------------------------
+const cell = (() => {
+  const R = rng(33);
+  const nuc = { x: 0.1, y: 0.05, r: 0.4 };
+  const door = { x: 0.24, y: -0.1, r: 0.055 };
+  const ribo = [], mito = [], vesicles = [], chroma = [], er = [];
+  const inCyto = (x, y, m) => Math.hypot(x - nuc.x, y - nuc.y) > nuc.r + m && Math.hypot(x, y) < 0.95 - m;
+  for (let i = 0; i < 650; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * 0.97, x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (inCyto(x, y, 0.01)) ribo.push([x, y]);
+  }
+  for (let i = 0; i < 400 && mito.length < 10; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * 0.9, x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (!inCyto(x, y, 0.1)) continue;
+    if (mito.some(m => Math.hypot(m.x - x, m.y - y) < 0.24)) continue;
+    mito.push({ x, y, a: R() * TAU, L: 0.08 + R() * 0.04, W: 0.035 + R() * 0.01 });
+  }
+  for (let i = 0; i < 200 && vesicles.length < 18; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * 0.9, x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (inCyto(x, y, 0.03) && !mito.some(m => Math.hypot(m.x - x, m.y - y) < 0.12)) vesicles.push({ x, y, r: 0.012 + R() * 0.02 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * (nuc.r - 0.06);
+    const x = nuc.x + Math.cos(a) * d, y = nuc.y + Math.sin(a) * d;
+    if (Math.hypot(x - door.x, y - door.y) < door.r + 0.04) continue;
+    const pts = []; let b = R() * TAU, px = x, py = y;
+    for (let k = 0; k < 6; k++) { pts.push([px, py]); b += (R() - 0.5) * 2; px += Math.cos(b) * 0.02; py += Math.sin(b) * 0.02; }
+    chroma.push(pts);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a0 = R() * TAU, span = 0.6 + R() * 0.8, rr = nuc.r + 0.07 + i * 0.035, ph = R() * TAU;
+    er.push({ a0, span, rr, ph });
+  }
+
+  return {
+    name: '細胞の中', sub: 'まん中の核に、光る点がある', color: '#f6c3b2',
+    door,
+    draw(c, t, v) {
+      const g = c.createRadialGradient(0, 0, 0.1, 0, 0, 1.05);
+      g.addColorStop(0, '#fff1e8'); g.addColorStop(1, '#f2b19c');
+      fillView(c, v, g);
+      // 小胞体（核のまわりの波）
+      c.strokeStyle = 'rgba(225,120,150,.75)'; c.lineWidth = 0.011; c.lineCap = 'round';
+      for (const e of er) {
+        c.beginPath();
+        for (let k = 0; k <= 60; k++) {
+          const a = e.a0 + e.span * k / 60, r = e.rr + Math.sin(k * 0.9 + e.ph + t * 0.6) * 0.012;
+          const x = nuc.x + Math.cos(a) * r, y = nuc.y + Math.sin(a) * r;
+          k ? c.lineTo(x, y) : c.moveTo(x, y);
+        }
+        c.stroke();
+      }
+      // ゴルジ体
+      c.save(); c.translate(-0.55, -0.35); c.rotate(0.5);
+      c.strokeStyle = 'rgba(240,160,80,.85)'; c.lineWidth = 0.018;
+      for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(0, 0.15 + k * 0.03, 0.12 - k * 0.012, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
+      c.restore();
+      c.fillStyle = 'rgba(170,80,110,.7)';
+      if (v.px * 0.004 > 0.5) for (const [x, y] of ribo) { if (inView(v, x, y, 0.005)) { circle(c, x, y, 0.0045); c.fill(); } }
+      for (const s of vesicles) {
+        if (!inView(v, s.x, s.y, s.r)) continue;
+        c.fillStyle = 'rgba(255,240,200,.7)'; circle(c, s.x, s.y, s.r); c.fill();
+        c.strokeStyle = 'rgba(200,140,90,.8)'; c.lineWidth = s.r * 0.15; c.stroke();
+      }
+      for (const m of mito) {
+        if (!inView(v, m.x, m.y, m.L + 0.01)) continue;
+        c.save(); c.translate(m.x, m.y); c.rotate(m.a + Math.sin(t * 0.4 + m.x * 9) * 0.08);
+        c.beginPath(); c.ellipse(0, 0, m.L, m.W, 0, 0, TAU);
+        c.fillStyle = '#ffa766'; c.fill(); c.strokeStyle = '#d65f2a'; c.lineWidth = 0.006; c.stroke();
+        c.strokeStyle = 'rgba(200,80,30,.8)'; c.lineWidth = 0.004; c.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const x = -m.L * 0.8 + k * m.L * 0.2, y = (k % 2 ? 1 : -1) * m.W * 0.6;
+          k ? c.lineTo(x, y) : c.moveTo(x, y);
+        }
+        c.stroke(); c.restore();
+      }
+      // 核
+      const ng = c.createRadialGradient(nuc.x - 0.1, nuc.y - 0.1, 0.05, nuc.x, nuc.y, nuc.r);
+      ng.addColorStop(0, '#d9b8f5'); ng.addColorStop(1, '#9c6fd3');
+      c.fillStyle = ng; circle(c, nuc.x, nuc.y, nuc.r); c.fill();
+      c.strokeStyle = '#6c3da8'; c.lineWidth = 0.014; c.stroke();
+      c.strokeStyle = 'rgba(108,61,168,.5)'; c.lineWidth = 0.006; circle(c, nuc.x, nuc.y, nuc.r + 0.018); c.stroke();
+      c.fillStyle = '#f7e4ff';
+      for (let k = 0; k < 28; k++) { const a = k * TAU / 28; circle(c, nuc.x + Math.cos(a) * (nuc.r + 0.009), nuc.y + Math.sin(a) * (nuc.r + 0.009), 0.006); c.fill(); }
+      c.strokeStyle = 'rgba(90,40,140,.55)'; c.lineWidth = 0.005;
+      for (const pts of chroma) {
+        c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
+      }
+      c.fillStyle = '#5e2e93'; circle(c, nuc.x - 0.12, nuc.y + 0.12, 0.1); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.12)'; circle(c, nuc.x - 0.15, nuc.y + 0.09, 0.04); c.fill();
+    },
+    over(c, t, d, px) {
+      const k = 0.5 + 0.5 * Math.sin(t * 3);
+      c.strokeStyle = 'rgba(150,230,255,' + (0.25 + 0.2 * k) + ')'; c.lineWidth = d.r * 0.25; circle(c, d.x, d.y, d.r * 1.08); c.stroke();
+      c.strokeStyle = 'rgba(220,250,255,.9)'; c.lineWidth = d.r * 0.05; circle(c, d.x, d.y, d.r * 0.985); c.stroke();
+    }
+  };
+})();
+
+// ---------------------------------------------------------------------
+//  世界 3: 分子の世界（今いちばん奥）
+// ---------------------------------------------------------------------
+const molecule = (() => {
+  const R = rng(44);
+  const tilt = -0.35, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const waters = [];
+  for (let i = 0; i < 400 && waters.length < 46; i++) {
+    const a = R() * TAU, d = Math.sqrt(R()) * 0.92, x = Math.cos(a) * d, y = Math.sin(a) * d;
+    const ly = -x * st + y * ct;           // らせんの軸からの距離
+    if (Math.abs(ly) < 0.3) continue;
+    if (waters.some(w => Math.hypot(w.x - x, w.y - y) < 0.11)) continue;
+    waters.push({ x, y, a: R() * TAU, p: R() * TAU });
+  }
+  const basePairs = [['#4dabf7', '#ffd43b'], ['#ff6b6b', '#69db7c']];
+  const pairOf = []; for (let i = 0; i < 40; i++) pairOf.push(R() < 0.5 ? 0 : 1);
+
+  function atom(c, x, y, r, col, px) {
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, col); g.addColorStop(1, shade(col));
+    c.fillStyle = g; circle(c, x, y, r); c.fill();
+  }
+  function orbits(c, t, x, y, r, seed) {
+    c.strokeStyle = 'rgba(150,200,255,.45)'; c.lineWidth = r * 0.04;
+    for (let k = 0; k < 3; k++) {
+      const a = seed + k * Math.PI / 3 + t * 0.2;
+      c.beginPath(); c.ellipse(x, y, r * 2.2, r * 0.7, a, 0, TAU); c.stroke();
+      const e = t * (2 + k * 0.7) + seed * 3, ex = Math.cos(e) * r * 2.2, ey = Math.sin(e) * r * 0.7;
+      c.fillStyle = '#bfe3ff';
+      circle(c, x + ex * Math.cos(a) - ey * Math.sin(a), y + ex * Math.sin(a) + ey * Math.cos(a), r * 0.12); c.fill();
+    }
+  }
+  const shadeCache = {};
+  function shade(col) {
+    if (shadeCache[col]) return shadeCache[col];
+    const n = parseInt(col.slice(1), 16);
+    const f = v => Math.floor(v * 0.35).toString(16).padStart(2, '0');
+    return shadeCache[col] = '#' + f(n >> 16 & 255) + f(n >> 8 & 255) + f(n & 255);
+  }
+
+  return {
+    name: '分子の世界', sub: 'DNA と水の分子。ここが今いちばん奥', color: '#1a2150',
+    door: null,
+    draw(c, t, v) {
+      const g = c.createRadialGradient(0, 0, 0.05, 0, 0, 1.05);
+      g.addColorStop(0, '#2b3778'); g.addColorStop(1, '#0a0d24');
+      fillView(c, v, g);
+      const showOrb = v.px * 0.028 > 22;
+      // 水の分子
+      for (const w of waters) {
+        const x = w.x + Math.sin(t * 2.1 + w.p) * 0.008, y = w.y + Math.cos(t * 1.7 + w.p) * 0.008;
+        if (!inView(v, x, y, 0.06)) continue;
+        const a = w.a + Math.sin(t + w.p) * 0.3, half = 104.5 / 2 * Math.PI / 180;
+        const hx1 = x + Math.cos(a - half) * 0.032, hy1 = y + Math.sin(a - half) * 0.032;
+        const hx2 = x + Math.cos(a + half) * 0.032, hy2 = y + Math.sin(a + half) * 0.032;
+        atom(c, hx1, hy1, 0.013, '#e9ecef'); atom(c, hx2, hy2, 0.013, '#e9ecef');
+        atom(c, x, y, 0.022, '#ff4d4d');
+        if (showOrb) orbits(c, t, x, y, 0.022, w.p);
+      }
+      // DNA の二重らせん
+      const list = [], N = 40, x0 = -0.85, x1 = 0.85, A = 0.15, k = TAU / 0.6, ph = t * 0.5;
+      for (let i = 0; i < N; i++) {
+        const u = x0 + (x1 - x0) * i / (N - 1);
+        for (let s = 0; s < 2; s++) {
+          const q = k * u + ph + s * Math.PI;
+          const ly = Math.sin(q) * A, z = Math.cos(q);
+          list.push({ x: u * ct - ly * st, y: u * st + ly * ct, z, i, s, kind: 'bb' });
+        }
+      }
+      // 塩基対（はしごの段）
+      c.lineCap = 'round';
+      for (let i = 0; i < N; i++) {
+        const a = list[i * 2], b = list[i * 2 + 1];
+        if (!inView(v, (a.x + b.x) / 2, (a.y + b.y) / 2, 0.2)) continue;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, cols = basePairs[pairOf[i]];
+        c.lineWidth = 0.014;
+        c.strokeStyle = cols[0]; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(mx, my); c.stroke();
+        c.strokeStyle = cols[1]; c.beginPath(); c.moveTo(mx, my); c.lineTo(b.x, b.y); c.stroke();
+      }
+      // 背骨（奥から手前へ）
+      list.sort((p, q) => p.z - q.z);
+      for (const p of list) {
+        const r = 0.024 * (0.8 + 0.25 * p.z);
+        if (!inView(v, p.x, p.y, r)) continue;
+        atom(c, p.x, p.y, r, p.i % 2 ? '#ff9f43' : '#ff6b6b');
+        if (showOrb && p.z > 0.3) orbits(c, t, p.x, p.y, r, p.i);
+      }
+    }
+  };
+})();
+
+const WORLDS = [garden, droplet, cell, molecule];
+
+// =====================================================================
+//  カメラ
+// =====================================================================
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, s0 = 1;
+const cam = { level: 0, x: 0, y: 0, s: 1 };
+let maxReached = 0;
+
+function fitScale() { return Math.min(W, H) / 2 / 1.05; }
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  s0 = fitScale();
+  afterMove();
+}
+function resetCam() { cam.level = 0; cam.x = 0.1; cam.y = -0.03; cam.s = fitScale(); afterMove(); }
+
+function sLimits() {
+  const d = WORLDS[cam.level].door, diag = Math.hypot(W, H);
+  return [cam.level === 0 ? Math.min(W, H) / 2 / 1.25 : 0, d ? diag * 30 / d.r : diag * 3];
+}
+// 円 (ox,oy) の中心から、画面のいちばん遠いすみまでの距離（ピクセル）
+function farCorner(ox, oy) {
+  const sx = W / 2 + (ox - cam.x) * cam.s, sy = H / 2 + (oy - cam.y) * cam.s;
+  return Math.max(Math.hypot(sx, sy), Math.hypot(W - sx, sy), Math.hypot(sx, H - sy), Math.hypot(W - sx, H - sy));
+}
+function normalize() {
+  const before = cam.level;
+  for (let n = 0; n < 20; n++) {
+    const d = WORLDS[cam.level].door;
+    if (d && cam.level + 1 < WORLDS.length && farCorner(d.x, d.y) < d.r * cam.s * 0.97) {
+      cam.x = (cam.x - d.x) / d.r; cam.y = (cam.y - d.y) / d.r; cam.s *= d.r; cam.level++;
+      continue;
+    }
+    if (cam.level > 0 && farCorner(0, 0) > cam.s) {
+      const p = WORLDS[cam.level - 1].door;
+      cam.x = p.x + cam.x * p.r; cam.y = p.y + cam.y * p.r; cam.s /= p.r; cam.level--;
+      continue;
+    }
+    break;
+  }
+  if (cam.level !== before) onLevelChange(before);
+}
+function afterMove() {
+  normalize();
+  const lim = sLimits();
+  cam.s = clamp(cam.s, lim[0], lim[1]);
+  const r = Math.hypot(cam.x, cam.y), m = cam.level === 0 ? 1.1 : 1;
+  if (r > m) { cam.x *= m / r; cam.y *= m / r; normalize(); }
+}
+function zoomAt(sx, sy, f, pull = true) {
+  const lim = sLimits();
+  const ns = clamp(cam.s * f, lim[0], lim[1]);
+  f = ns / cam.s;
+  if (Math.abs(f - 1) < 1e-9) return;
+  const wx = cam.x + (sx - W / 2) / cam.s, wy = cam.y + (sy - H / 2) / cam.s;
+  cam.s = ns; cam.x = wx - (sx - W / 2) / ns; cam.y = wy - (sy - H / 2) / ns;
+  // ある程度近づいたら、入口のほうへ少しずつ吸い寄せる（迷わず潜れるように）
+  const d = WORLDS[cam.level].door;
+  if (f > 1 && pull && d) {
+    const R = d.r * cam.s, k = clamp((R / Math.min(W, H) - 0.05) / 0.3, 0, 1);
+    if (k > 0) { const a = Math.min(1, k * Math.log(f) * 2.5); cam.x += (d.x - cam.x) * a; cam.y += (d.y - cam.y) * a; }
+  }
+  afterMove();
+}
+function panBy(dx, dy) { cam.x -= dx / cam.s; cam.y -= dy / cam.s; afterMove(); }
+
+// 倍率（最初の画面にくらべて何倍か）
+function magnification() {
+  let s = cam.s;
+  for (let i = 0; i < cam.level; i++) s /= WORLDS[i].door.r;
+  return s / s0;
+}
+
+// =====================================================================
+//  描画
+// =====================================================================
+let T = 0;
+function drawWorld(i, ox, oy, s) {
+  const wd = WORLDS[i];
+  ctx.save();
+  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+  const v = { x0: -ox / s, y0: -oy / s, x1: (W - ox) / s, y1: (H - oy) / s, px: s };
+  if (i > cam.level) {
+    circle(ctx, 0, 0, 1); ctx.clip();
+    v.x0 = Math.max(v.x0, -1); v.y0 = Math.max(v.y0, -1); v.x1 = Math.min(v.x1, 1); v.y1 = Math.min(v.y1, 1);
+    if (s < 8) { ctx.fillStyle = wd.color; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); return; }
+  }
+  wd.draw(ctx, T, v);
+  const d = wd.door;
+  if (d) {
+    const cs = s * d.r, cx = ox + d.x * s, cy = oy + d.y * s;
+    if (cx + cs > 0 && cx - cs < W && cy + cs > 0 && cy - cs < H) {
+      if (wd.under) wd.under(ctx, T, d, cs);
+      if (i + 1 < WORLDS.length) drawWorld(i + 1, cx, cy, cs);
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+      if (wd.over) wd.over(ctx, T, d, cs);
+    }
+  }
+  ctx.restore();
+}
+function drawHint() {
+  const d = WORLDS[cam.level].door;
+  if (!d || cam.level + 1 >= WORLDS.length) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const R = d.r * cam.s, sx = W / 2 + (d.x - cam.x) * cam.s, sy = H / 2 + (d.y - cam.y) * cam.s;
+  const on = sx > -R && sx < W + R && sy > -R && sy < H + R;
+  if (on && R < 70) {
+    const a = clamp((70 - R) / 40, 0, 1), p = 0.5 + 0.5 * Math.sin(T * 4);
+    ctx.strokeStyle = 'rgba(255,245,170,' + (0.9 * a) + ')'; ctx.lineWidth = 2.5;
+    circle(ctx, sx, sy, R + 8 + p * 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,245,170,' + (0.4 * a * (1 - p)) + ')'; ctx.lineWidth = 2;
+    circle(ctx, sx, sy, R + 18 + p * 16); ctx.stroke();
+  }
+  if (!on) {
+    const ang = Math.atan2(sy - H / 2, sx - W / 2), m = 46;
+    const tx = Math.cos(ang), ty = Math.sin(ang);
+    const k = Math.min(Math.abs((W / 2 - m) / (tx || 1e-6)), Math.abs((H / 2 - m) / (ty || 1e-6)));
+    const ax = W / 2 + tx * k, ay = H / 2 + ty * k;
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(255,245,170,' + (0.7 + 0.3 * Math.sin(T * 5)) + ')';
+    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -13); ctx.lineTo(-4, 0); ctx.lineTo(-10, 13); ctx.closePath();
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// =====================================================================
+//  画面の表示（名前・深さ・倍率）
+// =====================================================================
+const $ = id => document.getElementById(id);
+const gauge = $('gauge');
+function buildGauge() {
+  gauge.innerHTML = '';
+  WORLDS.forEach((wd, i) => {
+    if (i) { const l = document.createElement('div'); l.className = 'line'; gauge.appendChild(l); }
+    const row = document.createElement('div');
+    row.className = 'row' + (i === cam.level ? ' on' : '');
+    row.innerHTML = '<span class="dot"></span><span>' + (i <= maxReached ? wd.name : '？？？') + '</span>';
+    gauge.appendChild(row);
+  });
+}
+let bannerTimer = 0;
+function showBanner(big, small) {
+  $('bbig').textContent = big; $('bsmall').textContent = small;
+  $('banner').classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 2600);
+}
+function onLevelChange(before) {
+  const wd = WORLDS[cam.level];
+  if (cam.level > maxReached) maxReached = cam.level;
+  $('wname').textContent = wd.name;
+  buildGauge();
+  if (cam.level > before) showBanner(wd.name, wd.sub);
+  if (cam.level >= 1) $('help').classList.add('hide');
+}
+let lastMagText = '';
+function updateHud() {
+  const m = magnification();
+  const txt = '倍率 ×' + (m < 10 ? m.toFixed(1) : Math.round(m).toLocaleString('ja-JP'));
+  if (txt !== lastMagText) { $('mag').textContent = txt; lastMagText = txt; }
+}
+
+// =====================================================================
+//  操作（マウス・タッチ・キー・ボタン）
+// =====================================================================
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  zoomAt(e.clientX, e.clientY, Math.exp(-clamp(dy, -200, 200) * (e.ctrlKey ? 0.01 : 0.0018)));
+}, { passive: false });
+
+const ptrs = new Map();
+let lastTap = { t: 0, x: 0, y: 0 }, downInfo = null, autoZoom = null;
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) downInfo = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+  else downInfo = null;
+  cv.classList.add('drag');
+  autoZoom = null;
+});
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  if (ptrs.size === 1) {
+    panBy(e.clientX - p.x, e.clientY - p.y);
+    if (downInfo && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 8) downInfo.moved = true;
+  } else if (ptrs.size === 2) {
+    let other; for (const [id, q] of ptrs) if (id !== e.pointerId) other = q;
+    const mx0 = (p.x + other.x) / 2, my0 = (p.y + other.y) / 2, d0 = Math.hypot(p.x - other.x, p.y - other.y);
+    const mx1 = (e.clientX + other.x) / 2, my1 = (e.clientY + other.y) / 2, d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+    if (d0 > 10) zoomAt(mx0, my0, d1 / d0);
+    panBy(mx1 - mx0, my1 - my0);
+  }
+  p.x = e.clientX; p.y = e.clientY;
+});
+function ptrEnd(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (!ptrs.size) cv.classList.remove('drag');
+  // ダブルクリック・ダブルタップで、その場所へズームイン
+  if (downInfo && !downInfo.moved && performance.now() - downInfo.t < 300) {
+    const now = performance.now();
+    if (now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+      autoZoom = { x: e.clientX, y: e.clientY, left: 0.45 }; lastTap.t = 0;
+    } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+  }
+  downInfo = null;
+}
+cv.addEventListener('pointerup', ptrEnd);
+cv.addEventListener('pointercancel', ptrEnd);
+
+const keys = new Set();
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === '0' || k === 'home') { resetCam(); showBanner(WORLDS[0].name, '最初の世界にもどった'); return; }
+  keys.add(k);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+let holdIn = false, holdOut = false;
+function holdBtn(id, set) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} set(true); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => set(false));
+}
+holdBtn('zin', v => holdIn = v);
+holdBtn('zout', v => holdOut = v);
+$('home').addEventListener('click', () => { resetCam(); showBanner(WORLDS[0].name, '最初の世界にもどった'); });
+
+// =====================================================================
+//  ループ
+// =====================================================================
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  const zin = holdIn || keys.has('+') || keys.has('=') || keys.has('e') || keys.has(';');
+  const zout = holdOut || keys.has('-') || keys.has('q');
+  if (zin && !zout) zoomAt(W / 2, H / 2, Math.exp(1.8 * dt));
+  if (zout && !zin) zoomAt(W / 2, H / 2, Math.exp(-1.8 * dt));
+  if (autoZoom) { zoomAt(autoZoom.x, autoZoom.y, Math.exp(3.2 * dt)); autoZoom.left -= dt; if (autoZoom.left <= 0) autoZoom = null; }
+  let px = 0, py = 0;
+  if (keys.has('arrowleft') || keys.has('a')) px += 1;
+  if (keys.has('arrowright') || keys.has('d')) px -= 1;
+  if (keys.has('arrowup') || keys.has('w')) py += 1;
+  if (keys.has('arrowdown') || keys.has('s')) py -= 1;
+  if (px || py) { const sp = Math.min(W, H) * 0.7 * dt; panBy(px * sp, py * sp); }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawWorld(cam.level, W / 2 - cam.x * cam.s, H / 2 - cam.y * cam.s, cam.s);
+  drawHint();
+  updateHud();
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', resize);
+resize();
+resetCam();
+$('wname').textContent = WORLDS[0].name;
+buildGauge();
+showBanner('ミクロダイブ', '光っているところへズームして、小さな世界へ潜ろう');
+requestAnimationFrame(frame);
+
+// 確かめる用: window.micro.go(level) でその世界の入口まで飛ぶ
+window.micro = {
+  cam, WORLDS,
+  go(level) {
+    resetCam();
+    for (let i = 0; i < level && WORLDS[cam.level].door; i++) {
+      const d = WORLDS[cam.level].door;
+      cam.x = d.x; cam.y = d.y; cam.s = Math.hypot(W, H) / d.r;
+      afterMove();
+    }
+  }
+};
+</script>
+</body>
+</html>
