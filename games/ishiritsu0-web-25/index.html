@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>間違い探し</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #f4f1ea; color: #2f3440;
+    font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; min-height: 100%; }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center;
+    padding: 10px; font-size: 16px; }
+  #bar a { color: #4a5a80; font-size: 14px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 0;
+    background: #3d5a98; color: #fff; cursor: pointer; }
+  #pics { display: flex; gap: 10px; justify-content: center; flex: 1; align-items: center; padding: 0 8px 12px; }
+  #pics svg { display: block; background: #fff; border-radius: 8px; cursor: pointer;
+    box-shadow: 0 0 0 2px #cfc8b8; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    width: min(calc(50vw - 13px), calc(100vh - 90px)); height: auto; }
+  #clear { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; background: rgba(20,24,36,.6); color: #fff; font-size: 30px; text-align: center; }
+  #clear.show { display: flex; }
+  #result { font-size: 18px; margin-top: 8px; }
+  #clear button { margin-top: 18px; font-size: 20px; padding: 10px 24px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <span>見つけた <b id="found">0</b> / <b id="total">0</b></span>
+    <span>ミス <b id="miss">0</b></span>
+    <button id="again">新しい問題</button>
+    <a href="../../">← ゲーム一覧にもどる</a>
+  </div>
+  <div id="pics">
+    <svg id="left" viewBox="0 0 500 500" role="img" aria-label="左の絵"></svg>
+    <svg id="right" viewBox="0 0 500 500" role="img" aria-label="右の絵"></svg>
+  </div>
+</div>
+<div id="clear">
+  <div>ぜんぶ見つけた！<br>クリア</div>
+  <div id="result"></div>
+  <button id="again2">次の問題</button>
+</div>
+
+<script>
+// ---- 設定 ----
+var COLS = 5, ROWS = 5, CELL = 100;   // 絵は 5×5 のマスに図形を1つずつ置く
+var EMPTY = 3;                        // 何も置かないマスの数
+var DIFFS = 5;                        // 違うところの数
+var BIG = 34, SMALL = 21;             // 図形の大きさ（半径）
+var SHIFT = 14;                       // マスの中でずらせる幅（BIG + SHIFT がマスの半分をこえないように）
+
+var COLORS = ["#e23b3b", "#f5a300", "#2fa35a", "#2f7de0", "#8d4fd0", "#f27fb2", "#3a3f4b"];
+
+// 図形（中心 0,0・半径 1 で描く）。turn は「向きが違う」にしたとき回す角度。0 は回しても同じ形
+var SHAPES = {
+  circle:   { turn: 0,   d: "M1 0A1 1 0 1 1-1 0A1 1 0 1 1 1 0Z" },
+  square:   { turn: 45,  d: "M-.78-.78H.78V.78H-.78Z" },
+  triangle: { turn: 180, d: "M0-1L.92.7H-.92Z" },
+  star:     { turn: 180, d: "M0-1L.24-.32L.95-.31L.38.12L.59.81L0 .4L-.59.81L-.38.12L-.95-.31L-.24-.32Z" },
+  heart:    { turn: 180, d: "M0 .9C-1.5-.1-.8-1.1 0-.45C.8-1.1 1.5-.1 0 .9Z" },
+  plus:     { turn: 45,  d: "M-.3-.95H.3V-.3H.95V.3H.3V.95H-.3V.3H-.95V-.3H-.3Z" },
+  moon:     { turn: 180, d: "M.3-.95A1 1 0 1 0 .3.95A.95.95 0 0 1 .3-.95Z" }
+};
+var NAMES = Object.keys(SHAPES);
+
+var left = [], right = [];   // 各マスの図形（null は何もなし）
+var diffs = [];              // 違うマスの番号
+var found = [], miss = 0, cleared = false;
+
+function rnd(n) { return Math.floor(Math.random() * n); }
+function pick(list) { return list[rnd(list.length)]; }
+function other(list, now) { return pick(list.filter(function (v) { return v !== now; })); }
+function shuffle(list) {
+  for (var i = list.length - 1; i > 0; i--) {
+    var j = rnd(i + 1), t = list[i]; list[i] = list[j]; list[j] = t;
+  }
+  return list;
+}
+
+function makeItem() {
+  return { shape: pick(NAMES), color: pick(COLORS), size: pick([BIG, BIG, SMALL]),
+    rot: rnd(31) - 15, dx: pick([-SHIFT, SHIFT]), dy: pick([-SHIFT, SHIFT]) };
+}
+
+// 図形1つを、どこか1つだけ違うものに変えて返す
+function changeItem(item) {
+  if (!item) return makeItem();                       // 何もないマス → 図形が増える
+  var kinds = ["color", "shape", "size", "move", "remove"];
+  if (SHAPES[item.shape].turn) kinds.push("turn");
+  var c = Object.assign({}, item);
+  switch (pick(kinds)) {
+    case "color": c.color = other(COLORS, item.color); break;
+    case "shape": c.shape = other(NAMES, item.shape); break;
+    case "size": c.size = item.size === BIG ? SMALL : BIG; break;
+    case "move": if (rnd(2)) c.dx = -c.dx; else c.dy = -c.dy; break;
+    case "turn": c.rot += SHAPES[item.shape].turn; break;
+    case "remove": return null;
+  }
+  return c;
+}
+
+function newGame() {
+  var cells = [];
+  for (var i = 0; i < COLS * ROWS; i++) cells.push(i);
+  var empty = shuffle(cells.slice()).slice(0, EMPTY);
+  left = cells.map(function (i) { return empty.indexOf(i) >= 0 ? null : makeItem(); });
+  diffs = shuffle(cells.slice()).slice(0, DIFFS);
+  // 左がもとの絵。右は diffs のマスだけ変える
+  right = left.map(function (item, i) { return diffs.indexOf(i) >= 0 ? changeItem(item) : item; });
+  found = []; miss = 0; cleared = false;
+  document.getElementById("clear").classList.remove("show");
+  draw();
+}
+
+function centerX(i) { return (i % COLS + .5) * CELL; }
+function centerY(i) { return (Math.floor(i / COLS) + .5) * CELL; }
+
+// 見つけた丸の中心。図形に合わせ、絵の外にはみ出さないようにする
+function markAt(i, center, key) {
+  var items = [left[i], right[i]].filter(Boolean), sum = 0;
+  items.forEach(function (it) { sum += it[key]; });
+  return Math.max(48, Math.min(COLS * CELL - 48, center(i) + sum / items.length));
+}
+
+function picture(items) {
+  var s = items.map(function (it, i) {
+    if (!it) return "";
+    return '<path d="' + SHAPES[it.shape].d + '" fill="' + it.color + '" transform="translate(' +
+      (centerX(i) + it.dx) + " " + (centerY(i) + it.dy) + ") rotate(" + it.rot + ") scale(" + it.size + ')"/>';
+  }).join("");
+  found.forEach(function (i) {      // 見つけたところの丸
+    s += '<circle cx="' + markAt(i, centerX, "dx") + '" cy="' + markAt(i, centerY, "dy") +
+      '" r="46" fill="none" stroke="#e8112d" stroke-width="5"/>';
+  });
+  return s;
+}
+
+function draw() {
+  document.getElementById("left").innerHTML = picture(left);
+  document.getElementById("right").innerHTML = picture(right);
+  document.getElementById("found").textContent = found.length;
+  document.getElementById("total").textContent = diffs.length;
+  document.getElementById("miss").textContent = miss;
+}
+
+// 間違えて押したところに、少しの間 × を出す
+function showMiss(svg, x, y) {
+  var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", "M" + (x - 14) + " " + (y - 14) + "l28 28m0-28l-28 28");
+  p.setAttribute("stroke", "#555"); p.setAttribute("stroke-width", "6"); p.setAttribute("stroke-linecap", "round");
+  svg.appendChild(p);
+  setTimeout(function () { p.remove(); }, 600);
+}
+
+function press(svg, x, y) {
+  if (cleared) return;
+  var c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  var i = r * COLS + c;
+  if (found.indexOf(i) >= 0) return;
+  if (diffs.indexOf(i) < 0) {
+    miss++;
+    document.getElementById("miss").textContent = miss;
+    showMiss(svg, x, y);
+    return;
+  }
+  found.push(i);
+  draw();
+  if (found.length === diffs.length) {
+    cleared = true;
+    document.getElementById("result").textContent = "ミス " + miss + " 回";
+    setTimeout(function () { if (cleared) document.getElementById("clear").classList.add("show"); }, 600);
+  }
+}
+
+["left", "right"].forEach(function (id) {
+  var svg = document.getElementById(id);
+  svg.addEventListener("click", function (e) {
+    var b = svg.getBoundingClientRect();
+    press(svg, (e.clientX - b.left) / b.width * COLS * CELL, (e.clientY - b.top) / b.height * ROWS * CELL);
+  });
+});
+document.getElementById("again").onclick = newGame;
+document.getElementById("again2").onclick = newGame;
+
+newGame();
+
+// 動作確認用
+window.machigai = { newGame: newGame, state: function () {
+  return { left: left, right: right, diffs: diffs, found: found, miss: miss, cleared: cleared }; } };
+</script>
+</body>
+</html>
