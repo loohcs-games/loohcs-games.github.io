@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>音はどっち？</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: #15171c; color: #f2f2f2; text-align: center;
+  }
+  #app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 10px; padding: 40px 10px 10px; }
+  h1 { font-size: 22px; margin: 0; }
+  #message { font-size: 22px; font-weight: bold; min-height: 1.5em; }
+  #detail { font-size: 14px; color: #b9bec9; min-height: 3em; line-height: 1.5; white-space: pre-line; }
+  #score { font-size: 16px; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+  button {
+    font: inherit; color: inherit; cursor: pointer; border: 0; border-radius: 10px;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  /* 画面を見なくても押せるように、左から右へ縦長に並べて画面いっぱいに広げる */
+  #choices { flex: 1; min-height: 120px; display: flex; gap: 6px; }
+  #choices button { flex: 1 1 0; min-width: 0; padding: 4px; background: #2b303b; font-size: 15px; line-height: 1.5; }
+  #choices button:disabled { cursor: default; color: #8d94a3; }
+  #choices .key { display: block; font-size: 26px; font-weight: bold; }
+  #choices button.right { background: #1f8a4c; color: #fff; }
+  #choices button.wrong { background: #b3372f; color: #fff; }
+  #main { min-height: 84px; background: #f2c94c; color: #15171c; font-size: 22px; font-weight: bold; }
+  #back { position: fixed; left: 12px; top: 12px; font-size: 14px; color: #b9bec9; }
+</style>
+</head>
+<body>
+<a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="app">
+  <h1>音はどっち？</h1>
+  <div id="message"></div>
+  <div id="detail"></div>
+  <div id="score"></div>
+  <div id="choices"></div>
+  <button id="main" type="button"></button>
+</div>
+
+<script>
+// ===== 設定（ルールを変えるときはここ） =====
+// 音が鳴る方向。angle は正面が 0、左がマイナス、右がプラス（度）。左から順に並べる
+// ななめは 45 度だと真横と聞き分けにくいので 30 度にしている
+var DIRECTIONS = [
+  { name: "左",         angle: -90 },
+  { name: "左ななめ前", angle: -30 },
+  { name: "正面",       angle:   0 },
+  { name: "右ななめ前", angle:  30 },
+  { name: "右",         angle:  90 }
+];
+var BURSTS = 3;                   // 1回の出題で「ザッ」と鳴る回数
+var BURST_SEC = 0.14;             // 1つの「ザッ」の長さ（秒）
+var BURST_GAP = 0.26;             // 次の「ザッ」までの間かく（秒）
+var VOLUME = 0.7;
+var WAIT_SEC = 0.6;               // 出題してから鳴りだすまでの間（秒）
+
+// ===== ゲームの状態 =====
+var state = "ready";              // ready（始める前）→ listen（聞いて選ぶ）→ result（結果）
+var answer = 0;                   // 正解の方向（DIRECTIONS の番号）
+var right = 0, total = 0;
+var audio = null;
+var playing = null;               // いま鳴っている出題の音
+
+var $ = function (id) { return document.getElementById(id); };
+
+// ===== 音 =====
+// 出題の音。ヘッドホンで方向が分かるように、HRTF（耳への届き方のまね）で鳴らす
+function playFrom(ctx, angle, at) {
+  var length = Math.ceil(ctx.sampleRate * (BURST_GAP * (BURSTS - 1) + BURST_SEC));
+  var buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  var data = buffer.getChannelData(0);
+  for (var b = 0; b < BURSTS; b++) {
+    var from = Math.floor(b * BURST_GAP * ctx.sampleRate);
+    var n = Math.floor(BURST_SEC * ctx.sampleRate);
+    for (var i = 0; i < n && from + i < length; i++) {
+      var t = i / n;
+      data[from + i] = (Math.random() * 2 - 1) * Math.min(1, t * 20) * Math.pow(1 - t, 2);
+    }
+  }
+  var source = ctx.createBufferSource();
+  source.buffer = buffer;
+  var panner = ctx.createPanner();
+  panner.panningModel = "HRTF";
+  var rad = angle * Math.PI / 180;
+  panner.setPosition(Math.sin(rad), 0, -Math.cos(rad));
+  var gain = ctx.createGain();
+  gain.gain.value = VOLUME;
+  source.connect(panner).connect(gain).connect(ctx.destination);
+  source.start(at);
+  return { stop: function () { source.stop(); gain.disconnect(); } };
+}
+
+// 結果の音。画面を見なくても分かるように、正解は「ピンポン」、不正解は「ブー」
+function playResult(ok) {
+  var notes = ok ? [[988, 0, 0.18, "sine"], [1319, 0.16, 0.4, "sine"]] : [[130, 0, 0.5, "square"]];
+  notes.forEach(function (note) {
+    var at = audio.currentTime + 0.05 + note[1];
+    var osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = note[3];
+    osc.frequency.value = note[0];
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(ok ? 0.25 : 0.1, at + 0.01);
+    gain.gain.linearRampToValueAtTime(0, at + note[2]);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + note[2]);
+  });
+}
+
+// ブラウザは、ボタンやキーを押したあとでないと音を出せない
+function wakeAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  return audio.state === "running" ? Promise.resolve() : audio.resume();
+}
+
+function stopSound() {
+  if (playing) playing.stop();
+  playing = null;
+}
+
+function playQuestion(wait) {
+  stopSound();
+  wakeAudio().then(function () {
+    if (state !== "listen") return;
+    stopSound();
+    playing = playFrom(audio, DIRECTIONS[answer].angle, audio.currentTime + wait);
+  });
+}
+
+// ===== 画面 =====
+function draw(message, detail, button) {
+  $("message").textContent = message;
+  $("detail").textContent = detail;
+  $("main").textContent = button;
+  $("score").textContent = total ? "正解 " + right + " / " + total + "問" : "";
+}
+
+var choices = DIRECTIONS.map(function (d, i) {
+  var button = document.createElement("button");
+  button.type = "button";
+  button.innerHTML = '<span class="key">' + (i + 1) + "</span>" + d.name;
+  button.addEventListener("click", function () { choose(i); });
+  $("choices").appendChild(button);
+  return button;
+});
+
+function drawChoices(enabled, picked) {
+  choices.forEach(function (button, i) {
+    button.disabled = !enabled;
+    button.className = picked === undefined ? "" : i === answer ? "right" : i === picked ? "wrong" : "";
+  });
+}
+
+// ===== 進行 =====
+function ready() {
+  draw("ヘッドホンをつけてください",
+    "音が聞こえた方向を選びます。\nキーは スペース：進む・聞き直す、1〜5：答える", "スタート");
+  drawChoices(false);
+}
+
+function ask() {
+  state = "listen";
+  answer = Math.floor(Math.random() * DIRECTIONS.length);
+  draw("音はどっちから？", "", "もう一度聞く");
+  drawChoices(true);
+  playQuestion(WAIT_SEC);
+}
+
+function choose(i) {
+  if (state !== "listen") return;
+  state = "result";
+  stopSound();
+  var ok = i === answer;
+  total++;
+  if (ok) right++;
+  draw(ok ? "○ 正解！" : "× ちがいます",
+    ok ? "音は「" + DIRECTIONS[answer].name + "」から"
+       : "音は「" + DIRECTIONS[answer].name + "」から\nあなたの答えは「" + DIRECTIONS[i].name + "」", "次へ");
+  drawChoices(false, i);
+  wakeAudio().then(function () { playResult(ok); });
+}
+
+function pressMain() {
+  if (state === "listen") playQuestion(0.05);
+  else ask();
+}
+
+$("main").addEventListener("click", pressMain);
+document.addEventListener("keydown", function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) pressMain();
+    return;
+  }
+  var key = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (key && !e.repeat && key[1] <= DIRECTIONS.length) choose(key[1] - 1);
+});
+// ボタンを押したあとのスペースで、そのボタンがもう一度押されるのを防ぐ
+document.addEventListener("keyup", function (e) {
+  if (e.code === "Space") e.preventDefault();
+});
+
+ready();
+</script>
+</body>
+</html>
