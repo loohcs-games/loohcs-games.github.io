@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>いわないモコ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+    background: #35505a; color: #26323a;
+  }
+  #app {
+    max-width: 720px; height: 100vh; height: 100dvh; min-height: 480px; margin: 0 auto;
+    display: flex; flex-direction: column; background: #f4f1e8;
+  }
+  #bar {
+    flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 14px; font-size: 14px; font-weight: bold;
+  }
+  #hearts { color: #d9573f; font-size: 18px; letter-spacing: 1px; white-space: nowrap; }
+  #stage { flex: 1; min-height: 0; display: block; width: 100%; background: #bfd9d6; }
+  #panel {
+    flex: none; min-height: 206px; padding: 14px;
+    display: flex; flex-direction: column; justify-content: center; gap: 10px;
+  }
+  #panel p { margin: 0; text-align: center; line-height: 1.7; }
+  #head { font-size: 22px; font-weight: bold; }
+  #choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  button {
+    font: inherit; font-size: 16px; font-weight: bold; color: inherit; cursor: pointer;
+    min-height: 62px; padding: 8px 10px; word-break: auto-phrase; text-wrap: balance; border: 2px solid #26323a; border-radius: 12px; background: #fff;
+  }
+  button:hover { background: #fdeecb; }
+  button:focus-visible { outline: 3px solid #d9573f; outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; background: #fff; }
+  button.picked:disabled { opacity: 1; background: #fdeecb; }
+  #go { align-self: center; min-width: 220px; min-height: 54px; background: #f6c453; }
+  #go:hover { background: #ffd56f; }
+  #back { flex: none; padding: 0 14px 12px; text-align: center; font-size: 13px; color: #4b5b63; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <span id="count">いわないモコ</span>
+    <span id="hearts" role="img"></span>
+  </div>
+
+  <svg id="stage" viewBox="0 0 400 320" preserveAspectRatio="xMidYMax slice" role="img" aria-label="モコ">
+    <defs>
+      <clipPath id="bodyClip"><ellipse cx="0" cy="-78" rx="68" ry="70"/></clipPath>
+    </defs>
+    <rect x="-600" y="205" width="1600" height="200" fill="#93b99f"/>
+    <g id="moko" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse id="shadow" cx="0" cy="0" rx="62" ry="9" fill="#26323a" opacity=".18"/>
+      <g id="all">
+        <g id="earL"><path d="M-12,6 C-22,-30 -14,-58 0,-58 C14,-58 18,-30 12,6 Z" fill="#fff6e4" stroke="#3a3340" stroke-width="4"/><path d="M0,-6 L0,-40" stroke="#f0b7a4" stroke-width="9"/></g>
+        <g id="earR"><path d="M-12,6 C-18,-30 -14,-58 0,-58 C14,-58 22,-30 12,6 Z" fill="#fff6e4" stroke="#3a3340" stroke-width="4"/><path d="M0,-6 L0,-40" stroke="#f0b7a4" stroke-width="9"/></g>
+        <ellipse id="legL" cy="-9" rx="19" ry="11" fill="#fff6e4" stroke="#3a3340" stroke-width="4"/>
+        <ellipse id="legR" cy="-9" rx="19" ry="11" fill="#fff6e4" stroke="#3a3340" stroke-width="4"/>
+        <ellipse cx="0" cy="-78" rx="68" ry="70" fill="#fff6e4" stroke="#3a3340" stroke-width="4"/>
+        <g clip-path="url(#bodyClip)">
+          <circle id="tail" cy="-42" r="17" fill="#fff" stroke="#3a3340" stroke-width="4"/>
+          <g id="face">
+            <ellipse id="cheekL" cx="-45" cy="-70" fill="#f2937f"/>
+            <ellipse id="cheekR" cx="45" cy="-70" fill="#f2937f"/>
+            <g id="eyeL"><ellipse rx="14" ry="16" fill="#fff" stroke="#3a3340" stroke-width="3"/><g class="pupil"><circle r="8" fill="#3a3340"/><circle cx="-3" cy="-3" r="2.6" fill="#fff"/></g></g>
+            <g id="eyeR"><ellipse rx="14" ry="16" fill="#fff" stroke="#3a3340" stroke-width="3"/><g class="pupil"><circle r="8" fill="#3a3340"/><circle cx="-3" cy="-3" r="2.6" fill="#fff"/></g></g>
+            <path id="shutL" fill="none" stroke="#3a3340" stroke-width="4"/>
+            <path id="shutR" fill="none" stroke="#3a3340" stroke-width="4"/>
+            <path id="browL" d="M-10,0 L10,0" stroke="#3a3340" stroke-width="5"/>
+            <path id="browR" d="M-10,0 L10,0" stroke="#3a3340" stroke-width="5"/>
+            <ellipse id="mouthO" cx="0" cy="-60" fill="#8d3340" stroke="#3a3340" stroke-width="3"/>
+            <path id="mouthL" fill="none" stroke="#3a3340" stroke-width="4"/>
+            <path id="tongue" d="M-8,-60 L8,-60 L8,-46 A8,8 0 0 1 -8,-46 Z" fill="#ee8a8a" stroke="#3a3340" stroke-width="3"/>
+            <path id="drool" d="M0,-7 C5,0 5,6 0,6 C-5,6 -5,0 0,-7 Z" fill="#8cc9ea"/>
+            <path id="tear" d="M0,-8 C6,0 6,7 0,7 C-6,7 -6,0 0,-8 Z" fill="#6db7e2"/>
+          </g>
+        </g>
+        <g id="armL" fill="none"><path stroke="#3a3340" stroke-width="25"/><path stroke="#fff6e4" stroke-width="17"/></g>
+        <g id="armR" fill="none"><path stroke="#3a3340" stroke-width="25"/><path stroke="#fff6e4" stroke-width="17"/></g>
+        <path class="sweat" d="M0,-8 C6,0 6,7 0,7 C-6,7 -6,0 0,-8 Z" fill="#6db7e2"/>
+        <path class="sweat" d="M0,-8 C6,0 6,7 0,7 C-6,7 -6,0 0,-8 Z" fill="#6db7e2"/>
+      </g>
+    </g>
+    <g id="fx"></g>
+    <text id="gift" font-size="44" text-anchor="middle" opacity="0"></text>
+  </svg>
+
+  <div id="panel" aria-live="polite">
+    <p id="head"></p>
+    <p id="note"></p>
+    <div id="choices" hidden></div>
+    <button id="go"></button>
+  </div>
+  <a id="back" href="../../">← ゲーム一覧にもどる</a>
+</div>
+
+<script>
+// ===== きまり（あとで変えやすいように、ここに集めてある） =====
+var START = 3;    // はじめの仲のよさ
+var MAX = 10;     // ここまで来たら、いちばんの仲よし
+var HIT = 1;      // 当たったときに増える分
+var MISS = 1;     // 外れたときに減る分
+var CHOICES = 4;  // 選択肢の数
+
+// ===== モコのポーズ =====
+// 何もしていないときの値。しぐさは、ここから変えたい所だけを返す
+var BASE = {
+  x: 0, y: 0, rot: 0, sx: 1, sy: 1, jit: 0,        // 位置・かたむき・のびちぢみ・ふるえ
+  fx: 0, fy: 0,                                    // 顔の向き（fx が ±140 で後ろ向き）
+  px: 0, py: 0, ll: 0, lr: 0, smile: 0,            // 目線・まぶた（左・右）・にっこり目
+  ba: 0, by: 0,                                    // まゆ（＋で怒り、－で困り）
+  mw: 11, mc: .5, mo: 0, wavy: 0, tongue: 0,       // 口（幅・曲がり・開き・なみなみ・舌）
+  puff: 0, blush: .45, drool: 0, tear: 0, sweat: 0,
+  lx: -66, ly: -42, rx: 66, ry: -42, bend: 10, sh: -82,   // 手の位置・かたの高さ
+  fl: -28, fr: 28, el: -12, er: 12                 // 足・耳
+};
+var sin = Math.sin, cos = Math.cos, abs = Math.abs;
+function phase(t, sec) { return (t % sec) / sec; }
+
+// ===== してほしいこと =====
+// act: しぐさ（t は秒） ／ label: 正しい応え方 ／ near: まちがえやすい相手
+// 増やすときは、ここに1つ足すだけでよい
+var NEEDS = {
+  hungry: { icon: "🍙", label: "ごはんをあげる", near: ["toilet", "hot"], act: function (t) {
+    if (phase(t, 5) < .6) return { // おなかをさする
+      lx: -14 + 13 * cos(t * 5), ly: -36 + 8 * sin(t * 5), rx: 26, ry: -34, py: 6, fy: 5,
+      mc: -.6, ba: -14, ll: .25, lr: .25, el: -35, er: 35, sx: .97 };
+    return { // 口を指さす
+      rx: 22 + 8 * sin(t * 9), ry: -48, lx: -24, ly: -34, mo: .55 + .4 * sin(t * 9), mw: 12,
+      ba: -14, py: -2, drool: 1, el: -20, er: 20 };
+  } },
+  sleepy: { icon: "🛏️", label: "ねかせてあげる", near: ["alone", "hug"], act: function (t) {
+    var p = phase(t, 6);
+    if (p < .55) { var d = p / .55; return { // こっくり
+      ll: .35 + .65 * d, lr: .35 + .65 * d, rot: 13 * d, fy: 12 * d, sy: 1 - .06 * d, mc: 0, mw: 7,
+      el: -20 - 45 * d, er: 20 + 45 * d, by: -2, ba: -6 }; }
+    if (p < .65) return { ll: 0, lr: 0, by: -8, y: -5, mw: 6, mc: 0 }; // はっとする
+    if (p < .85) return { // あくび
+      ll: 1, lr: 1, mo: 1.5, mw: 15, sy: 1.05, rx: 30, ry: -48, tear: 1, el: -25, er: 25, by: -5 };
+    return { ll: .7, lr: 1, rx: 26 + 6 * sin(t * 14), ry: -86, mc: 0, mw: 7, el: -45, er: 45 }; // 目をこする
+  } },
+  cold: { icon: "🧣", label: "あたためてあげる", near: ["scared", "toilet"], act: function (t) {
+    return { // 自分をだいて、うでをさする
+      jit: 2, lx: 26, ly: -32 + 7 * sin(t * 11), rx: -26, ry: -28 - 7 * sin(t * 11), bend: 4, sh: -52,
+      sx: .9, sy: .95, wavy: 1, mw: 15, ba: -18, ll: .35, lr: .35, blush: .1, el: -62, er: 62, fl: -15, fr: 15 };
+  } },
+  hot: { icon: "🧊", label: "すずしくしてあげる", near: ["hungry", "sleepy"], act: function (t) {
+    return { // 舌を出して、手であおぐ
+      tongue: 1, mo: .5, mw: 14, rx: 76 + 12 * sin(t * 15), ry: -104, lx: -70, ly: -24,
+      sy: 1 + .025 * sin(t * 12), ll: .5, lr: .5, ba: -14, sweat: 1, blush: 1, rot: -4, el: -70, er: 70 };
+  } },
+  play: { icon: "⚽", label: "いっしょにあそぶ", near: ["praise", "point"], act: function (t) {
+    if (phase(t, 4) < .6) return { // ぴょんぴょん
+      y: -34 * abs(sin(t * 6)), lx: -84, ly: -128 + 12 * sin(t * 12), rx: 84, ry: -128 - 12 * sin(t * 12),
+      mo: 1.1, mw: 18, by: -6, blush: .9, el: -14 + 12 * sin(t * 12), er: 14 - 12 * sin(t * 12) };
+    return { // 左右にステップしながら手まねき
+      x: 24 * sin(t * 7), rot: 9 * sin(t * 7), rx: 70, ry: -100 + 22 * sin(t * 12), lx: -80, ly: -60,
+      mc: 1.2, mw: 18, by: -6, blush: .9, fl: -28 + 8 * sin(t * 7), fr: 28 + 8 * sin(t * 7) };
+  } },
+  hug: { icon: "🤗", label: "だきしめる", near: ["play", "hungry"], act: function (t) {
+    var r = sin(t * 2.4); return { // 両手を広げて、こちらを見上げる
+      lx: -92 + 5 * r, ly: -96 - 5 * r, rx: 92 - 5 * r, ry: -96 - 5 * r, bend: -8, y: 3 * r,
+      sx: 1.03 + .03 * r, sy: 1.03 + .03 * r, py: -5, fy: -5, ba: -18, by: -3, mw: 7, mc: -.5,
+      blush: .95, tear: .6, el: -30, er: 30 };
+  } },
+  scared: { icon: "🛡️", label: "そばで守ってあげる", near: ["cold", "alone"], act: function (t) {
+    var peek = phase(t, 4.4) > .55; return { // 目をかくして、すき間から横をうかがう
+      jit: 1.5, x: 12, rot: 7, sx: .94, sy: .86, lx: -26, ly: peek ? -56 : -90, rx: 26, ry: peek ? -56 : -90,
+      px: -7, ba: -22, by: -4, wavy: 1, mw: 10, blush: .05, sweat: .7, el: -78, er: 78, fx: peek ? -9 : 0,
+      ll: peek ? 0 : 1, lr: peek ? 0 : 1 };
+  } },
+  alone: { icon: "🚪", label: "そっとしておく", near: ["scared", "itch"], act: function (t) {
+    if (phase(t, 6) < .4) return { // ほおをふくらませて、手でおしのける
+      fx: 20, px: 7, ba: 24, by: 5, puff: 1, blush: .9, mw: 6, mc: -.8, ll: .3, lr: .3,
+      lx: -94 + 12 * sin(t * 8), ly: -72, rx: 46, ry: -46, el: -42, er: 42 };
+    return { fx: 140, lx: -56, ly: -36, rx: 56, ry: -36, el: -48, er: 48, // くるっと後ろを向く
+      rot: 3, fr: 28, sy: .97 };
+  } },
+  point: { icon: "👀", label: "そっちをいっしょに見る", near: ["play", "scared"], act: function (t) {
+    if (phase(t, 3.6) < .6) return { // 横を何度も指さす
+      rx: 104 + 10 * sin(t * 10), ry: -100, bend: 0, fx: 24, px: 8, py: -2, by: -8, mo: .5, mw: 8,
+      rot: 5, el: 4, er: 22, lx: -60, ly: -46 };
+    return { rx: 104, ry: -100, bend: 0, fx: -2, by: -8, mw: 9, mc: .6, lx: -60, ly: -46, // こちらをふり返る
+      fy: 4 * sin(t * 12), el: -4, er: 4 };
+  } },
+  itch: { icon: "🖐️", label: "せなかをかいてあげる", near: ["toilet", "alone"], act: function (t) {
+    if (phase(t, 5) < .65) return { // 後ろを向いて、せなかに手をのばす
+      fx: 140, rx: 24 + 5 * sin(t * 16), ry: -88 + 9 * sin(t * 16), bend: 26, lx: -70, ly: -58,
+      rot: 8 * sin(t * 5), x: 5 * sin(t * 5), el: -30 + 8 * sin(t * 10), er: 30 + 8 * sin(t * 10) };
+    return { fx: 14, rx: 50, ry: -92, bend: 26, ba: -20, wavy: 1, mw: 12, ll: .3, lr: .3, // こまった顔でふり返る
+      rot: 6 * sin(t * 9), el: -40, er: 40 };
+  } },
+  toilet: { icon: "🚻", label: "トイレにつれていく", near: ["cold", "itch"], act: function (t) {
+    return { // 足をとじて、もじもじ
+      lx: -10, ly: -22, rx: 10, ry: -22, bend: 16, fl: 8, fr: -8, x: 5 * sin(t * 8), rot: 5 * sin(t * 8),
+      y: -3 * abs(sin(t * 16)), sx: .95, px: 7 * (sin(t * 2.2) > 0 ? 1 : -1), ba: -20, by: -3, wavy: 1, mw: 12,
+      sweat: 1, blush: .9, el: -24, er: 24 };
+  } },
+  praise: { icon: "👏", label: "ほめてあげる", near: ["play", "hug"], act: function (t) {
+    if (phase(t, 4.6) < .5) return { // むねをはる
+      sy: 1.08, sx: 1.03, rot: -5, lx: -42, ly: -44, rx: 42, ry: -44, bend: 40, ll: 1, lr: 1, fy: -8,
+      mc: 1.1, mw: 15, by: -6, blush: .9, el: -5, er: 5, y: -2 * abs(sin(t * 4)) };
+    return { // ちらっと見て、頭をさし出す
+      rot: 9 + 2 * sin(t * 7), fy: 5, lx: -42, ly: -44, rx: 42, ry: -44, bend: 40, ll: 1, lr: 0, px: -3, py: -5,
+      mc: 1, mw: 13, by: -6, blush: 1, el: -50, er: 50 };
+  } }
+};
+
+// 応えたあとの反応など
+var REACT = {
+  idle: function (t) { return { sy: 1 + .015 * sin(t * 2.5), ll: phase(t, 3.7) > .96 ? 1 : 0, lr: phase(t, 3.7) > .96 ? 1 : 0,
+    px: 4 * sin(t * .8), rx: 78, ry: phase(t, 5) < .35 ? -118 + 14 * sin(t * 12) : -42 }; },
+  wait: function () { return { by: -6, mw: 6, mc: 0, py: 2 }; },
+  happy: function (t) { return { y: -22 * abs(sin(t * 5)), smile: 1, mo: 1, mw: 17, blush: 1, lx: -76, ly: -116, rx: 76, ry: -116,
+    el: -14 + 10 * sin(t * 10), er: 14 - 10 * sin(t * 10) }; },
+  sad: function (t) {
+    if (t < 1.4) return { rot: 13, by: -5, ba: -8, mw: 6, mc: 0, el: -10, er: 45 }; // 首をかしげる
+    return { fx: 34, px: 6, py: 7, fy: 8, ba: -20, ll: .4, lr: .4, mc: -.7, mw: 9, blush: .15, el: -82, er: 82, // うつむく
+      sy: .94 + .02 * sin(t * 2), lx: -56, ly: -28, rx: 56, ry: -28 };
+  },
+  love: function (t) { return { rot: 7 * sin(t * 2.5), smile: 1, mc: 1.2, mw: 17, blush: 1, lx: -18, ly: -30, rx: 18, ry: -30, sh: -66,
+    el: -14 + 8 * sin(t * 5), er: 14 + 8 * sin(t * 5) }; },
+  bye: function (t) { return { fx: 140, y: -3 * abs(sin(t * 4)), rot: 3 * sin(t * 4), el: -82, er: 82, fl: -28 + 6 * sin(t * 4), fr: 28 + 6 * sin(t * 4) }; }
+};
+
+// ===== 絵を動かす =====
+var $ = function (id) { return document.getElementById(id); };
+function set(el, o) { for (var k in o) el.setAttribute(k, o[k]); }
+function r1(n) { return Math.round(n * 10) / 10; }
+
+var pose = {}, k;
+for (k in BASE) pose[k] = BASE[k];
+var act = REACT.idle, actAt = 0, clock = 0, last = 0;
+var level = START, near = START;      // near は level を追いかける（近づく・はなれる動き）
+var leaving = 0, gift = null, hearts = [];
+
+function play(fn) { act = fn; actAt = clock; }
+
+function arm(el, sx, sh, hx, hy, bend) {
+  var side = sx < 0 ? -1 : 1, mx = (sx + hx) / 2 + side * bend, my = (sh + hy) / 2;
+  var d = "M" + sx + "," + r1(sh) + " Q" + r1(mx) + "," + r1(my) + " " + r1(hx) + "," + r1(hy);
+  el.children[0].setAttribute("d", d); el.children[1].setAttribute("d", d);
+}
+function eye(side, lid, p) {
+  var x = side === "L" ? -24 : 24, e = $("eye" + side), s = $("shut" + side);
+  var shut = lid > .86 || p.smile > .5;
+  e.style.display = shut ? "none" : ""; s.style.display = shut ? "" : "none";
+  e.setAttribute("transform", "translate(" + x + ",-92) scale(1," + r1((1 - lid) * 100) / 100 + ")");
+  e.querySelector(".pupil").setAttribute("transform", "translate(" + r1(p.px) + "," + r1(p.py) + ")");
+  var c = p.smile > .5 ? -13 : 9;
+  s.setAttribute("d", "M" + (x - 12) + ",-90 Q" + x + "," + (-90 + c) + " " + (x + 12) + ",-90");
+  set($("brow" + side), { transform: "translate(" + x + "," + r1(-118 + p.by) + ") rotate(" + r1(side === "L" ? p.ba : -p.ba) + ")" });
+}
+
+function draw(dt) {
+  var want = act(clock - actAt), ease = 1 - Math.exp(-dt * 16), key;
+  for (key in BASE) pose[key] += ((key in want ? want[key] : BASE[key]) - pose[key]) * ease;
+  near += (level - near) * (1 - Math.exp(-dt * 2.5));
+  if (act === REACT.bye) leaving = Math.min(1, leaving + dt * .22);
+  var p = pose, t = clock;
+
+  var size = (.44 + .066 * near) * (1 - .55 * leaving), ground = 226 + 7.5 * near - 25 * leaving;
+  var shake = p.jit * sin(t * 58);
+  set($("moko"), { transform: "translate(200," + r1(ground) + ") scale(" + size.toFixed(3) + ")", opacity: 1 - leaving * leaving });
+  set($("all"), { transform: "translate(" + r1(p.x + shake) + "," + r1(p.y) + ") rotate(" + r1(p.rot) + ") scale(" + p.sx.toFixed(3) + "," + p.sy.toFixed(3) + ")" });
+  set($("shadow"), { cx: r1(p.x), rx: r1(62 + p.y * .5) });
+  set($("earL"), { transform: "translate(-34,-134) rotate(" + r1(p.el) + ")" });
+  set($("earR"), { transform: "translate(34,-134) rotate(" + r1(p.er) + ")" });
+  set($("legL"), { cx: r1(p.fl) }); set($("legR"), { cx: r1(p.fr) });
+  set($("face"), { transform: "translate(" + r1(p.fx) + "," + r1(p.fy) + ")" });
+  set($("tail"), { cx: r1(p.fx - 140) });
+  eye("L", p.ll, p); eye("R", p.lr, p);
+  ["cheekL", "cheekR"].forEach(function (c) { set($(c), { rx: r1(10 + 10 * p.puff), ry: r1(7 + 10 * p.puff), opacity: r1(p.blush * 10) / 10 }); });
+
+  var open = p.mo > .12;
+  $("mouthO").style.display = open ? "" : "none"; $("mouthL").style.display = open ? "none" : "";
+  set($("mouthO"), { rx: r1(Math.max(2, p.mw * .8)), ry: r1(Math.max(1, p.mo * 11)) });
+  var w = r1(p.mw), d;
+  if (p.wavy > .5) d = "M" + -w + ",-60 l" + w / 2 + ",-5 l" + w / 2 + ",5 l" + w / 2 + ",-5 l" + w / 2 + ",5";
+  else d = "M" + -w + ",-60 Q0," + r1(-60 + p.mc * 14) + " " + w + ",-60";
+  set($("mouthL"), { d: d });
+  $("tongue").style.display = p.tongue > .5 ? "" : "none";
+  var f = (t * .8) % 1;
+  set($("drool"), { transform: "translate(-12," + r1(-50 + 14 * f) + ")", opacity: p.drool > .5 ? 1 - f : 0 });
+  set($("tear"), { transform: "translate(-34," + r1(-76 + 8 * f) + ")", opacity: p.tear > .5 ? 1 - f * .6 : 0 });
+  document.querySelectorAll(".sweat").forEach(function (s, i) {
+    var g = (t * .9 + i * .5) % 1;
+    set(s, { transform: "translate(" + (i ? 62 : -62) + "," + r1(-132 + 26 * g) + ")", opacity: p.sweat > .5 ? r1((1 - g) * 10) / 10 : 0 });
+  });
+  arm($("armL"), -56, p.sh, p.lx, p.ly, p.bend); arm($("armR"), 56, p.sh, p.rx, p.ry, p.bend);
+
+  // 応えが届くようす
+  if (gift) {
+    var a = Math.min(1, (t - gift.at) / .7);
+    set($("gift"), { x: 200, y: r1(330 - (330 - (ground - 80 * size)) * a), opacity: t - gift.at < .7 ? 1 : 0 });
+    if (t - gift.at > .7) gift = null;
+  }
+  hearts = hearts.filter(function (h) {
+    var a = (t - h.at) / 1.6;
+    if (a >= 1) { h.el.remove(); return false; }
+    set(h.el, { x: r1(h.x + 8 * sin(a * 8)), y: r1(ground - 150 * size - 70 * a), opacity: a < 0 ? 0 : 1 - a });
+    return true;
+  });
+}
+function showHearts(n) {
+  for (var i = 0; i < n; i++) {
+    var el = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    el.textContent = "♥"; set(el, { "font-size": 26, fill: "#d9573f", "text-anchor": "middle", opacity: 0 });
+    $("fx").appendChild(el);
+    hearts.push({ el: el, x: 130 + Math.random() * 140, at: clock + i * .18 });
+  }
+}
+function frame(now) {
+  var dt = Math.min(.05, (now - last) / 1000 || 0);
+  last = now; clock += dt; draw(dt);
+  requestAnimationFrame(frame);
+}
+
+// ===== ゲームの進み方 =====
+var state = "title";   // title → ask → wait → result → … → end
+var order = [], round = 0, now = null, hits = 0;
+
+function shuffle(list) {
+  var a = list.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function showLevel() {
+  $("hearts").textContent = "♥".repeat(level) + "♡".repeat(MAX - level);
+  $("hearts").setAttribute("aria-label", "仲のよさ " + level + " / " + MAX);
+}
+function message(head, note, button) {
+  $("head").textContent = head; $("note").textContent = note;
+  $("head").hidden = !head; $("note").hidden = !note;
+  $("choices").hidden = true;
+  $("go").hidden = !button; $("go").textContent = button || "";
+  if (button) $("go").focus({ preventScroll: true });
+}
+
+function start() {
+  order = shuffle(Object.keys(NEEDS)); round = 0; hits = 0;
+  level = START; leaving = 0;
+  ask();
+}
+function ask() {
+  now = order[round]; state = "ask";
+  hearts.forEach(function (h) { h.el.remove(); }); hearts = [];
+  play(NEEDS[now].act); showLevel();
+  $("count").textContent = (round + 1) + " / " + order.length;
+  message("", "", "");
+  // 正解1つ + まちがえやすいもの1つ + のこりから
+  var close = shuffle(NEEDS[now].near)[0];
+  var rest = shuffle(Object.keys(NEEDS).filter(function (id) { return id !== now && id !== close; }));
+  var ids = shuffle([now, close].concat(rest.slice(0, CHOICES - 2)));
+  var box = $("choices"); box.innerHTML = ""; box.hidden = false;
+  ids.forEach(function (id) {
+    var b = document.createElement("button");
+    b.textContent = NEEDS[id].icon + "\u00a0" + NEEDS[id].label;
+    b.dataset.id = id;
+    b.onclick = function () { answer(id, b); };
+    box.appendChild(b);
+  });
+}
+function answer(id, button) {
+  if (state !== "ask") return;
+  state = "wait";
+  button.classList.add("picked");
+  Array.prototype.forEach.call($("choices").children, function (b) { b.disabled = true; });
+  $("gift").textContent = NEEDS[id].icon; gift = { at: clock };
+  play(REACT.wait);
+  setTimeout(function () { result(id === now); }, 750);
+}
+function result(ok) {
+  state = "result";
+  level = Math.max(0, Math.min(MAX, level + (ok ? HIT : -MISS)));
+  if (ok) { hits++; showHearts(5); }
+  play(ok ? REACT.happy : REACT.sad);
+  showLevel();
+  message(ok ? "つうじた！" : "すれちがい……",
+    ok ? "モコが 少し近くに来た。" : "モコが 少しはなれた。ほんとうは「" + NEEDS[now].label + "」がよかったみたい。", "つぎへ");
+}
+function next() {
+  round++;
+  if (level > 0 && level < MAX && round < order.length) ask();
+  else end();
+}
+function end() {
+  state = "end";
+  var head, note;
+  if (level >= MAX) { head = "いちばんの仲よし"; note = "言葉がなくても、ちゃんとつうじる。"; play(REACT.love); showHearts(10); }
+  else if (level <= 0) { head = "モコは 行ってしまった"; note = "すれちがいが かさなってしまった。"; play(REACT.bye); }
+  else if (level > START) { head = "だいぶ仲よくなれた"; note = "モコのことが 少しわかってきた。"; play(REACT.happy); }
+  else { head = "まだ、さぐりあい"; note = "モコは こちらのようすを見ている。"; play(REACT.idle); }
+  $("count").textContent = "おしまい";
+  message(head, note + "（つうじた回数 " + hits + " / " + round + "）", "もう一度あそぶ");
+}
+
+$("go").onclick = function () { if (state === "result") next(); else start(); };
+document.addEventListener("keydown", function (e) {
+  var b = state === "ask" && !e.repeat && $("choices").children[Number(e.key) - 1];
+  if (b) b.click();
+});
+
+showLevel();
+message("いわないモコ", "モコは しゃべりません。顔と動きをよく見て、してほしいことに応えてあげよう。", "はじめる");
+requestAnimationFrame(frame);
+
+// 確かめる用：好きなしぐさをすぐ見られる（例 moko.show("cold")）
+window.moko = { needs: NEEDS, show: function (id) { play(NEEDS[id].act); }, now: function () { return { need: now, level: level, state: state }; } };
+</script>
+</body>
+</html>
