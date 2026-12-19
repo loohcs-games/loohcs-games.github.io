@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>体内時計</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: #14213d; color: #fff; text-align: center;
+  }
+  #app {
+    min-height: 100%; max-width: 560px; margin: 0 auto; padding: 20px 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  #message { font-size: 18px; min-height: 1.6em; }
+  #big { font-size: 72px; font-weight: bold; line-height: 1.3; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+  #detail { font-size: 18px; line-height: 1.8; min-height: 5.4em; white-space: pre-line; font-variant-numeric: tabular-nums; }
+  #button {
+    font: inherit; font-size: 28px; font-weight: bold; cursor: pointer;
+    width: 220px; height: 220px; margin-top: 12px; border: 0; border-radius: 50%;
+    background: #fca311; color: #14213d;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  #button:active { transform: scale(.97); }
+  #keys { font-size: 13px; color: #b8c1d6; margin: 18px 0 0; }
+  #back { position: fixed; left: 12px; top: 12px; font-size: 14px; color: #b8c1d6; }
+</style>
+</head>
+<body>
+<a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="app">
+  <h1>体内時計</h1>
+  <div id="message"></div>
+  <div id="big"></div>
+  <div id="detail"></div>
+  <button id="button" type="button"></button>
+  <p id="keys">スペースキーでも押せます</p>
+</div>
+
+<script>
+// ===== 設定（ルールを変えるときはここ） =====
+var FIRST_TARGET = 10;            // 最初の目標（秒）
+var TARGET_MIN = 5;               // 2回目からの目標は、この範囲からランダムに決まる（秒）
+var TARGET_MAX = 15;
+var MAX_SCORE = 100;              // ズレが 0 のときの得点
+var ZERO_AT = 2;                  // ズレがこの秒数以上なら 0 点
+var LOCK_MS = 300;                // 押した直後の二度押しを無視する時間（ミリ秒）
+
+// ===== ゲームの状態 =====
+var state = "ready";              // ready（目標を見る）→ running（数えている）→ result（結果）
+var target = FIRST_TARGET;
+var startedAt = 0;
+var lastPress = -Infinity;
+
+var $ = function (id) { return document.getElementById(id); };
+
+function draw(message, big, detail, button) {
+  $("message").textContent = message;
+  $("big").textContent = big;
+  $("detail").textContent = detail;
+  $("button").textContent = button;
+}
+
+// ズレ（秒）から得点を出す。ズレが小さいほど高い
+function scoreOf(gap) {
+  return Math.max(0, Math.round(MAX_SCORE * (1 - Math.abs(gap) / ZERO_AT)));
+}
+
+function nextTarget() {
+  var t;
+  do {
+    t = TARGET_MIN + Math.floor(Math.random() * (TARGET_MAX - TARGET_MIN + 1));
+  } while (t === target);
+  return t;
+}
+
+function ready() {
+  state = "ready";
+  draw("目標", target + "秒", "スタートすると時間が消えます。\nちょうどだと思ったら押してください。", "スタート");
+}
+
+function run(now) {
+  state = "running";
+  startedAt = now;
+  draw("心の中で数えて……", "", "", "今だ！");
+}
+
+function finish(now) {
+  state = "result";
+  var time = Math.round((now - startedAt) / 10) / 100;   // 0.01秒きざみ
+  var gap = Math.round((time - target) * 100) / 100;
+  var gapText = gap === 0 ? "ぴったり！" :
+    Math.abs(gap).toFixed(2) + "秒 " + (gap > 0 ? "おそい" : "はやい");
+  draw("得点", scoreOf(gap) + "点",
+    "目標 " + target.toFixed(2) + "秒\nあなた " + time.toFixed(2) + "秒\nズレ " + gapText, "次へ");
+}
+
+function press() {
+  var now = performance.now();
+  if (now - lastPress < LOCK_MS) return;
+  lastPress = now;
+  if (state === "ready") run(now);
+  else if (state === "running") finish(now);
+  else { target = nextTarget(); ready(); }
+}
+
+// 押した瞬間を計りたいので、はなしたときに動く click ではなく pointerdown を使う
+$("button").addEventListener("pointerdown", function (e) {
+  if (e.isPrimary && e.button === 0) press();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.target.closest && e.target.closest("a")) return;
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  if (!e.repeat) press();
+});
+
+ready();
+</script>
+</body>
+</html>
