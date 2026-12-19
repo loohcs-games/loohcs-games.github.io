@@ -69,7 +69,7 @@ canvas#c{display:block;width:100%;height:100%}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="areas.js?v=20261218-sharp"></script>
+<script src="areas.js?v=20261219-hitfix"></script>
 <script>
 'use strict';
 // ================= utilities =================
@@ -1012,13 +1012,12 @@ const treeCol=[];
     if(reserved.some(r=>Math.hypot(x-r[0],z-r[1])<r[2])||areaBlock(x,z)) continue;
     if(roadD(x,z)<3.2) continue;
     const t={x,z,y:h,s:R(0.8,1.4)};
-    if(rand()<0.25){ if(cyp.length<90) cyp.push(t);} else if(round.length<330) round.push(t);
-    treeCol.push(t);
+    if(rand()<0.25){ if(cyp.length<90){ t.k='cyp'; cyp.push(t); treeCol.push(t); } } else if(round.length<330){ t.k='round'; round.push(t); treeCol.push(t); } // only trees that are actually drawn collide
   }
   // a few trees inside village gaps
   for(let i=0;i<40;i++){ const x=pick([-28,-16,16,28,-40,40])+R(-1,1), z=pick(zs)+6+R(-1,1), h=gh(x,z);
     if(solids.some(o=>x>o.minX-1.2&&x<o.maxX+1.2&&z>o.minZ-1.2&&z<o.maxZ+1.2)) continue;
-    const t={x,z,y:h,s:R(0.7,1.0)}; round.push(t); treeCol.push(t); }
+    const t={x,z,y:h,s:R(0.7,1.0),k:'round'}; round.push(t); treeCol.push(t); }
   const tm=new THREE.MeshToonMaterial({color:'#7a5236',gradientMap:grad});
   const lm=new THREE.MeshToonMaterial({color:'#ffffff',gradientMap:grad,flatShading:true});
   lm.onBeforeCompile=sh=>{ sh.uniforms.uTime=windU; sh.vertexShader='uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',
@@ -1799,7 +1798,7 @@ function updatePlayer(dt){
   const hit=collide();
   const pushing=hit&&len>0.15&&(mx*-hit.nx+mz*-hit.nz)>0.45;
   const wasClimb=P.climbing;
-  P.climbing=!!(pushing&&!P.gliding&&!P.swim&&!P.crouch&&P.climbCool<=0);
+  P.climbing=!!(pushing&&!P.gliding&&!P.crouch&&P.climbCool<=0);
   if(P.climbing){ P.wall=hit; P.vy=0; P.y+=3.4*dt; P.heading=Math.atan2(-hit.nx,-hit.nz); P.grounded=false; P.vx=P.vz=0; }
   else if(wasClimb&&!hit){ P.vy=Math.max(P.vy,3.5); }
 
@@ -1953,7 +1952,7 @@ loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="cars.js?v=20261218-sharp"></script>
-<script src="battle.js?v=20261218-sharp"></script>
+<script src="cars.js?v=20261219-hitfix"></script>
+<script src="battle.js?v=20261219-hitfix"></script>
 </body>
 </html>
