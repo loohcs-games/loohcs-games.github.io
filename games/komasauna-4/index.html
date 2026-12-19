@@ -1,0 +1,3083 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>原子価シミュレーター</title>
+<meta name="description" content="原子の「手」をつないで分子をつくる、原子価のシミュレーター">
+<style>
+:root{
+  --bg:#0a1428;
+  --ink:#eaf2ff;
+  --muted:#b9c6de;
+  --cyan:#22d3ee;
+  --mint:#34d399;
+  --magenta:#e879f9;
+  --glass:rgba(18,34,66,.58);
+  --glass-strong:rgba(12,24,48,.86);
+  --line:rgba(140,205,255,.24);
+  --radius:20px;
+  color-scheme:dark;
+  --font:"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","BIZ UDPGothic","Yu Gothic UI","Meiryo",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  display:flex;flex-direction:column;overflow:hidden;
+  color:var(--ink);font-family:var(--font);line-height:1.6;
+  -webkit-tap-highlight-color:transparent;
+  background:
+    radial-gradient(1100px 600px at 85% -10%,rgba(232,121,249,.13),transparent 60%),
+    radial-gradient(900px 600px at -5% 105%,rgba(34,211,238,.13),transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%2322d3ee' stroke-opacity='0.08' stroke-width='1.2'/%3E%3Cpath d='M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%2322d3ee' stroke-opacity='0.05' stroke-width='1'/%3E%3C/svg%3E"),
+    var(--bg);
+}
+button{font:inherit;color:inherit;touch-action:manipulation}
+button:focus-visible,.term:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+ruby rt{font-size:.55em;color:var(--muted);letter-spacing:0}
+sub{font-size:.7em;vertical-align:-.25em;line-height:0}
+.f{font-family:var(--mono);font-weight:700;letter-spacing:.02em}
+.glass{
+  background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+/* ---------- header ---------- */
+.topbar{
+  display:flex;align-items:center;gap:16px;padding:8px 16px;
+  border-bottom:1px solid var(--line);background:rgba(6,14,30,.62);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);flex:none;
+}
+.back-link{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--muted);font-size:.8rem;font-weight:700;text-decoration:none;white-space:nowrap;flex:none}
+.back-link:hover{color:#fff}
+.back-link .s{display:none}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand h1{margin:0;font-size:1.2rem;letter-spacing:.06em;white-space:nowrap;text-shadow:0 0 14px rgba(34,211,238,.55)}
+.brand svg{flex:none}
+.tabs{margin-left:auto;display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.tab{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;cursor:pointer;font-weight:800;color:var(--muted);white-space:nowrap}
+.tab:hover{color:#fff}
+.tab[aria-selected="true"]{color:#fff;background:linear-gradient(135deg,rgba(34,211,238,.28),rgba(232,121,249,.25));box-shadow:inset 0 0 0 1px rgba(34,211,238,.65),0 0 18px rgba(34,211,238,.25)}
+
+main{flex:1;min-height:0;position:relative}
+
+/* ---------- lab ---------- */
+.lab{
+  height:100%;display:grid;gap:12px;padding:12px;
+  grid-template-columns:112px minmax(0,1fr) 300px;
+  grid-template-areas:"palette stage side";
+}
+.lab[hidden],.learn[hidden]{display:none}
+.palette{grid-area:palette;display:flex;flex-direction:column;gap:6px;padding:10px 8px;overflow:auto}
+.pal-title{font-size:.8rem;font-weight:800;color:var(--muted);text-align:center;margin:0 0 2px}
+.pal-item{
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  display:flex;flex-direction:column;align-items:center;gap:1px;
+  min-height:44px;padding:6px 4px;border-radius:14px;cursor:grab;
+  background:rgba(255,255,255,.03);border:1px solid transparent;
+}
+.pal-item:hover{border-color:var(--line);background:rgba(34,211,238,.08)}
+.pal-item:active{cursor:grabbing}
+.pal-ball{
+  width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:1.05rem;
+  color:var(--t);background:radial-gradient(circle at 35% 30%,var(--l) 0%,var(--c) 55%,var(--d) 100%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.25),0 4px 10px rgba(0,0,0,.35);
+}
+.pal-name{font-size:.72rem;color:var(--ink)}
+.pal-ball{align-content:center;gap:2px;line-height:1;flex:none}
+@media (min-width:900px) and (max-height:800px){
+  .palette{gap:2px}
+  .pal-item{padding-top:3px;padding-bottom:3px;gap:0}
+  .pal-ball{width:34px!important;height:34px!important;font-size:.95rem!important}
+}
+.pal-eyes{display:block;width:18px;height:7px;background:
+  radial-gradient(circle at 3.5px 3.5px,#0a1428 1.6px,#fff 2px,#fff 3px,rgba(10,20,40,.5) 3.4px,transparent 3.8px),
+  radial-gradient(circle at 14.5px 3.5px,#0a1428 1.6px,#fff 2px,#fff 3px,rgba(10,20,40,.5) 3.4px,transparent 3.8px)}
+.pal-hands{font-size:.72rem;color:var(--cyan);font-weight:800}
+
+.stage{
+  grid-area:stage;position:relative;min-height:0;overflow:hidden;border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:radial-gradient(ellipse at 50% 40%,rgba(34,211,238,.07),transparent 65%),rgba(4,10,24,.45);
+  box-shadow:inset 0 0 60px rgba(34,211,238,.06);
+}
+#board{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;display:block}
+
+.formula-pill{
+  position:absolute;left:12px;top:12px;max-width:calc(100% - 190px);
+  padding:6px 14px;pointer-events:none;border-radius:16px;
+}
+.formula-pill .lbl{display:block;font-size:.72rem;color:var(--muted)}
+.formula-pill .f{font-size:1.25rem;color:#fff;text-shadow:0 0 10px rgba(34,211,238,.6);word-break:break-word}
+.formula-pill .empty{font-size:.9rem;color:var(--muted);font-family:var(--font);font-weight:400}
+
+.meter{position:absolute;right:12px;top:12px;width:156px;padding:8px 10px;pointer-events:none;display:flex;align-items:center;gap:8px;border-radius:16px}
+.meter h3{position:absolute;left:0;right:0;top:-1px;margin:0;font-size:.68rem;text-align:center;color:var(--muted);font-weight:700}
+.meter svg{flex:none;margin-top:12px}
+.meter .m-text{margin-top:12px;font-size:.72rem;line-height:1.35;color:var(--muted)}
+.meter .m-text b{display:block;font-size:1.1rem;color:#fff;font-family:var(--mono)}
+.m-seg{fill:none;stroke-width:7;stroke-linecap:round}
+.m-seg.off{stroke:rgba(185,198,222,.28)}
+.m-seg.on{stroke:var(--mint)}
+.m-sym{font-weight:800;font-size:17px;text-anchor:middle;dominant-baseline:central;fill:#fff}
+
+.msg{
+  position:absolute;left:50%;bottom:66px;transform:translateX(-50%);
+  width:min(560px,calc(100% - 24px));padding:12px 52px 12px 16px;
+  background:var(--glass-strong);transition:opacity .25s,transform .25s;
+}
+.msg[hidden]{display:none}
+.msg .msg-title{font-weight:800;font-size:1.05rem}
+.msg .msg-title .f{color:var(--cyan);margin-left:6px}
+.msg p{margin:2px 0 0;font-size:.92rem}
+.msg .x,.icon-btn{
+  position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;border-radius:12px;background:transparent;cursor:pointer;font-size:1.2rem;color:var(--muted)
+}
+.msg .x:hover{color:#fff;background:rgba(255,255,255,.06)}
+.msg.pop{animation:pop .35s ease-out}
+@keyframes pop{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+
+.tools{position:absolute;left:12px;bottom:12px;display:flex;gap:8px}
+.tbtn{
+  min-height:44px;min-width:44px;padding:0 14px;border-radius:14px;cursor:pointer;font-weight:800;font-size:.9rem;
+  border:1px solid var(--line);background:rgba(14,28,56,.82);display:inline-flex;align-items:center;gap:6px;
+}
+.tbtn:hover:not(:disabled){border-color:var(--cyan);box-shadow:0 0 12px rgba(34,211,238,.3)}
+.tbtn:disabled{opacity:.45;cursor:default}
+.tbtn .lbl-short{display:none}
+.tbtn.primary{background:linear-gradient(135deg,rgba(34,211,238,.35),rgba(52,211,153,.3));border-color:rgba(52,211,153,.7)}
+.trash{
+  position:absolute;right:12px;bottom:12px;width:56px;height:56px;border-radius:16px;pointer-events:none;
+  display:grid;place-items:center;border:1px dashed rgba(185,198,222,.45);background:rgba(14,28,56,.7);transition:transform .15s,border-color .15s,background .15s;
+}
+.trash span{position:absolute;bottom:-1px;font-size:.62rem;color:var(--muted)}
+.trash.armed{border-color:var(--magenta);transform:scale(1.08)}
+.trash.hot{background:rgba(232,121,249,.3);border-style:solid;transform:scale(1.2)}
+.shape-note{
+  position:absolute;bottom:14px;left:50%;transform:translateX(-50%);margin:0;max-width:calc(100% - 300px);
+  font-size:.72rem;color:var(--muted);text-align:center;pointer-events:none;line-height:1.35;
+}
+.guide-text{
+  position:absolute;transform:translate(-50%,0);padding:6px 12px;font-size:.88rem;font-weight:700;pointer-events:none;
+  background:rgba(12,24,48,.9);border:1px solid var(--cyan);border-radius:12px;white-space:nowrap;box-shadow:0 0 16px rgba(34,211,238,.35)
+}
+.guide-text[hidden]{display:none}
+.tip{
+  position:absolute;transform:translate(-50%,-100%);padding:6px 12px;border-radius:12px;font-size:.88rem;font-weight:700;pointer-events:none;
+  background:rgba(12,24,48,.95);border:1px solid var(--magenta);white-space:nowrap;box-shadow:0 0 14px rgba(232,121,249,.4);
+  animation:tipIn .2s ease-out;z-index:5
+}
+.tip.good{border-color:var(--mint);box-shadow:0 0 14px rgba(52,211,153,.4)}
+@keyframes tipIn{from{opacity:0;margin-top:6px}to{opacity:1;margin-top:0}}
+
+/* ---------- side ---------- */
+.side{grid-area:side;overflow:auto;padding:16px}
+.side h2{margin:0 0 8px;font-size:1.05rem}
+.howto{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:.9rem}
+.howto li{display:flex;gap:10px;align-items:flex-start}
+.howto .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;background:rgba(34,211,238,.18);border:1px solid var(--cyan)}
+.hand-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:.88rem}
+.hand-table th,.hand-table td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.hand-table th{color:var(--muted);font-weight:700;font-size:.78rem}
+.hand-table td .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+.deco{display:block;margin:16px auto 0;opacity:.85}
+.mode-free .ch,.mode-puzzle .ch,.mode-battle .ch{display:none}
+.mode-challenge .free-help,.mode-puzzle .free-help,.mode-battle .free-help{display:none}
+.mode-free .pz,.mode-challenge .pz,.mode-battle .pz{display:none}
+.lab:not(.mode-battle) .bt{display:none}
+.ch-top{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);font-weight:700}
+.ch-prog{color:#ffe08a}
+.ch-title{font-size:1.15rem!important;margin:2px 0 6px!important}
+.ch-title .f{color:var(--cyan)}
+.ch-mat{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.9rem}
+.chip{font-family:var(--mono);font-weight:800;padding:2px 10px;border-radius:999px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.5)}
+.ch-actions{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;margin-top:10px}
+.ch-actions .tbtn{justify-content:center}
+.ch-actions .nav{padding:0}
+#chHintBtn,#pzHintBtn{grid-column:1/-1}
+.ch-hint{margin:8px 0 0;font-size:.88rem;padding:8px 10px;border-radius:12px;background:rgba(232,121,249,.1);border:1px solid rgba(232,121,249,.4)}
+.ch-hint[hidden]{display:none}
+.pz-hints{padding-left:28px!important}
+.pz-hints li+li{margin-top:4px}
+.ch-feedback{margin-top:10px;font-size:.92rem;min-height:1.6em}
+.ch-feedback .fb{padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.ch-feedback .fb.ok{border-color:var(--mint);background:rgba(52,211,153,.12)}
+.ch-feedback .fb.hint{border-color:rgba(34,211,238,.55)}
+.ch-feedback .fb b{font-size:1.02rem}
+.ch-stars{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.star{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;font-size:.7rem;color:var(--muted)}
+.star .s{font-size:1rem}
+.star.got .s{color:#ffe08a;text-shadow:0 0 8px rgba(255,224,138,.6)}
+.star.cur{border-color:var(--cyan);box-shadow:0 0 10px rgba(34,211,238,.35);color:#fff}
+/* ---------- 対戦 ---------- */
+.mode-battle .formula-pill,.mode-battle .meter,.mode-battle .shape-note{display:none}
+.mode-battle .stage{border-color:rgba(255,80,110,.4);background:radial-gradient(ellipse at 50% 45%,rgba(255,60,90,.09),transparent 65%),rgba(14,4,16,.6);box-shadow:inset 0 0 70px rgba(255,60,90,.1)}
+.bt-vig{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;border-radius:inherit;box-shadow:inset 0 0 90px 10px rgba(255,30,70,.75)}
+.bt-danger .bt-vig{animation:vig 1.1s ease-in-out infinite}
+.bt-critical .bt-vig{animation:vig .55s ease-in-out infinite}
+@keyframes vig{0%,100%{opacity:.15}45%{opacity:.85}}
+.bt-clock{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;pointer-events:none;text-align:center;padding:2px 18px 4px;border-radius:14px;background:rgba(10,4,16,.75);border:1px solid rgba(255,80,110,.45)}
+.bt-clock[hidden]{display:none}
+.bt-clock small{display:block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#ff9fb4}
+.bt-clock b{font-family:var(--mono);font-size:1.7rem;line-height:1;color:#fff;text-shadow:0 0 12px rgba(255,80,110,.7)}
+.lab.mode-battle{grid-template-columns:112px minmax(0,1fr) 360px}
+.arena-wrap{margin-top:8px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,80,110,.45);background:radial-gradient(ellipse at 50% 45%,rgba(255,60,90,.12),transparent 70%),rgba(10,3,14,.7);position:relative}
+.arena-wrap .lbl{position:absolute;left:8px;top:4px;font-size:.66rem;font-weight:800;letter-spacing:.12em;color:#ff9fb4}
+.arena{display:block;width:100%;height:auto}
+.arena .sym{font-weight:800}
+.arena .face .mouth,.arena .face .line{stroke-width:1.2}
+.arena .face .smile{stroke-width:1}
+.arena .sclera{stroke-width:.6}
+.ar-bond{stroke:#ffd0da;stroke-width:2.2;stroke-linecap:round}
+.ar-glow{stroke:rgba(255,92,122,.35);stroke-linecap:round}
+.ar-rubber{stroke:#ff5c7a;stroke-width:2.4;stroke-dasharray:5 4;stroke-linecap:round;animation:march .6s linear infinite}
+.ar-rubber.bad{stroke:var(--magenta)}
+.ar-hand circle{fill:rgba(255,60,90,.25);stroke:#ff5c7a;stroke-width:1.6}
+.ar-hand text{font-weight:900;font-size:11px;text-anchor:middle;dominant-baseline:central;fill:#fff}
+.ar-flash{fill:none;stroke:#ffe08a;stroke-width:2;animation:arFlash .5s ease-out forwards}
+@keyframes arFlash{from{opacity:1;stroke-width:4}to{opacity:0;stroke-width:0}}
+.ar-atom.pick .ar-sphere{stroke:#ff5c7a;stroke-width:2.5}
+.ar-atom.ng .ar-sphere{stroke:var(--magenta);stroke-width:2.5;stroke-dasharray:3 2}
+.ar-sphere{stroke:rgba(255,255,255,.35);stroke-width:.8}
+.ar-atom.complete .ar-sphere{stroke:var(--mint);stroke-width:1.6}
+@keyframes tickPulse{0%{transform:scale(1.18)}30%{transform:scale(1)}}
+.stage.hit{animation:hitShake .45s}
+@keyframes hitShake{0%,100%{transform:none}15%{transform:translate(-8px,3px)}30%{transform:translate(7px,-4px)}45%{transform:translate(-5px,2px)}60%{transform:translate(4px,-1px)}80%{transform:translate(-2px,1px)}}
+.bt h2{margin:0 0 6px;font-size:1.05rem}
+.fighter{padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.fighter.foe{border-color:rgba(255,80,110,.45);background:rgba(255,60,90,.06)}
+.fighter.me{border-color:rgba(34,211,238,.45)}
+.who{display:flex;align-items:center;gap:8px;font-size:.92rem}
+.who b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ava{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:1.15rem;color:#fff;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),var(--fc,#e879f9) 60%,#000 130%);box-shadow:0 0 14px var(--fc,#e879f9)}
+.lv{font-size:.7rem;font-weight:800;color:#ffe08a}
+.hp{position:relative;height:14px;margin-top:6px;border-radius:7px;background:rgba(255,255,255,.08);overflow:hidden}
+.hp i,.hp u{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.hp u{background:rgba(255,255,255,.75);transition:width .9s .35s ease-out}
+.hp i{transition:width .3s ease-out}
+.foe .hp i{background:linear-gradient(90deg,#ff3d6e,#ff9a5c)}
+.me .hp i{background:linear-gradient(90deg,#22d3ee,#34d399)}
+.hp-num{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:2px}
+.hp-num b{font-family:var(--mono);color:#fff}
+.cpu-prog{display:flex;gap:3px;margin-top:8px}
+.cpu-prog i{flex:1;height:8px;border-radius:3px;background:rgba(255,255,255,.08)}
+.cpu-prog i.on{background:#ff5c7a;box-shadow:0 0 6px rgba(255,92,122,.8)}
+.cpu-status{margin-top:4px;font-size:.8rem;color:#ffc2cf;min-height:1.3em}
+.cpu-line{margin:6px 0 0;font-size:.82rem;font-style:italic;color:var(--muted)}
+.cpu-line:empty{display:none}
+.bt-target{margin:8px 0;padding:8px 12px;border-radius:14px;text-align:center;background:rgba(255,224,138,.07);border:1px solid rgba(255,224,138,.4)}
+.bt-target small{display:block;font-size:.7rem;font-weight:800;letter-spacing:.15em;color:#ffe08a}
+.bt-target b{font-size:1.15rem}
+.bt-target .f{color:var(--cyan)}
+.bt-actions{display:flex;gap:6px;margin-top:10px}
+.bt-actions .tbtn{flex:1;justify-content:center}
+.dmg{position:absolute;right:10px;top:-6px;font-family:var(--mono);font-weight:900;font-size:1.3rem;color:#ff5c7a;text-shadow:0 0 10px rgba(255,92,122,.9);pointer-events:none;animation:dmgUp 1.2s ease-out forwards}
+.me .dmg{color:#7fe9ff;text-shadow:0 0 10px rgba(34,211,238,.9)}
+@keyframes dmgUp{from{opacity:1;transform:translateY(0) scale(1.3)}to{opacity:0;transform:translateY(-26px) scale(1)}}
+.fighter{position:relative}
+.foe-list{display:grid;gap:8px;margin-top:10px;text-align:left}
+.foe-btn{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;border-radius:14px;cursor:pointer;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--ink)}
+.foe-btn:hover{border-color:#ff5c7a;background:rgba(255,60,90,.1)}
+.foe-btn .t{flex:1;min-width:0;line-height:1.35}
+.foe-btn .t b{display:block}
+.foe-btn .t small{color:var(--muted);font-size:.76rem}
+.foe-btn .rec{font-size:.72rem;color:#ffe08a;font-weight:800;white-space:nowrap}
+.bt-card .big{text-shadow:0 0 18px rgba(255,60,90,.9),0 0 40px rgba(232,121,249,.5)}
+.bt-card .big.win{text-shadow:0 0 18px rgba(34,211,238,.9),0 0 40px rgba(52,211,153,.6)}
+.vs{display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0}
+.vs .ava{width:64px;height:64px;font-size:2rem}
+.vs .x{font-size:2.2rem;font-weight:900;font-style:italic;color:#ff5c7a;text-shadow:0 0 16px #ff3d6e;animation:vsIn .5s ease-out}
+@keyframes vsIn{from{transform:scale(2.4);opacity:0}to{transform:none;opacity:1}}
+.count{font-size:4rem;font-weight:900;font-family:var(--mono);color:#fff;text-shadow:0 0 24px rgba(255,60,90,.9);animation:vsIn .45s ease-out}
+.bt-over{background:rgba(14,2,10,.78)}
+/* ---------- 難関パズル ---------- */
+.pz-badge{display:inline-block;margin-top:4px;padding:1px 10px;border-radius:999px;font-size:.74rem;font-weight:800;letter-spacing:.06em;background:rgba(34,211,238,.14);border:1px solid rgba(34,211,238,.55);color:var(--cyan)}
+.pz-badge.boss{background:rgba(232,121,249,.16);border-color:var(--magenta);color:#f5b8ff;box-shadow:0 0 14px rgba(232,121,249,.35)}
+.pz-desc{margin:0 0 6px;font-size:.88rem}
+.chip.zero{opacity:.45}
+.pz-hud{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.pz-hud>div{padding:6px 10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);line-height:1.25}
+.pz-hud .k{display:block;font-size:.7rem;color:var(--muted);font-weight:700}
+.pz-hud b{font-family:var(--mono);font-size:1.15rem}
+.pz-hud small{color:var(--muted);font-size:.74rem;margin-left:4px}
+.pz-hud .over{color:#f5b8ff}
+.life{color:#ff6b8a;letter-spacing:.08em;text-shadow:0 0 8px rgba(255,107,138,.5)}
+.life i{font-style:normal;color:rgba(185,198,222,.3);text-shadow:none}
+.pz-slots{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pz-slots:empty{display:none}
+.slot{padding:3px 10px;border-radius:10px;font-size:.84rem;font-weight:800;border:1px dashed rgba(185,198,222,.45);color:var(--muted)}
+.slot.got{border-style:solid;border-color:var(--mint);color:#fff;background:rgba(52,211,153,.14)}
+.pz-rule{margin:12px 0 0;font-size:.76rem;color:var(--muted);line-height:1.5}
+.star .s.sm{font-size:.62rem;letter-spacing:-.05em}
+.pal-left{font-family:var(--mono);font-size:.72rem;font-weight:800;color:#ffe08a}
+.pal-item.off{opacity:.3;cursor:not-allowed}
+.pz-over{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;overflow:auto;padding:12px;background:rgba(4,10,24,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.pz-over[hidden]{display:none}
+.pz-card{margin:auto;max-width:420px;width:100%;text-align:center;padding:20px 18px;border-radius:20px;background:var(--glass-strong);border:1px solid var(--line);animation:overIn .35s ease-out}
+@keyframes overIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.pz-card .big{font-size:2rem;font-weight:900;letter-spacing:.08em;margin:0;color:#fff;text-shadow:0 0 18px rgba(34,211,238,.8),0 0 40px rgba(232,121,249,.5)}
+.pz-card .big.fail{text-shadow:0 0 18px rgba(255,107,138,.8)}
+.pz-card .stars3{font-size:2rem;color:#ffe08a;text-shadow:0 0 12px rgba(255,224,138,.6);letter-spacing:.1em}
+.pz-card .stars3 i{font-style:normal;color:rgba(185,198,222,.3);text-shadow:none}
+.pz-card p{margin:6px 0;font-size:.92rem}
+.pz-card .go-row{justify-content:center}
+
+/* ---------- learn ---------- */
+.learn{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px;max-width:900px;margin:0 auto}
+.cards{flex:1;min-height:0;overflow:hidden;position:relative;touch-action:pan-y}
+.track{display:flex;height:100%;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.card{flex:0 0 100%;height:100%;overflow:auto;padding:22px 26px}
+.card h2{margin:0 0 4px;font-size:1.35rem;text-shadow:0 0 12px rgba(34,211,238,.45)}
+.card .kicker{font-size:.8rem;color:var(--cyan);font-weight:800;letter-spacing:.1em}
+.card p{margin:8px 0;font-size:1rem}
+.card .big{font-size:1.1rem;font-weight:800}
+.card svg.anim{display:block;width:100%;max-width:520px;height:auto;margin:10px auto;background:rgba(4,10,24,.4);border-radius:16px;border:1px solid var(--line)}
+.term{
+  font:inherit;color:#fff;font-weight:800;background:rgba(34,211,238,.13);border:0;border-bottom:2px dotted var(--cyan);
+  border-radius:6px;padding:.3em .2em;margin:-.3em 0;cursor:pointer;
+}
+.term:hover{background:rgba(34,211,238,.25)}
+.formula-box{display:inline-block;padding:6px 14px;border-radius:12px;background:rgba(232,121,249,.12);border:1px solid rgba(232,121,249,.5);font-weight:800}
+.ve-table{border-collapse:collapse;margin:8px auto;font-size:.92rem;min-width:280px}
+.ve-table th,.ve-table td{border-bottom:1px solid var(--line);padding:4px 12px;text-align:center}
+.ve-table th{color:var(--muted);font-size:.8rem}
+.learn-nav{display:flex;align-items:center;gap:10px;justify-content:space-between;flex:none}
+.dots{display:flex;gap:4px}
+.dot-btn{width:44px;height:44px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.dot-btn i{width:10px;height:10px;border-radius:50%;background:rgba(185,198,222,.35);display:block}
+.dot-btn[aria-current="true"] i{background:var(--cyan);box-shadow:0 0 8px var(--cyan);width:22px;border-radius:6px}
+.go-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.go-row .tbtn{min-height:52px;font-size:1rem;padding:0 20px}
+
+.popover{position:fixed;z-index:50;max-width:min(320px,calc(100vw - 32px));padding:14px 48px 14px 16px;background:var(--glass-strong)}
+.popover[hidden]{display:none}
+.popover h4{margin:0 0 4px;font-size:1rem;color:var(--cyan)}
+.popover p{margin:0;font-size:.92rem}
+
+.ghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%) scale(1.15);opacity:.9}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.test-panel{position:fixed;z-index:80;left:12px;bottom:12px;max-width:min(560px,calc(100vw - 24px));max-height:60vh;overflow:auto;padding:14px 48px 14px 16px;background:var(--glass-strong);font-size:.82rem}
+.test-panel h4{margin:0 0 6px}
+.test-panel .ok{color:#7ff5c9}
+.test-panel .ng{color:#ffb4f5;font-weight:800}
+.test-panel ul{margin:0;padding-left:1.2em}
+
+/* ---------- SVG board ---------- */
+.bond-glow{stroke:rgba(34,211,238,.2);stroke-linecap:round}
+.bond.complete .bond-glow{stroke:rgba(52,211,153,.35)}
+.bond-line{stroke:#d8ecff;stroke-width:4;stroke-linecap:round}
+.bond-hit{stroke:transparent;stroke-width:26;stroke-linecap:round;cursor:pointer;pointer-events:stroke}
+.bond:hover .bond-line{stroke:#fff}
+.bond:hover .bond-glow{stroke:rgba(232,121,249,.35)}
+.tip-on{fill:#8ff7d2;stroke:rgba(52,211,153,.45);stroke-width:4;pointer-events:none}
+.atom{cursor:grab}
+.sphere{stroke:rgba(255,255,255,.35);stroke-width:1.2}
+.atom.complete .sphere{stroke:var(--mint);stroke-width:2.5}
+.spec{fill:rgba(255,255,255,.55);pointer-events:none}
+.sym{font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none;font-family:var(--font)}
+.sel-ring{fill:none;stroke:var(--magenta);stroke-width:2.5;stroke-dasharray:6 5;opacity:0}
+.atom.selected .sel-ring{opacity:1;animation:march 1.4s linear infinite}
+@keyframes march{to{stroke-dashoffset:-22}}
+.hand{cursor:crosshair}
+.hand-stick{stroke:#e2f6ff;stroke-width:4;stroke-linecap:round}
+.hand-tip{fill:var(--cyan);stroke:#c8f8ff;stroke-width:1.5;animation:blink 1.1s ease-in-out infinite}
+.hand-hit{fill:transparent}
+.hand:hover .hand-tip{fill:var(--magenta)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+.badge{pointer-events:none}
+.badge rect{fill:rgba(8,18,38,.9);stroke:var(--cyan);stroke-width:1}
+.badge text{fill:#eaf2ff;font-size:12px;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:var(--font)}
+.atom.target-ok .sphere{stroke:var(--mint);stroke-width:5}
+.atom.target-ng .sphere{stroke:var(--magenta);stroke-width:5;stroke-dasharray:5 4}
+.body.shake{animation:shake .42s}
+.face{pointer-events:none}
+.face .f-happy,.face .f-oops{display:none}
+.atom.complete .f-normal{display:none}
+.atom.complete .f-happy{display:inline}
+.body.shake .f-normal,.body.shake .f-happy{display:none}
+.body.shake .f-oops{display:inline}
+.sclera{fill:#fff;stroke:rgba(10,20,40,.55);stroke-width:1}
+.pupil{fill:#0a1428;transition:transform .15s}
+.glint{fill:#fff}
+.eye{transform-box:fill-box;transform-origin:center;animation:eyeBlink 5s infinite}
+@keyframes eyeBlink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.12)}}
+.atom.target-ok .pupil,.atom.selected .pupil{transform:scale(1.3);transform-box:fill-box;transform-origin:center}
+.face .mouth,.face .line{fill:none;stroke:#0a1428;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.face .smile{fill:#5a1020;stroke:#0a1428;stroke-width:1.5;stroke-linejoin:round}
+.face .cheek{fill:#ff7aa2;opacity:.6}
+.face .sweat{fill:#9fe6ff;stroke:rgba(10,20,40,.4);stroke-width:.8}
+.atom.complete .body{animation:bounce 2.4s ease-in-out infinite}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.rubber{stroke:var(--cyan);stroke-width:3;stroke-dasharray:7 6;stroke-linecap:round;animation:dash .5s linear infinite;pointer-events:none}
+.rubber-end{fill:var(--cyan);pointer-events:none}
+@keyframes dash{to{stroke-dashoffset:-13}}
+.guide-path{fill:none;stroke:var(--magenta);stroke-width:2.5;stroke-dasharray:6 7;animation:dash .7s linear infinite;pointer-events:none}
+.guide-finger{fill:rgba(232,121,249,.85);stroke:#fff;stroke-width:2;pointer-events:none}
+.fx-glow{animation:glow 1.8s ease-out forwards;pointer-events:none}
+@keyframes glow{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+.bub{fill:rgba(143,247,210,.08);stroke:#8ff7d2;stroke-width:1.5;pointer-events:none;animation:rise 1.7s ease-out forwards}
+@keyframes rise{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
+
+/* lesson anims */
+.l-grow{stroke-dasharray:16;stroke-dashoffset:16;animation:grow 2.4s ease-out infinite}
+@keyframes grow{0%{stroke-dashoffset:16}35%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:16}}
+.l-blink{animation:blink 1.1s ease-in-out infinite}
+.l-left{animation:slideL 4s ease-in-out infinite}
+.l-right{animation:slideR 4s ease-in-out infinite}
+@keyframes slideL{0%,10%{transform:translateX(-50px)}40%,100%{transform:translateX(0)}}
+@keyframes slideR{0%,10%{transform:translateX(50px)}40%,100%{transform:translateX(0)}}
+.l-bond{opacity:0;animation:bondIn 4s ease-in-out infinite}
+@keyframes bondIn{0%,40%{opacity:0}50%,100%{opacity:1}}
+.l-done{opacity:0;animation:doneIn 4s ease-in-out infinite}
+@keyframes doneIn{0%,55%{opacity:0}65%,95%{opacity:1}100%{opacity:0}}
+.l-b1{opacity:0;animation:b1 4s ease-in-out infinite}
+.l-b2{opacity:0;animation:b2 4s ease-in-out infinite}
+.l-b3{opacity:0;animation:b3 4s ease-in-out infinite}
+@keyframes b1{0%,10%{opacity:0}20%,100%{opacity:1}}
+@keyframes b2{0%,30%{opacity:0}40%,100%{opacity:1}}
+@keyframes b3{0%,50%{opacity:0}60%,100%{opacity:1}}
+.l-e{opacity:0;animation:eIn 4s ease-in-out infinite}
+@keyframes eIn{0%,30%{opacity:0;transform:translateX(var(--from))}55%,100%{opacity:1;transform:translateX(0)}}
+.card:not(.active) *{animation-play-state:paused!important}
+
+/* ---------- responsive ---------- */
+@media (max-width:899px){
+  .lab{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"side" "stage" "palette";gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+  .lab.mode-free .side{display:none}
+  .side{padding:10px 12px;overflow:visible}
+  .palette{flex-direction:row;justify-content:space-between;align-items:stretch;padding:6px;gap:2px;overflow:visible}
+  .pal-title,.pal-name{display:none}
+  .pal-item{flex:1 1 0;min-width:0;padding:5px 0}
+  .pal-ball{width:36px;height:36px;font-size:.95rem}
+  .ch-stars,.ch-deco,.pz-rule,.bt-rule,.cpu-line{display:none}
+  .fighter{padding:6px 10px}
+  .ava{width:28px;height:28px;font-size:.95rem}
+  .bt-target{margin:6px 0;padding:4px 10px}
+  .bt-target b{font-size:1rem}
+  .bt-actions{margin-top:6px}
+  .bt-clock{display:none!important}
+  .lab.mode-battle{grid-template-columns:minmax(0,1fr)}
+  .bt-fight .arena-wrap{grid-column:1/-1;margin:0}
+  .arena{max-height:150px}
+  .bt-fight{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .bt-fight[hidden]{display:none}
+  .bt-fight .bt-target,.bt-fight .ch-feedback,.bt-fight .bt-actions{grid-column:1/-1;margin:0}
+  .bt-fight .fighter.me{order:-1}
+  .bt-fight .bt-target{order:-2}
+  .cpu-status{font-size:.72rem}
+  .pz-desc{font-size:.8rem;margin-bottom:2px}
+  .pz-hud{margin-top:4px}
+  .pz-hud>div{padding:3px 8px}
+  .pz-hud b{font-size:1rem}
+  .mode-puzzle .formula-pill{display:none}
+  .pz-card{padding:12px}
+  .pz-card .big,.pz-card .stars3{font-size:1.45rem}
+  .pz-card .go-row{margin-top:6px}
+  #pzRetry{padding:0 8px;white-space:nowrap}
+  .ch-title{font-size:1rem!important;margin:0 0 4px!important}
+  .ch-actions{margin-top:6px;grid-template-columns:44px 1fr auto 44px}
+  #chHintBtn,#pzHintBtn{grid-column:auto;order:3}
+  #chNext,#pzNext{order:4}
+  .ch-feedback{margin-top:6px;font-size:.86rem}
+  .ch-feedback:empty{display:none}
+  .ch-feedback .fb{padding:8px 10px}
+  .meter{width:auto;padding:12px 8px 6px;flex-direction:column;gap:0}
+  .meter h3{position:static;font-size:.62rem;line-height:1.5}
+  .meter svg{margin-top:0;width:52px;height:52px}
+  .meter .m-text{display:none}
+  .formula-pill{max-width:calc(100% - 120px)}
+  .formula-pill .f{font-size:1.1rem}
+  .shape-note{left:12px;right:12px;bottom:62px;transform:none;max-width:none;font-size:.68rem}
+  .msg{bottom:88px}
+  .tbtn .lbl-long{display:none}
+  .tbtn .lbl-short{display:inline}
+}
+@media (max-width:899px){
+  .topbar{flex-wrap:wrap;gap:4px 10px;padding:6px 8px}
+  .brand h1{font-size:1rem}
+  .brand svg{width:26px;height:26px}
+  .tabs{margin-left:0;width:100%}
+  .tab{flex:1;padding:0 2px;font-size:.8rem}
+  .card{padding:16px}
+  .card h2{font-size:1.15rem}
+  .learn{padding:8px}
+  .learn-nav .tbtn{padding:0 10px}
+  .dots{gap:0}
+  .dot-btn{width:34px}
+}
+/* ---------- スマホ:盤面を広く。パネルは必要なものだけ ---------- */
+@media (max-width:899px){
+  .side{padding:8px 10px}
+  /* 難関パズル */
+  .pz .ch-top,.pz .pz-badge,#pzMat{display:none}
+  .pz-desc{font-size:.76rem;line-height:1.45;margin:0}
+  .pz-hud{grid-template-columns:auto auto;justify-content:start;gap:6px}
+  .pz-hud>div{display:flex;align-items:baseline;gap:6px;padding:2px 10px}
+  .pz-hud .k{display:inline}
+  .pz-slots{margin-top:4px}
+  .slot{font-size:.74rem;padding:1px 8px}
+  .ch-hint{margin-top:6px;font-size:.8rem;padding:6px 8px}
+  /* 対戦 */
+  .bt-fight{grid-template-columns:44px 1fr 1fr 44px;grid-template-areas:"quit tg tg snd" "me me foe foe" "ar ar ar ar" "fb fb fb fb";gap:6px}
+  .bt-fight .bt-actions{display:contents}
+  #btQuit{grid-area:quit;padding:0;min-width:0}
+  #btSound{grid-area:snd;padding:0;min-width:0}
+  .bt-fight .bt-target{grid-area:tg;order:0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:2px 6px}
+  .bt-target small{display:none}
+  .bt-target b{font-size:.92rem}
+  .bt-fight .fighter.me{grid-area:me;order:0}
+  .bt-fight .fighter.foe{grid-area:foe}
+  .bt-fight .arena-wrap{grid-area:ar}
+  .bt-fight .ch-feedback{grid-area:fb}
+  .fighter{padding:4px 8px}
+  .who{font-size:.78rem;gap:5px}
+  .ava{width:22px;height:22px;font-size:.75rem}
+  .hp{height:10px;margin-top:3px}
+  .hp-num,.cpu-prog{display:none}
+  .cpu-status{margin-top:1px;font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .arena{height:112px}
+  .tools .tbtn{padding:0;width:44px;justify-content:center}
+  .tools .lbl-short{display:none}
+  .arena-wrap .lbl{font-size:.6rem}
+  .dmg{font-size:1rem;top:-4px}
+}
+@media (max-width:620px){
+  .brand{display:none}
+  .topbar{padding:6px 8px 0;flex-wrap:nowrap;gap:2px}
+  .back-link{padding:0 4px;font-size:.72rem}
+  .back-link .l{display:none}
+  .back-link .s{display:inline}
+  .tabs{width:auto;flex:1;min-width:0;gap:0;padding:2px}
+  .tab{font-size:.68rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .bt-danger .bt-vig,.bt-critical .bt-vig{animation:none;opacity:.5}
+  .stage.hit,.dmg,.count,.vs .x,.ar-rubber{animation:none}
+  .hand-tip,.l-blink,.atom.selected .sel-ring,.rubber,.guide-path{animation:none}
+  .card *{animation:none!important;opacity:1!important;transform:none!important}
+  .track{transition:none}
+  .body.shake{animation:none}
+  .eye,.atom.complete .body{animation:none}
+  .body.shake .sphere{stroke:var(--magenta);stroke-width:5}
+  .msg.pop{animation:none}
+  .fx-glow{animation-duration:1s}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="back-link" href="../../" aria-label="ゲーム一覧にもどる"><span class="l">← ゲーム一覧にもどる</span><span class="s">← 一覧</span></a>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="flaskFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#e879f9"/></linearGradient></defs>
+      <path d="M12 3h8M13.5 3v8L6 25a3 3 0 0 0 2.6 4.5h14.8A3 3 0 0 0 26 25l-7.5-14V3" fill="none" stroke="#bff6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M9.2 20h13.6L25 25a2 2 0 0 1-1.7 3H8.7A2 2 0 0 1 7 25z" fill="url(#flaskFill)" opacity=".85"/>
+      <circle cx="14" cy="23.5" r="1.4" fill="#fff" opacity=".8"/><circle cx="18.5" cy="21.8" r="1" fill="#fff" opacity=".7"/>
+    </svg>
+    <h1>原子価シミュレーター</h1>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="モード">
+    <button class="tab" role="tab" data-mode="free" aria-selected="true">やってみよう</button>
+    <button class="tab" role="tab" data-mode="challenge" aria-selected="false">チャレンジ</button>
+    <button class="tab" role="tab" data-mode="puzzle" aria-selected="false">難関パズル</button>
+    <button class="tab" role="tab" data-mode="battle" aria-selected="false">対戦</button>
+    <button class="tab" role="tab" data-mode="learn" aria-selected="false">まなぼう</button>
+  </nav>
+</header>
+
+<main>
+  <section id="lab" class="lab mode-free">
+    <div class="palette glass" id="palette" aria-label="原子パレット">
+      <p class="pal-title">原子</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <svg id="board" role="application" aria-label="分子を組み立てるキャンバス">
+        <g id="lyFx0"></g>
+        <g id="lyBonds"></g>
+        <g id="lyAtoms"></g>
+        <g id="lyTips"></g>
+        <g id="lyLabels"></g>
+        <g id="lyGuide"></g>
+        <g id="lyDrag"></g>
+        <g id="lyFx"></g>
+      </svg>
+      <div class="formula-pill glass" id="formulaPill">
+        <span class="lbl">いまの化学式</span>
+        <span class="f" id="formula"></span>
+      </div>
+      <div class="meter glass" id="meter" aria-live="polite">
+        <h3><ruby>原子価<rt>げんしか</rt></ruby>ものさし</h3>
+        <svg width="64" height="64" viewBox="-32 -32 64 64" aria-hidden="true"><g id="meterRing"></g><text class="m-sym" id="meterSym">?</text></svg>
+        <div class="m-text" id="meterText"></div>
+      </div>
+      <div class="guide-text" id="guideText" hidden>光る手の先を、O までドラッグ!</div>
+      <div class="msg glass" id="msg" hidden aria-live="polite">
+        <div id="msgBody"></div>
+        <button class="x" id="msgClose" aria-label="メッセージを閉じる">✕</button>
+      </div>
+      <div class="tools">
+        <button class="tbtn" id="undoBtn" aria-label="ひとつ戻す">↶<span class="lbl-long">ひとつ戻す</span><span class="lbl-short">戻す</span></button>
+        <button class="tbtn" id="resetBtn" aria-label="リセット">⟲<span class="lbl-long">リセット</span><span class="lbl-short">リセット</span></button>
+      </div>
+      <p class="shape-note">※ 画面の形は、本当の分子の形とはちがうことがあるよ</p>
+      <div class="bt-vig" aria-hidden="true"></div>
+      <div class="bt-clock" id="btClock" hidden><small id="btVsLbl">VS</small><b id="btRound">ROUND 1</b></div>
+      <div class="pz-over bt-over" id="btOver" hidden><div class="pz-card bt-card" id="btCard" role="dialog" aria-live="assertive"></div></div>
+      <div class="pz-over" id="pzOver" hidden><div class="pz-card" id="pzCard" role="dialog" aria-live="assertive"></div></div>
+      <div class="trash" id="trash" aria-hidden="true">
+        <svg width="26" height="28" viewBox="0 0 26 28"><path d="M3 7h20M9 7V4h8v3M5.5 7l1.5 18h12l1.5-18M10.5 11v10M15.5 11v10" fill="none" stroke="#d6e3f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>ゴミ箱</span>
+      </div>
+    </div>
+
+    <aside class="side glass" id="side">
+      <div class="free-help">
+        <h2>あそびかた</h2>
+        <ol class="howto">
+          <li><span class="n">1</span><span>原子をタップするか、キャンバスへドラッグして置こう。</span></li>
+          <li><span class="n">2</span><span>原子から出ている<b>光る手の先</b>を、ほかの原子までドラッグ。手と手がつながって<ruby>結合<rt>けつごう</rt></ruby>ができるよ。</span></li>
+          <li><span class="n">3</span><span>同じ相手にもう一度つなぐと<ruby>二重結合<rt>にじゅうけつごう</rt></ruby>。もう一度で三重結合。</span></li>
+          <li><span class="n">4</span><span>ドラッグしなくても大丈夫。原子をタップして選び、つなぎたい相手をタップするとつながるよ。選んだ原子はそのままなので、続けてタップできる。</span></li>
+          <li><span class="n">5</span><span>結合の線をタップすると、1本へるよ。</span></li>
+          <li><span class="n">6</span><span>原子を長おしするか、ゴミ箱へドラッグすると消えるよ。</span></li>
+          <li><span class="n">7</span><span>図鑑にある、実際の分子になるつなぎ方だけできるよ。ならないときは「図鑑にある分子にならないよ」と教えてくれるよ。</span></li>
+        </ol>
+        <table class="hand-table" aria-label="原子ごとの手の数">
+          <thead><tr><th>原子</th><th>手の数(<ruby>原子価<rt>げんしか</rt></ruby>)</th></tr></thead>
+          <tbody id="handTable"></tbody>
+        </table>
+        <svg class="deco" width="190" height="90" viewBox="0 0 190 90" aria-hidden="true">
+          <g fill="none" stroke="#9fdcf0" stroke-width="2" stroke-linecap="round">
+            <path d="M30 8v62a10 10 0 0 0 20 0V8M26 8h28"/><path d="M80 8v62a10 10 0 0 0 20 0V8M76 8h28"/>
+            <path d="M146 8v22l-18 40a6 6 0 0 0 5.5 8.5h33A6 6 0 0 0 172 70l-18-40V8M142 8h16"/>
+          </g>
+          <path d="M31 46h18v24a9 9 0 0 1-18 0z" fill="#22d3ee" opacity=".55"/>
+          <path d="M81 36h18v34a9 9 0 0 1-18 0z" fill="#e879f9" opacity=".5"/>
+          <path d="M136 52h28l7 18a5 5 0 0 1-4.6 7h-32.8a5 5 0 0 1-4.6-7z" fill="#34d399" opacity=".55"/>
+          <g fill="#fff" opacity=".7"><circle cx="40" cy="58" r="2"/><circle cx="88" cy="50" r="1.6"/><circle cx="150" cy="64" r="2"/><circle cx="156" cy="58" r="1.3"/></g>
+        </svg>
+      </div>
+      <div class="ch">
+        <div class="ch-top"><span id="chNum">お題 1 / 11</span><span class="ch-prog" id="chProg">★ 0 / 11</span></div>
+        <h2 class="ch-title" id="chTitle"></h2>
+        <div class="ch-mat" id="chMat"></div>
+        <div class="ch-actions">
+          <button class="tbtn nav" id="chPrev" aria-label="まえのお題">◀</button>
+          <button class="tbtn primary" id="chCheck">こたえあわせ</button>
+          <button class="tbtn nav" id="chNext" aria-label="つぎのお題">▶</button>
+          <button class="tbtn" id="chHintBtn">ヒント</button>
+        </div>
+        <p class="ch-hint" id="chHint" hidden></p>
+        <div class="ch-feedback" id="chFeedback" aria-live="polite"></div>
+        <div class="ch-stars" id="chStars" aria-label="お題の一覧"></div>
+      </div>
+      <div class="pz">
+        <div class="ch-top"><span id="pzNum">難関 1 / 12</span><span class="ch-prog" id="pzProg">★ 0 / 36</span></div>
+        <span class="pz-badge" id="pzBadge"></span>
+        <h2 class="ch-title" id="pzTitle"></h2>
+        <p class="pz-desc" id="pzDesc"></p>
+        <div class="ch-mat" id="pzMat"></div>
+        <div class="pz-hud">
+          <div><span class="k">手数</span><b id="pzMoves">0</b><small id="pzPar"></small></div>
+          <div><span class="k">ライフ</span><b class="life" id="pzLife" aria-label="ライフ"></b></div>
+        </div>
+        <div class="pz-slots" id="pzSlots"></div>
+        <div class="ch-actions">
+          <button class="tbtn nav" id="pzPrev" aria-label="まえの難関">◀</button>
+          <button class="tbtn primary" id="pzRetry">さいしょから</button>
+          <button class="tbtn nav" id="pzNext" aria-label="つぎの難関">▶</button>
+          <button class="tbtn" id="pzHintBtn">ヒントを見る</button>
+        </div>
+        <ol class="ch-hint pz-hints" id="pzHint" hidden></ol>
+        <div class="ch-feedback" id="pzFeedback" aria-live="polite"></div>
+        <div class="ch-stars" id="pzGrid" aria-label="難関の一覧"></div>
+        <p class="pz-rule" data-x>つなぐ・はずす・↶ は、どれも1手。図鑑にない分子になるつなぎ方をすると ♥ が1つへるよ。ヒントは何回見ても大丈夫。<br>★3つの条件:最短手数・ミス0。</p>
+      </div>
+      <div class="bt">
+        <div id="btSelect">
+          <h2>CPU とパズル対決</h2>
+          <p class="pz-desc">同じお題を、あなたと CPU が同時に組み立てる。先に完成させたほうが攻撃できるよ。</p>
+          <ul class="howto bt-rule">
+            <li><span class="n">1</span><span>材料はさいしょから全部並んでいる。手をつないで、お題の分子を完成させよう。</span></li>
+            <li><span class="n">2</span><span>先に完成させると、相手に<b>ダメージ</b>。大きい分子ほどダメージも大きい。</span></li>
+            <li><span class="n">3</span><span>図鑑にない分子になるつなぎ方をすると、自分に <b>5 ダメージ</b>。</span></li>
+            <li><span class="n">4</span><span>CPU の手の動きは「CPU の盤面」で丸見え。HP を 0 にしたほうが勝ち!</span></li>
+          </ul>
+        </div>
+        <div class="bt-fight" id="btFight" hidden>
+          <div class="fighter foe" id="btFoeBox">
+            <div class="who"><span class="ava" id="btFoeAva"></span><b id="btFoeName"></b><span class="lv" id="btFoeLv"></span></div>
+            <div class="hp" role="meter" aria-label="CPU の HP" aria-valuemin="0" aria-valuemax="100" id="btHpCBar"><u id="btHpCLag"></u><i id="btHpC"></i></div>
+            <div class="hp-num"><span>HP</span><b id="btHpCNum">100</b></div>
+            <div class="cpu-prog" id="btCpuProg" aria-hidden="true"></div>
+            <div class="cpu-status" id="btCpuStatus" aria-live="off"></div>
+            <p class="cpu-line" id="btCpuLine"></p>
+          </div>
+          <div class="arena-wrap"><span class="lbl">CPU の盤面</span><svg class="arena" id="btArena" viewBox="0 0 336 210" role="img" aria-label="CPU が組み立てている分子"></svg></div>
+          <div class="bt-target"><small id="btTargetLbl">お題</small><b id="btTarget"></b></div>
+          <div class="fighter me" id="btMeBox">
+            <div class="who"><span class="ava" style="--fc:#22d3ee">君</span><b>あなた</b></div>
+            <div class="hp" role="meter" aria-label="あなたの HP" aria-valuemin="0" aria-valuemax="100" id="btHpPBar"><u id="btHpPLag"></u><i id="btHpP"></i></div>
+            <div class="hp-num"><span>HP</span><b id="btHpPNum">100</b></div>
+          </div>
+          <div class="ch-feedback" id="btFeedback" aria-live="polite"></div>
+          <div class="bt-actions">
+            <button class="tbtn" id="btQuit" aria-label="にげる">🏳<span class="lbl-long"> にげる</span></button>
+            <button class="tbtn" id="btSound" aria-pressed="true"></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <section id="learn" class="learn" hidden>
+    <div class="cards glass" id="cards">
+      <div class="track" id="track"></div>
+    </div>
+    <div class="learn-nav">
+      <button class="tbtn" id="prevCard">◀ まえへ</button>
+      <div class="dots" id="dots"></div>
+      <button class="tbtn primary" id="nextCard">つぎへ ▶</button>
+    </div>
+  </section>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs id="defs"></defs></svg>
+<div class="popover glass" id="popover" role="dialog" aria-modal="false" hidden>
+  <h4 id="popTitle"></h4><p id="popBody"></p>
+  <button class="icon-btn" id="popClose" aria-label="閉じる">✕</button>
+</div>
+<div class="sr" id="announcer" aria-live="assertive"></div>
+<noscript><p style="padding:16px">このシミュレーターを使うには JavaScript を有効にしてね。</p></noscript>
+
+<script>
+'use strict';
+document.documentElement.lang = 'ja';
+
+/* =========================================================
+   元素データ
+   ========================================================= */
+const ELEMENTS = {
+  H:  { name:'水素',   valence:1, ve:1, color:'#e6f0ff', text:'#0a1428', r:22 },
+  C:  { name:'炭素',   valence:4, ve:4, color:'#4a5263', text:'#ffffff', r:29 },
+  N:  { name:'窒素',   valence:3, ve:5, color:'#3d6fe0', text:'#ffffff', r:28 },
+  O:  { name:'酸素',   valence:2, ve:6, color:'#d63a40', text:'#ffffff', r:28 },
+  F:  { name:'フッ素', valence:1, ve:7, color:'#b6e35a', text:'#0a1428', r:25 },
+  Cl: { name:'塩素',   valence:1, ve:7, color:'#38c172', text:'#0a1428', r:30 },
+  S:  { name:'硫黄',   valence:2, ve:6, color:'#f1cf38', text:'#0a1428', r:30 },
+};
+const PALETTE_ORDER = ['H','C','N','O','F','Cl','S'];
+
+/* =========================================================
+   分子の辞書
+   key: ヒル方式の分子式 / display: 教科書の書き方
+   skel: 骨組み「原子,原子,...|0-1,1=2」(H 以外の空いた手には H を自動でつける)
+   bonds(結合の組み合わせ)は skel から作る
+   ========================================================= */
+const MOLECULES = [
+  { key:'H2',     display:'H2',      name:'水素',           skel:'H,H|0-1', note:'水素原子2個が、手を1本ずつつないだよ。いちばん軽い気体だよ。' },
+  { key:'ClH',    display:'HCl',     name:'塩化水素',       skel:'Cl', note:'水素と塩素が手をつないだよ。水にとけたものが塩酸だよ。' },
+  { key:'H2O',    display:'H2O',     name:'水',             skel:'O', note:'水素2個と酸素1個が手をつないだよ。' },
+  { key:'H3N',    display:'NH3',     name:'アンモニア',     skel:'N', note:'窒素の3本の手に、水素が1個ずつつながったよ。ツンとしたにおいの気体だよ。' },
+  { key:'CH4',    display:'CH4',     name:'メタン',         skel:'C', note:'炭素の4本の手に、水素が4個つながったよ。都市ガスのおもな成分だよ。' },
+  { key:'CO2',    display:'CO2',     name:'二酸化炭素',     skel:'C,O,O|0=1,0=2', note:'炭素が、2個の酸素と二重結合でつながったよ。はく息にもふくまれるよ。' },
+  { key:'O2',     display:'O2',      name:'酸素',           skel:'O,O|0=1', note:'酸素どうしが、手を2本ずつ使ってつながったよ(二重結合)。空気の約5分の1が酸素だよ。' },
+  { key:'N2',     display:'N2',      name:'窒素',           skel:'N,N|0#1', note:'窒素どうしが、手を3本ずつ使ってつながったよ(三重結合)。空気の約5分の4が窒素だよ。' },
+  { key:'C2H4',   display:'C2H4',    name:'エチレン',       skel:'C,C|0=1', note:'炭素どうしが二重結合でつながったよ。くだものを熟させるはたらきがあるよ。' },
+  { key:'CHN',    display:'HCN',     name:'シアン化水素',   skel:'C,N|0#1', note:'炭素と窒素が三重結合でつながったよ。とても毒の強い物質だよ。' },
+  { key:'CH4O',   display:'CH3OH',   name:'メタノール',     skel:'C,O|0-1', note:'炭素・酸素・水素がつながったよ。アルコールのなかまだけど、飲むと危険だよ。' },
+  { key:'H2O2',   display:'H2O2',    name:'過酸化水素',     skel:'O,O|0-1', note:'酸素どうしが手をつないでいるよ。うすめたものは消毒液(オキシドール)に使われるよ。' },
+  { key:'C2H6',   display:'C2H6',    name:'エタン',         skel:'C,C|0-1', note:'炭素どうしが1本の手でつながったよ。天然ガスにふくまれるよ。' },
+  { key:'C2H2',   display:'C2H2',    name:'アセチレン',     skel:'C,C|0#1', note:'炭素どうしが三重結合でつながったよ。金属を切る炎に使われるよ。' },
+  { key:'FH',     display:'HF',      name:'フッ化水素',     skel:'F', note:'水素とフッ素がつながったよ。水にとけたものはガラスをとかすよ。' },
+  { key:'Cl2',    display:'Cl2',     name:'塩素',           skel:'Cl,Cl|0-1', note:'塩素どうしがつながったよ。黄緑色の気体で、消毒にも使われるよ。' },
+  { key:'F2',     display:'F2',      name:'フッ素',         skel:'F,F|0-1', note:'フッ素どうしがつながったよ。とても反応しやすい気体だよ。' },
+  { key:'H2S',    display:'H2S',     name:'硫化水素',       skel:'S', note:'硫黄に水素が2個つながったよ。温泉のゆで卵のようなにおいの気体だよ。' },
+  { key:'C2H6O',  display:'C2H5OH',  name:'エタノール',     skel:'C,C,O|0-1,1-2', note:'お酒や消毒用アルコールにふくまれるよ。' },
+  { key:'C2H6O',  display:'CH3OCH3', name:'ジメチルエーテル', skel:'C,O,C|0-1,1-2', note:'エタノールと同じ材料なのに、つなぎ方がちがう別の分子だよ。' },
+  { key:'CH2O',   display:'HCHO',    name:'ホルムアルデヒド', skel:'C,O|0=1', note:'炭素と酸素が二重結合でつながったよ。' },
+  { key:'CCl4',   display:'CCl4',    name:'四塩化炭素',     skel:'C,Cl,Cl,Cl,Cl|0-1,0-2,0-3,0-4', note:'炭素の4本の手に、塩素が4個つながったよ。' },
+  { key:'CH3Cl',  display:'CH3Cl',   name:'クロロメタン',   skel:'C,Cl|0-1', note:'メタンの水素1個が、塩素に入れかわった形だよ。' },
+  { key:'CH2Cl2', display:'CH2Cl2',  name:'ジクロロメタン', skel:'C,Cl,Cl|0-1,0-2', note:'メタンの水素2個が、塩素に入れかわった形だよ。' },
+  { key:'CHCl3',  display:'CHCl3',   name:'クロロホルム',   skel:'C,Cl,Cl,Cl|0-1,0-2,0-3', note:'メタンの水素3個が、塩素に入れかわった形。昔は麻酔に使われたこともあるよ。' },
+  { key:'CH3F',   display:'CH3F',    name:'フルオロメタン', skel:'C,F|0-1', note:'メタンの水素1個が、フッ素に入れかわった形だよ。' },
+  { key:'CF4',    display:'CF4',     name:'四フッ化炭素',   skel:'C,F,F,F,F|0-1,0-2,0-3,0-4', note:'炭素の4本の手に、フッ素が4個つながったよ。とても安定な気体だよ。' },
+  { key:'CS2',    display:'CS2',     name:'二硫化炭素',     skel:'C,S,S|0=1,0=2', note:'炭素が、2個の硫黄と二重結合でつながったよ。二酸化炭素とにたつなぎ方だよ。' },
+  { key:'CH4S',   display:'CH3SH',   name:'メタンチオール', skel:'C,S|0-1', note:'メタノールの O が S に入れかわった形。とてもくさいにおいがするよ。' },
+  { key:'H4N2',   display:'N2H4',    name:'ヒドラジン',     skel:'N,N|0-1', note:'窒素どうしがつながったよ。ロケットの燃料に使われることがあるよ。' },
+  { key:'CH5N',   display:'CH3NH2',  name:'メチルアミン',   skel:'C,N|0-1', note:'アンモニアの水素1個が、CH₃に入れかわった形だよ。' },
+  { key:'H3NO',   display:'NH2OH',   name:'ヒドロキシルアミン', skel:'N,O|0-1', note:'窒素と酸素がつながったよ。薬品の原料に使われるよ。' },
+  { key:'ClHO',   display:'HClO',    name:'次亜塩素酸',     skel:'O,Cl|0-1', note:'H–O–Cl の順につながったよ。消毒に使われるなかまだよ。' },
+  { key:'ClH2N',  display:'NH2Cl',   name:'クロラミン',     skel:'N,Cl|0-1', note:'アンモニアの水素1個が塩素に入れかわった形。プールの塩素くさいにおいのもとの1つだよ。' },
+  { key:'Cl3N',   display:'NCl3',    name:'三塩化窒素',     skel:'N,Cl,Cl,Cl|0-1,0-2,0-3', note:'窒素の3本の手に塩素がつながったよ。とても不安定で、爆発しやすい物質だよ。' },
+  { key:'F3N',    display:'NF3',     name:'三フッ化窒素',   skel:'N,F,F,F|0-1,0-2,0-3', note:'窒素の3本の手にフッ素がつながったよ。半導体をつくる工場で使われるよ。' },
+  { key:'F2O',    display:'OF2',     name:'二フッ化酸素',   skel:'O,F,F|0-1,0-2', note:'酸素の2本の手にフッ素がつながったよ。とても反応しやすい気体だよ。' },
+  { key:'Cl2O',   display:'Cl2O',    name:'一酸化二塩素',   skel:'O,Cl,Cl|0-1,0-2', note:'酸素の2本の手に塩素がつながったよ。' },
+  { key:'Cl2S',   display:'SCl2',    name:'二塩化硫黄',     skel:'S,Cl,Cl|0-1,0-2', note:'硫黄の2本の手に塩素がつながったよ。赤い色の液体だよ。' },
+  { key:'CCl2O',  display:'COCl2',   name:'ホスゲン',       skel:'C,O,Cl,Cl|0=1,0-2,0-3', note:'炭素に、酸素(二重結合)と塩素2個がつながったよ。とても毒の強い気体だよ。' },
+  { key:'CH2O2',  display:'HCOOH',   name:'ギ酸',           skel:'C,O,O|0=1,0-2', note:'アリがもっている酸だよ。名前も、アリを意味する言葉から来ているよ。' },
+  { key:'CH4N2O', display:'CH4N2O',  name:'尿素',           skel:'C,O,N,N|0=1,0-2,0-3', note:'炭素に、酸素(二重結合)と窒素2個がつながったよ。肥料にも使われるよ。' },
+  { key:'C2H4O',  display:'CH3CHO',  name:'アセトアルデヒド', skel:'C,C,O|0-1,1=2', note:'お酒を飲んだあと、体の中でエタノールから作られる物質だよ。' },
+  { key:'C2H4O2', display:'CH3COOH', name:'酢酸',           skel:'C,C,O,O|0-1,1=2,1-3', note:'お酢のすっぱさのもとだよ。' },
+  { key:'C2H6O2', display:'C2H6O2',  name:'エチレングリコール', skel:'C,C,O,O|0-1,0-2,1-3', note:'炭素2個に、O–H が1つずつついたよ。車の不凍液に使われるよ。' },
+  { key:'C2H5Cl', display:'C2H5Cl',  name:'クロロエタン',   skel:'C,C,Cl|0-1,0-2', note:'エタンの水素1個が、塩素に入れかわった形だよ。' },
+  { key:'C2H3Cl', display:'C2H3Cl',  name:'塩化ビニル',     skel:'C,C,Cl|0=1,0-2', note:'塩ビ(ポリ塩化ビニル)というプラスチックの原料だよ。' },
+  { key:'C2H3N',  display:'CH3CN',   name:'アセトニトリル', skel:'C,C,N|0-1,1#2', note:'炭素と窒素が三重結合でつながったよ。薬品をとかす液体として使われるよ。' },
+  { key:'C3H8',   display:'C3H8',    name:'プロパン',       skel:'C,C,C|0-1,1-2', note:'炭素3個が一列につながったよ。ガスボンベの燃料に使われるよ。' },
+  { key:'C3H6',   display:'C3H6',    name:'プロペン(プロピレン)', skel:'C,C,C|0-1,1=2', note:'炭素3個のうち、1か所が二重結合だよ。プラスチック(ポリプロピレン)の原料だよ。' },
+  { key:'C3H6',   display:'C3H6',    name:'シクロプロパン', skel:'C,C,C|0-1,1-2,2-0', note:'炭素3個が輪になったよ。プロペンと同じ材料で、つなぎ方がちがう分子だよ。' },
+  { key:'C3H6O',  display:'CH3COCH3', name:'アセトン',      skel:'C,C,C,O|0-1,1-2,1=3', note:'マニキュアを落とす液(除光液)に使われるよ。' },
+  { key:'C4H10',  display:'C4H10',   name:'ブタン',         skel:'C,C,C,C|0-1,1-2,2-3', note:'炭素4個が一列につながったよ。ライターの燃料に使われるよ。' },
+  { key:'C4H10',  display:'C4H10',   name:'イソブタン',     skel:'C,C,C,C|0-1,1-2,1-3', note:'炭素4個が枝分かれしてつながったよ。ブタンと同じ材料で、形がちがう分子だよ。' },
+  { key:'C6H6',   display:'C6H6',    name:'ベンゼン',       skel:'C,C,C,C,C,C|0=1,1-2,2=3,3-4,4=5,5-0', note:'炭素6個の輪(ベンゼン環)。本当は6本の結合はみんな同じで、二重結合と単結合の中間なんだ。' },
+  { key:'C6H12',  display:'C6H12',   name:'シクロヘキサン', skel:'C,C,C,C,C,C|0-1,1-2,2-3,3-4,4-5,5-0', note:'炭素6個が、単結合で輪になったよ。' },
+];
+
+const CHALLENGES = [
+  { key:'H2',   hint:'Hの手は1本。H と H の手をつなごう。' },
+  { key:'ClH',  hint:'H も Cl も、手は1本ずつだよ。' },
+  { key:'H2O',  hint:'Oの手は2本。それぞれに H をつなごう。' },
+  { key:'H3N',  hint:'Nの手は3本。全部に H をつなごう。' },
+  { key:'CH4',  hint:'Cの手は4本。全部に H をつなごう。' },
+  { key:'CO2',  hint:'同じ相手にもう一度つなぐと二重結合。C の両側を O と二重結合に。' },
+  { key:'O2',   hint:'O と O を、2回つないでみよう(二重結合)。' },
+  { key:'N2',   hint:'N と N を、3回つないでみよう(三重結合)。' },
+  { key:'C2H4', hint:'C と C を二重結合に。のこりの手に H をつなごう。' },
+  { key:'CHN',  hint:'C と N を三重結合に。C ののこり1本に H を。' },
+  { key:'CH4O', hint:'C–O–H の順。C ののこりの3本にも H をつなごう。' },
+];
+
+/* 難関パズル
+   build: 名前の分子をつくる / mystery: 材料だけ。図鑑の分子を1つ / isomers: 同じ材料の分子を全部 / multi: 材料を使い切って count 個
+   limit: 手数の上限(こえたら失敗) */
+const PUZZLES = [
+  { id:'acetic',   type:'build',   mats:'C2H4O2', targets:['酢酸'],    hints:['まず C と C を1本でつなごう。','片方の C には H を3個。もう片方の C には O を2個つけるよ。','O の1個は C と二重結合(2回つなぐ)。もう1個は C と1本でつないで、その O に H をつけよう。'] },
+  { id:'urea',     type:'build',   mats:'CH4N2O', targets:['尿素'],    hints:['C をまん中におこう。C の手は4本だよ。','C と O を二重結合に(2回つなぐ)。これで C の手は残り2本。','C の残り2本に N を1個ずつ。N の残りの手(2本ずつ)に H をつけよう。'] },
+  { id:'m-cocl2',  type:'mystery', mats:'CCl2O',                        hints:['Cl の手は1本だけ。Cl どうしをつなぐと、もうほかとつながれないよ。','C をまん中にして、Cl を2個つなごう。','C の残りの手は2本、O の手も2本。C と O を二重結合にしよう。'] },
+  { id:'i-c2h6o',  type:'isomers', mats:'C2H6O',                        hints:['1つ目:C–C–O の順につないで、空いた手に H を全部つけよう。','2つ目:O を C と C のあいだにはさもう。C–O–C の形だよ。','C–O–C のときは、O に H はつかないよ。C 1個に H が3個ずつ。'] },
+  { id:'m-c2h3n',  type:'mystery', mats:'C2H3N',                        hints:['H は3個。全部同じ C につけてみよう。','C と C を1本でつなぎ、片方の C に H を3個。','もう片方の C と N を三重結合に(3回つなぐ)。'] },
+  { id:'acetone',  type:'build',   mats:'C3H6O',  targets:['アセトン'], hints:['C を3個、一列につなごう:C–C–C','まん中の C と O を二重結合に。','はしの C 2個に、H を3個ずつつけよう。'] },
+  { id:'i-c3h6',   type:'isomers', mats:'C3H6',                         hints:['H が6個だと、C の手が余る。二重結合か「輪」が必要だよ。','1つ目:C–C=C のように、1か所だけ二重結合。H は左から 3個・1個・2個。','2つ目:C 3個を三角形の輪にしよう。C 1個に H が2個ずつ。'] },
+  { id:'u-ch4o2',  type:'multi',   mats:'CH4O2',  count:2,              hints:['分子を2つにわけるよ。O どうしだけで1つの分子をつくってみると…?','O と O を二重結合にすると酸素 O₂。残りは C 1個と H 4個。','C に H を4個つけるとメタン CH₄。ほかに「水 H₂O + ホルムアルデヒド HCHO」なども正解だよ。'] },
+  { id:'m-c2h3cl', type:'mystery', mats:'C2H3Cl',                       hints:['Cl は H と同じで手が1本。H と同じように C につけよう。','C と C をつなぎ、Cl と H(合わせて4個)を、C 1個に2個ずつつける。','C どうしの手が1本ずつ余るね。C と C を二重結合にしよう。'] },
+  { id:'i-c4h10',  type:'isomers', mats:'C4H10',  limit:32,             hints:['H は最後。まず C 4個の骨組みだけをつくろう。','1つ目:C–C–C–C と一列に。そのあと空いた手に H を全部。','2つ目:C 1個をまん中にして、ほかの C 3個をそこにつなぐ(枝分かれ)。'] },
+  { id:'u-c2h4o2', type:'multi',   mats:'C2H4O2', count:2, limit:12,    hints:['上限12手。むだなく2つの分子にわけよう。','C 1個と O 2個で二酸化炭素 O=C=O(4手)。','残りの C と H 4個でメタン CH₄(4手)。ほかに「エチレン C₂H₄ + 酸素 O₂」なども正解だよ。'] },
+  { id:'boss',     type:'build',   mats:'C6H6',   targets:['ベンゼン'], limit:19, boss:true, hints:['H は C 1個に1個ずつ。まず C 6個を輪につなごう(6手)。','輪ができたら、二重結合を1つおきに3か所つくろう。となりどうしを両方二重にはできないよ。','最後に、C 1個に H を1個ずつ。H を先につけすぎると、二重結合がつくれなくなるよ。'] },
+];
+const PZ_TYPE = { build:'名前あて', mystery:'なぞの材料', isomers:'ふたご探し', multi:'使い切り' };
+const PZ_LIFE = 3;
+
+/* 対戦の CPU。step: 1手にかかる時間(ミリ秒)の範囲 / miss: ミスする確率 / pool: お題 */
+const FOES = [
+  { id:'beta',  glyph:'β', name:'見習いロボ ベータ', lv:1, color:'#34d399', step:[2300, 3300], miss:.18,
+    pool:['水','アンモニア','メタン','二酸化炭素','エチレン','シアン化水素','メタノール','過酸化水素','ホルムアルデヒド'],
+    lines:{ start:'よ、よろしくおねがいします…!', near:'あっ、もうすぐできちゃう…!', taunt:'いまの、手の数がちがったよ?', hurt:'うわぁっ!', win:'か、勝てた…!', lose:'うう…つよいなあ。' } },
+  { id:'gamma', glyph:'γ', name:'分子職人 ガンマ', lv:2, color:'#22d3ee', step:[1500, 2200], miss:.1,
+    pool:['エタノール','ジメチルエーテル','アセトアルデヒド','ギ酸','塩化ビニル','アセトニトリル','ヒドラジン','メチルアミン','プロパン'],
+    lines:{ start:'職人の手さばき、見せてやろう。', near:'あと少しで仕上がりだ。', taunt:'あわてると、手がからまるぞ。', hurt:'ぐっ…やるな。', win:'まだまだ修行が足りないな。', lose:'見事だ。弟子入りしたいくらいだ。' } },
+  { id:'omega', glyph:'Ω', name:'原子価マスター オメガ', lv:3, color:'#e879f9', step:[950, 1350], miss:.04,
+    pool:['酢酸','尿素','アセトン','プロペン(プロピレン)','シクロプロパン','ホスゲン','エチレングリコール','ブタン','イソブタン','アセトニトリル'],
+    lines:{ start:'…原子の手は、うそをつかない。', near:'終わりだ。', taunt:'その結合は、この世に存在しない。', hurt:'……ほう。', win:'計算どおりだ。', lose:'…みとめよう。きみは本物だ。' } },
+];
+const BT_HP = 100;
+
+const GLOSSARY = {
+  '原子価':   '原子がもっている"手"の数のこと。ほかの原子と、何本の手でつながれるかを表すよ。',
+  '価電子':   '原子のいちばん外側にある電子のこと。手の数は、この数から決まるよ。',
+  '結合':     '原子どうしが手をつないで、くっついていること。図では、線1本が手1組だよ。',
+  '分子':     'いくつかの原子が手をつないでできた、ひとまとまりのつぶ。水やアンモニアなどだよ。',
+  '二重結合': '同じ相手と、手を2本ずつ使ってつながること。線を2本で書くよ。',
+  '三重結合': '同じ相手と、手を3本ずつ使ってつながること。線を3本で書くよ。',
+  '電子':     '原子の中にある、マイナスの電気をもった、とても小さなつぶ。',
+  'オクテット': 'まわりの電子が8個そろって、落ち着いた状態のこと。"8"という意味のことばから来ているよ。',
+};
+
+/* =========================================================
+   判定ロジック(描画から分離した純粋関数)
+   mol = { atoms:[{id,element,x,y}], bonds:[{a,b,order}], nextId }
+   ========================================================= */
+const valenceLogic = (() => {
+  const BOND_CHAR = { 1:'-', 2:'=', 3:'#' };
+  const CHAR_ORDER = { '-':1, '=':2, '#':3 };
+
+  const valence = atom => ELEMENTS[atom.element].valence;
+  const atomById = (mol, id) => mol.atoms.find(a => a.id === id);
+  const findBond = (mol, a, b) => mol.bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+
+  function usedHands(mol, atom){
+    let s = 0;
+    for (const b of mol.bonds) if (b.a === atom.id || b.b === atom.id) s += b.order;
+    return s;
+  }
+  function freeHands(mol, atom){ return valence(atom) - usedHands(mol, atom); }
+
+  function fullMessage(atom){
+    const v = valence(atom);
+    return v === 1 ? `${atom.element}の手は1本だけだよ。もうつないでいるね`
+                   : `${atom.element}の手は${v}本。もう全部つないでいるよ`;
+  }
+
+  function canBond(mol, aId, bId){
+    if (aId === bId) return { ok:false, reason:'self', atomId:aId, message:'自分自身とは手をつなげないよ' };
+    const a = atomById(mol, aId), b = atomById(mol, bId);
+    if (!a || !b) return { ok:false, reason:'missing', message:'原子が見つからないよ' };
+    for (const x of [a, b]) {
+      if (freeHands(mol, x) <= 0) return { ok:false, reason:'full', atomId:x.id, message:fullMessage(x) };
+    }
+    const ex = findBond(mol, aId, bId);
+    if (ex && ex.order >= 3) return { ok:false, reason:'max', message:'同じ相手とは3本(三重結合)までだよ' };
+    // つないだあとの分子が、図鑑のどれかの分子の「とちゅう」になっているか
+    const m = clone(mol);
+    const mb = findBond(m, aId, bId);
+    if (mb) mb.order++; else m.bonds.push({ a:aId, b:bId, order:1 });
+    if (!canBecomeKnown(componentOf(m, aId))) {
+      return { ok:false, reason:'unknown', message:'このつなぎ方だと、図鑑にある分子にならないよ' };
+    }
+    return { ok:true };
+  }
+
+  function clone(mol){
+    return { atoms: mol.atoms.map(a => ({...a})), bonds: mol.bonds.map(b => ({...b})), nextId: mol.nextId };
+  }
+  function addAtom(mol, element, x, y){
+    const m = clone(mol);
+    const id = m.nextId++;
+    m.atoms.push({ id, element, x, y });
+    return { mol:m, id };
+  }
+  function addBond(mol, aId, bId){
+    const c = canBond(mol, aId, bId);
+    if (!c.ok) return { ...c, mol };
+    const m = clone(mol);
+    const ex = findBond(m, aId, bId);
+    if (ex) ex.order++; else m.bonds.push({ a:aId, b:bId, order:1 });
+    return { ok:true, mol:m, order: ex ? ex.order : 1 };
+  }
+  function reduceBond(mol, aId, bId){
+    const m = clone(mol);
+    const ex = findBond(m, aId, bId);
+    if (!ex) return { mol, order:0 };
+    ex.order--;
+    if (ex.order <= 0) m.bonds = m.bonds.filter(b => b !== ex);
+    return { mol:m, order: Math.max(0, ex.order) };
+  }
+  function removeAtom(mol, id){
+    const m = clone(mol);
+    m.atoms = m.atoms.filter(a => a.id !== id);
+    m.bonds = m.bonds.filter(b => b.a !== id && b.b !== id);
+    return m;
+  }
+
+  function components(mol){
+    const adj = new Map(mol.atoms.map(a => [a.id, []]));
+    for (const b of mol.bonds) { adj.get(b.a).push(b.b); adj.get(b.b).push(b.a); }
+    const seen = new Set(), out = [];
+    for (const a of mol.atoms) {
+      if (seen.has(a.id)) continue;
+      const ids = new Set(), stack = [a.id];
+      seen.add(a.id);
+      while (stack.length) {
+        const id = stack.pop(); ids.add(id);
+        for (const n of adj.get(id)) if (!seen.has(n)) { seen.add(n); stack.push(n); }
+      }
+      out.push({ atoms: mol.atoms.filter(x => ids.has(x.id)), bonds: mol.bonds.filter(b => ids.has(b.a)) });
+    }
+    return out;
+  }
+  function componentOf(mol, id){ return components(mol).find(c => c.atoms.some(a => a.id === id)); }
+
+  function isComplete(comp){ return comp.atoms.length > 0 && comp.atoms.every(a => freeHands(comp, a) === 0); }
+
+  function elementCounts(comp){
+    const c = {};
+    for (const a of comp.atoms) c[a.element] = (c[a.element] || 0) + 1;
+    return c;
+  }
+  function parseCounts(formula){
+    const c = {};
+    for (const m of formula.matchAll(/([A-Z][a-z]?)(\d*)/g)) c[m[1]] = (c[m[1]] || 0) + (m[2] ? +m[2] : 1);
+    return c;
+  }
+  function hillFromCounts(counts){
+    const els = Object.keys(counts);
+    let order;
+    if (counts.C) {
+      order = ['C'];
+      if (counts.H) order.push('H');
+      order = order.concat(els.filter(e => e !== 'C' && e !== 'H').sort());
+    } else {
+      order = els.sort();
+    }
+    return order.map(e => e + (counts[e] > 1 ? counts[e] : '')).join('');
+  }
+  function molecularFormula(comp){ return hillFromCounts(elementCounts(comp)); }
+
+  function bondLabel(e1, e2, order){ const [p, q] = [e1, e2].sort(); return p + BOND_CHAR[order] + q; }
+  function bondSignature(comp){
+    const el = new Map(comp.atoms.map(a => [a.id, a.element]));
+    return comp.bonds.map(b => bondLabel(el.get(b.a), el.get(b.b), b.order)).sort().join(',');
+  }
+  function normalizeSignature(list){
+    return list.map(s => {
+      const m = s.match(/^([A-Z][a-z]?)([-=#])([A-Z][a-z]?)$/);
+      return bondLabel(m[1], m[3], CHAR_ORDER[m[2]]);
+    }).sort().join(',');
+  }
+
+  // 骨組み「C,O|0=1」から、H をおぎなった分子のグラフを作る
+  function buildGraph(skel){
+    const [as, bs] = skel.split('|');
+    const g = { atoms: as.split(',').map((e, i) => ({ id:i, element:e })), bonds: [] };
+    for (const s of (bs ? bs.split(',') : [])) {
+      const m = s.match(/^(\d+)([-=#])(\d+)$/);
+      g.bonds.push({ a:+m[1], b:+m[3], order:CHAR_ORDER[m[2]] });
+    }
+    for (const at of g.atoms.slice()) {
+      if (at.element === 'H') continue;
+      for (let f = freeHands(g, at); f > 0; f--) {
+        const id = g.atoms.length;
+        g.atoms.push({ id, element:'H' });
+        g.bonds.push({ a:at.id, b:id, order:1 });
+      }
+    }
+    const n = g.atoms.length;
+    g.ord = Array.from({ length:n }, () => new Array(n).fill(0));
+    g.adj = Array.from({ length:n }, () => []);
+    for (const b of g.bonds) { g.ord[b.a][b.b] = g.ord[b.b][b.a] = b.order; g.adj[b.a].push(b.b); g.adj[b.b].push(b.a); }
+    g.counts = elementCounts(g);
+    return g;
+  }
+
+  const DICT = MOLECULES.map(d => {
+    const graph = buildGraph(d.skel);
+    const el = graph.atoms.map(a => a.element);
+    return { ...d, graph, bonds: graph.bonds.map(b => bondLabel(el[b.a], el[b.b], b.order)), sig: bondSignature(graph) };
+  });
+
+  // comp(つながった1かたまり)を、分子 M の中に当てはめられるか。
+  // 原子の種類が同じで、comp の結合は M の同じ場所の結合以下の本数であること。
+  function embeds(comp, M){
+    const n = comp.atoms.length;
+    if (n > M.atoms.length) return false;
+    const pc = elementCounts(comp);
+    for (const e in pc) if ((M.counts[e] || 0) < pc[e]) return false;
+    const idx = new Map(comp.atoms.map((a, i) => [a.id, i]));
+    const padj = Array.from({ length:n }, () => []);
+    for (const b of comp.bonds) { const i = idx.get(b.a), j = idx.get(b.b); padj[i].push([j, b.order]); padj[j].push([i, b.order]); }
+    const order = [], seen = new Array(n).fill(false);
+    for (let s = 0; s < n; s++) {
+      if (seen[s]) continue;
+      seen[s] = true; const q = [s];
+      while (q.length) { const i = q.shift(); order.push(i); for (const [j] of padj[i]) if (!seen[j]) { seen[j] = true; q.push(j); } }
+    }
+    const map = new Array(n).fill(-1), used = new Array(M.atoms.length).fill(false);
+    const all = M.atoms.map((_, x) => x);
+    const rec = k => {
+      if (k === n) return true;
+      const i = order[k];
+      const anchor = padj[i].find(([j]) => map[j] >= 0);
+      for (const x of anchor ? M.adj[map[anchor[0]]] : all) {
+        if (used[x] || M.atoms[x].element !== comp.atoms[i].element) continue;
+        if (padj[i].some(([j, o]) => map[j] >= 0 && M.ord[x][map[j]] < o)) continue;
+        map[i] = x; used[x] = true;
+        if (rec(k + 1)) return true;
+        map[i] = -1; used[x] = false;
+      }
+      return false;
+    };
+    return rec(0);
+  }
+  function canBecomeKnown(comp){ return DICT.some(d => embeds(comp, d.graph)); }
+
+  function lookup(comp){
+    if (!isComplete(comp)) return null;
+    const key = molecularFormula(comp), sig = bondSignature(comp);
+    return DICT.find(d => d.key === key && d.sig === sig && embeds(comp, d.graph)) || null;
+  }
+  function displayFormula(comp){
+    const d = lookup(comp);
+    return d ? d.display : molecularFormula(comp);
+  }
+  function formulaOf(mol){ return components(mol).map(displayFormula).join(' + '); }
+  function entryByKey(key){ return DICT.find(d => d.key === key); }
+
+  function checkChallenge(mol, target){
+    if (!mol.atoms.length) return { ok:false, message:'まずは原子を置いてみよう' };
+    const have = elementCounts(mol), need = parseCounts(target.display);
+    const els = [...new Set([...Object.keys(have), ...Object.keys(need)])];
+    for (const e of els) {
+      const h = have[e] || 0, n = need[e] || 0;
+      if (h > n) {
+        return { ok:false, message: n === 0
+          ? `このお題では ${e} は使わないよ。${e}を外してみよう`
+          : `原子が${h - n}つ多いみたい。${e}を${h - n}つ外してみよう` };
+      }
+    }
+    for (const e of els) {
+      const h = have[e] || 0, n = need[e] || 0;
+      if (n > h) return { ok:false, message:`${e}があと${n - h}つ足りないよ。パレットから置いてみよう` };
+    }
+    const comps = components(mol);
+    if (comps.length > 1) return { ok:false, message:'材料はそろったね!全部の原子を、手でつないで1つにしよう' };
+    const comp = comps[0];
+    if (!isComplete(comp)) {
+      let worst = null, wf = 0;
+      for (const a of comp.atoms) { const f = freeHands(comp, a); if (f > wf) { wf = f; worst = a; } }
+      let msg = `${worst.element}の手があと${wf}本あまってるよ`;
+      const pair = comp.bonds.some(b => freeHands(comp, atomById(comp, b.a)) > 0 && freeHands(comp, atomById(comp, b.b)) > 0);
+      if (pair) msg += '。同じ相手にもう一度つなぐと、二重結合になるよ';
+      return { ok:false, message: msg };
+    }
+    if (bondSignature(comp) !== target.sig || lookup(comp) !== target) return { ok:false, message:'材料は合ってる!つなぎ方をもう一度見てみよう' };
+    return { ok:true, message:'せいかい!' };
+  }
+
+  // 難関パズルの判定。found: ふたご探しで見つけ済みの名前
+  function checkPuzzle(mol, P, found){
+    const need = parseCounts(P.mats), have = elementCounts(mol);
+    for (const e of new Set([...Object.keys(need), ...Object.keys(have)])) {
+      if ((have[e] || 0) !== (need[e] || 0)) return { ok:false, reason:'mats' };
+    }
+    const comps = components(mol);
+    if (!comps.every(isComplete)) return { ok:false, reason:'open' };
+    const entries = comps.map(lookup);
+    if (entries.some(d => !d)) return { ok:false, reason:'unknown' };
+    const count = P.count || 1;
+    if (comps.length !== count) return { ok:false, reason:'count', n:comps.length, entries };
+    if (P.targets && entries.map(d => d.name).sort().join() !== P.targets.slice().sort().join()) return { ok:false, reason:'target', entries };
+    if (P.type === 'isomers' && (found || []).includes(entries[0].name)) return { ok:false, reason:'dup', entries };
+    return { ok:true, entries };
+  }
+  function puzzleIsomers(P){ const key = hillFromCounts(parseCounts(P.mats)); return DICT.filter(d => d.key === key); }
+  // 最短手数:手を全部つなぐと、結合の本数の合計は(手の合計)÷2
+  function puzzlePar(P){
+    const c = parseCounts(P.mats);
+    let hands = 0; for (const e in c) hands += ELEMENTS[e].valence * c[e];
+    return hands / 2 * (P.type === 'isomers' ? puzzleIsomers(P).length : 1);
+  }
+
+  // CPU が組み立てる順番:骨組み(H 以外どうし)が先、H は後
+  function cpuPlan(d){
+    const g = d.graph, el = i => g.atoms[i].element, isH = b => el(b.a) === 'H' || el(b.b) === 'H';
+    const steps = [];
+    for (const b of [...g.bonds].sort((x, y) => isH(x) - isH(y))) {
+      for (let k = 1; k <= b.order; k++) steps.push({ a:b.a, b:b.b, k, label:el(b.a) + ' ' + ['', '–', '=', '≡'][k] + ' ' + el(b.b) });
+    }
+    return steps;
+  }
+  function battleDamage(d){ return 12 + 3 * cpuPlan(d).length; }
+
+  return { cpuPlan, battleDamage, checkPuzzle, puzzleIsomers, puzzlePar, ELEMENTS, DICT, buildGraph, embeds, canBecomeKnown, componentOf, valence, atomById, findBond, usedHands, freeHands, canBond, clone, addAtom, addBond,
+    reduceBond, removeAtom, components, isComplete, elementCounts, parseCounts, hillFromCounts, molecularFormula,
+    bondSignature, normalizeSignature, lookup, displayFormula, formulaOf, entryByKey, checkChallenge };
+})();
+window.valenceLogic = valenceLogic;
+
+/* =========================================================
+   小さな道具
+   ========================================================= */
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+function svgEl(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const subHTML = f => esc(f).replace(/(\d+)/g, '<sub>$1</sub>');
+const subUni = f => f.replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[d]);
+function mix(hex, to, t){
+  const n = parseInt(hex.slice(1), 16), m = parseInt(to.slice(1), 16);
+  const c = [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - t) + ((m >> s) & 255) * t));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  KEY:'genshika-sim:v1',
+  load(){ try { return JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { return {}; } },
+  save(data){ try { localStorage.setItem(this.KEY, JSON.stringify(data)); } catch (e) { /* 保存できない環境でも続ける */ } },
+};
+function announce(text){ const a = $('announcer'); a.textContent = ''; setTimeout(() => { a.textContent = text; }, 30); }
+
+/* =========================================================
+   アプリの状態
+   ========================================================= */
+const L = valenceLogic;
+function newWorld(){ return { mol:{ atoms:[], bonds:[], nextId:1 }, history:[], completeKeys:new Set(), vel:new Map() }; }
+const saved = store.load();
+const app = {
+  mode:'free',
+  worlds:{ free:newWorld(), challenge:newWorld(), puzzle:newWorld(), battle:newWorld() },
+  get w(){ return this.worlds[this.mode === 'learn' ? 'free' : this.mode]; },
+  selected:null,
+  chIndex: Math.min(CHALLENGES.length - 1, Math.max(0, saved.ch | 0)),
+  stars: new Set(Array.isArray(saved.stars) ? saved.stars : []),
+  guideDone: !!saved.guideDone,
+  pzIndex: Math.min(PUZZLES.length - 1, Math.max(0, saved.pzIndex | 0)),
+  pzBest: (saved.pzBest && typeof saved.pzBest === 'object') ? saved.pzBest : {},
+  pz: null,
+  bt: null,
+  btWins: (saved.btWins && typeof saved.btWins === 'object') ? saved.btWins : {},
+  sound: saved.sound !== false,
+  chSolved:false,
+  msgKey:null,
+  W:600, H:400, Z:1,
+};
+function persist(){ store.save({ stars:[...app.stars], ch:app.chIndex, guideDone:app.guideDone, pzIndex:app.pzIndex, pzBest:app.pzBest, btWins:app.btWins, sound:app.sound }); }
+
+const board = $('board'), stage = $('stage');
+const ly = { bonds:$('lyBonds'), atoms:$('lyAtoms'), tips:$('lyTips'), labels:$('lyLabels'), guide:$('lyGuide'), drag:$('lyDrag'), fx:$('lyFx'), fx0:$('lyFx0') };
+
+/* ---------- SVG defs ---------- */
+(function buildDefs(){
+  const defs = $('defs');
+  for (const [sym, E] of Object.entries(ELEMENTS)) {
+    const g = svgEl('radialGradient', { id:'g-' + sym, cx:'38%', cy:'32%', r:'72%', fx:'32%', fy:'26%' }, defs);
+    svgEl('stop', { offset:'0', 'stop-color':mix(E.color, '#ffffff', .55) }, g);
+    svgEl('stop', { offset:'.55', 'stop-color':E.color }, g);
+    svgEl('stop', { offset:'1', 'stop-color':mix(E.color, '#000000', .5) }, g);
+  }
+  const fg = svgEl('radialGradient', { id:'fx-glow' }, defs);
+  svgEl('stop', { offset:'0', 'stop-color':'#34d399', 'stop-opacity':'.45' }, fg);
+  svgEl('stop', { offset:'.55', 'stop-color':'#22d3ee', 'stop-opacity':'.18' }, fg);
+  svgEl('stop', { offset:'1', 'stop-color':'#22d3ee', 'stop-opacity':'0' }, fg);
+})();
+
+/* =========================================================
+   描画
+   ========================================================= */
+let atomEls = new Map(), bondEls = [], tipEls = [], renderedWorld = null;
+const OFFSETS = { 1:[0], 2:[-4.5, 4.5], 3:[-8, 0, 8] };
+const DEFAULT_START = { 1:0, 2:0, 3:-90, 4:-90 };
+
+// 空いている手の向き:結合の向きのすき間に、均等に並べる
+function freeHandAngles(occ, n, v){
+  if (!n) return [];
+  if (!occ.length) return Array.from({ length:n }, (_, i) => DEFAULT_START[v] + i * 360 / v);
+  const o = occ.map(a => (a % 360 + 360) % 360).sort((a, b) => a - b);
+  const gaps = o.map((a, i) => ({ start:a, size: i === o.length - 1 ? o[0] + 360 - a : o[i + 1] - a, k:0 }));
+  for (let i = 0; i < n; i++) {
+    let best = gaps[0];
+    for (const g of gaps) if (g.size / (g.k + 1) > best.size / (best.k + 1)) best = g;
+    best.k++;
+  }
+  const out = [];
+  for (const g of gaps) for (let i = 1; i <= g.k; i++) out.push(g.start + g.size * i / (g.k + 1));
+  return out;
+}
+
+function completeAtomIds(mol){
+  const ids = new Set();
+  for (const c of L.components(mol)) if (c.atoms.length > 1 && L.isComplete(c)) c.atoms.forEach(a => ids.add(a.id));
+  return ids;
+}
+
+function renderStructure(){
+  const mol = app.w.mol;
+  ly.bonds.textContent = ''; ly.atoms.textContent = ''; ly.tips.textContent = ''; ly.labels.textContent = '';
+  atomEls = new Map(); bondEls = []; tipEls = [];
+  renderedWorld = app.w;
+  const done = completeAtomIds(mol);
+  const nbrs = new Map(mol.atoms.map(a => [a.id, []]));
+  for (const b of mol.bonds) { nbrs.get(b.a).push(b.b); nbrs.get(b.b).push(b.a); }
+
+  for (const b of mol.bonds) {
+    const g = svgEl('g', { class:'bond' + (done.has(b.a) ? ' complete' : ''), 'data-bond':`${b.a}-${b.b}` }, ly.bonds);
+    const glow = svgEl('line', { class:'bond-glow', 'stroke-width':8 + b.order * 6 }, g);
+    const lines = OFFSETS[b.order].map(() => svgEl('line', { class:'bond-line' }, g));
+    const hit = svgEl('line', { class:'bond-hit' }, g);
+    const title = svgEl('title', null, g);
+    title.textContent = ['', '単結合', '二重結合', '三重結合'][b.order] + '(タップで1本へらす)';
+    bondEls.push({ b, glow, lines, hit });
+    for (const end of [b.a, b.b]) OFFSETS[b.order].forEach((off, i) => {
+      tipEls.push({ b, end, off, el: svgEl('circle', { class:'tip-on', r:3.4 }, ly.tips) });
+    });
+  }
+
+  for (const a of mol.atoms) {
+    const E = ELEMENTS[a.element];
+    const free = L.freeHands(mol, a);
+    const outer = svgEl('g', { class:'atom' + (a.id === app.selected ? ' selected' : '') + (done.has(a.id) ? ' complete' : ''), 'data-atom':a.id }, ly.atoms);
+    const body = svgEl('g', { class:'body' }, outer);
+    svgEl('circle', { class:'sel-ring', r:E.r + 7 }, body);
+    const sphere = svgEl('circle', { class:'sphere', r:E.r, fill:`url(#g-${a.element})` }, body);
+    svgEl('ellipse', { class:'spec', cx:-E.r * .58, cy:-E.r * .42, rx:E.r * .2, ry:E.r * .12, transform:`rotate(-40 ${-E.r * .58} ${-E.r * .42})` }, body);
+    const t = svgEl('text', { class:'sym', y:(-E.r * .4).toFixed(1), 'font-size':Math.round(E.r * (a.element.length > 1 ? .56 : .66)), fill:E.text }, body);
+    t.textContent = a.element;
+    drawFace(body, E.r, a.id);
+    const hands = [];
+    for (let i = 0; i < free; i++) {
+      const h = svgEl('g', { class:'hand', 'data-hand':a.id }, body);
+      svgEl('line', { class:'hand-stick', x1:E.r - 3, y1:0, x2:E.r + 10, y2:0 }, h);
+      svgEl('circle', { class:'hand-tip', cx:E.r + 15, cy:0, r:6 }, h);
+      svgEl('circle', { class:'hand-hit', cx:E.r + 13, cy:0, r:22 }, h);
+      hands.push(h);
+    }
+    let badge = null;
+    if (free > 0) {
+      badge = svgEl('g', { class:'badge' }, ly.labels);
+      const txt = `あと${free}本`, w = 58;
+      svgEl('rect', { x:0, y:-11, width:w, height:22, rx:11 }, badge);
+      svgEl('text', { x:w / 2, y:1 }, badge).textContent = txt;
+    }
+    atomEls.set(a.id, { a, outer, body, sphere, hands, angles:[], badge, r:E.r, valence:E.valence, nbrs:nbrs.get(a.id) });
+  }
+  renderPositions();
+}
+
+// 原子の顔:ふつう(手があまっている)/にっこり(手が全部つながった)/あわて(つなげなかった)
+function drawFace(parent, r, seed){
+  const f = svgEl('g', { class:'face' }, parent);
+  const ex = r * .3, ey = r * .12, er = r * .18;
+  const n = svgEl('g', { class:'f-normal' }, f);
+  for (const s of [-1, 1]) {
+    const eye = svgEl('g', { class:'eye' }, n);
+    eye.style.animationDelay = (-((seed * 1.7 + (s > 0 ? .02 : 0)) % 5)).toFixed(2) + 's';
+    svgEl('circle', { class:'sclera', cx:s * ex, cy:ey, r:er }, eye);
+    svgEl('circle', { class:'pupil', cx:s * ex + r * .03, cy:ey + r * .03, r:er * .55 }, eye);
+    svgEl('circle', { class:'glint', cx:s * ex + r * .07, cy:ey - r * .03, r:er * .2 }, eye);
+  }
+  svgEl('path', { class:'mouth', d:`M${-r * .12} ${r * .5} Q0 ${r * .62} ${r * .12} ${r * .5}` }, n);
+  const h = svgEl('g', { class:'f-happy' }, f);
+  for (const s of [-1, 1]) {
+    svgEl('path', { class:'line', d:`M${s * ex - er} ${ey + er * .4} Q${s * ex} ${ey - er * 1.1} ${s * ex + er} ${ey + er * .4}` }, h);
+    svgEl('ellipse', { class:'cheek', cx:s * r * .58, cy:r * .4, rx:r * .14, ry:r * .08 }, h);
+  }
+  svgEl('path', { class:'smile', d:`M${-r * .24} ${r * .42} Q0 ${r * .82} ${r * .24} ${r * .42} Z` }, h);
+  const o = svgEl('g', { class:'f-oops' }, f);
+  for (const s of [-1, 1]) {
+    svgEl('path', { class:'line', d:`M${s * ex - s * er} ${ey - er * .8} L${s * ex + s * er * .7} ${ey} L${s * ex - s * er} ${ey + er * .8}` }, o);
+  }
+  svgEl('path', { class:'line', d:`M${-r * .2} ${r * .58} q${r * .1} ${-r * .12} ${r * .2} 0 t${r * .2} 0` }, o);
+  svgEl('path', { class:'sweat', d:`M${r * .72} ${-r * .2} q${r * .12} ${r * .2} 0 ${r * .26} q${-r * .12} ${-r * .06} 0 ${-r * .26} Z` }, o);
+}
+
+function renderPositions(){
+  if (renderedWorld !== app.w) return;
+  const mol = app.w.mol;
+  const pos = new Map(mol.atoms.map(a => [a.id, a]));
+  for (const ae of atomEls.values()) {
+    const a = ae.a;
+    ae.outer.setAttribute('transform', `translate(${a.x.toFixed(1)},${a.y.toFixed(1)})`);
+    if (ae.hands.length) {
+      const occ = ae.nbrs.map(n => { const b = pos.get(n); return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; });
+      ae.angles = freeHandAngles(occ, ae.hands.length, ae.valence);
+      ae.hands.forEach((h, i) => h.setAttribute('transform', `rotate(${ae.angles[i].toFixed(1)})`));
+    }
+    if (ae.badge) ae.badge.setAttribute('transform', `translate(${(a.x + ae.r * .5).toFixed(1)},${(a.y - ae.r - 17).toFixed(1)})`);
+  }
+  for (const be of bondEls) {
+    const A = pos.get(be.b.a), B = pos.get(be.b.b);
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+    const px = -dy / d, py = dx / d;
+    const set = (el, o) => { el.setAttribute('x1', A.x + px * o); el.setAttribute('y1', A.y + py * o); el.setAttribute('x2', B.x + px * o); el.setAttribute('y2', B.y + py * o); };
+    set(be.glow, 0); set(be.hit, 0);
+    be.lines.forEach((l, i) => set(l, OFFSETS[be.b.order][i]));
+  }
+  for (const te of tipEls) {
+    const A = pos.get(te.b.a), B = pos.get(te.b.b);
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d, uy = dy / d, px = -uy, py = ux;
+    const E = te.end === te.b.a ? A : B, s = te.end === te.b.a ? 1 : -1;
+    const r = ELEMENTS[E.element].r + 1;
+    te.el.setAttribute('cx', (E.x + s * ux * r + px * te.off).toFixed(1));
+    te.el.setAttribute('cy', (E.y + s * uy * r + py * te.off).toFixed(1));
+  }
+}
+
+function updateFormula(){
+  const mol = app.w.mol, el = $('formula');
+  if (!mol.atoms.length) { el.innerHTML = '<span class="empty">原子を置いてみよう</span>'; return; }
+  el.innerHTML = subHTML(L.formulaOf(mol));
+}
+
+function arcPath(r, a0, a1){
+  const rad = a => (a - 90) * Math.PI / 180;
+  const x0 = r * Math.cos(rad(a0)), y0 = r * Math.sin(rad(a0)), x1 = r * Math.cos(rad(a1)), y1 = r * Math.sin(rad(a1));
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function updateMeter(){
+  const ring = $('meterRing'); ring.textContent = '';
+  const a = app.selected != null ? L.atomById(app.w.mol, app.selected) : null;
+  const sym = $('meterSym'), txt = $('meterText');
+  if (!a) {
+    svgEl('circle', { class:'m-seg off', r:24, 'stroke-dasharray':'3 5' }, ring);
+    sym.textContent = '?';
+    txt.innerHTML = '原子を<br>タップしてね';
+    $('meter').setAttribute('aria-label', '原子価ものさし:原子をタップしてね');
+    return;
+  }
+  const v = ELEMENTS[a.element].valence, used = L.usedHands(app.w.mol, a);
+  if (v === 1) svgEl('circle', { class:'m-seg ' + (used ? 'on' : 'off'), r:24 }, ring);
+  else for (let i = 0; i < v; i++) {
+    const span = 360 / v, gap = 18;
+    svgEl('path', { class:'m-seg ' + (i < used ? 'on' : 'off'), d:arcPath(24, i * span + gap / 2, (i + 1) * span - gap / 2) }, ring);
+  }
+  sym.textContent = a.element;
+  sym.setAttribute('font-size', a.element.length > 1 ? 15 : 17);
+  txt.innerHTML = `つながっている手<b>${used} / ${v}</b>${ELEMENTS[a.element].name}`;
+  $('meter').setAttribute('aria-label', `${ELEMENTS[a.element].name}:つながっている手 ${used} / ${v}`);
+}
+function updateUndo(){ $('undoBtn').disabled = !app.w.history.length; }
+
+function select(id){
+  if (app.selected === id) return;
+  const prev = atomEls.get(app.selected); if (prev) prev.outer.classList.remove('selected');
+  app.selected = id;
+  const cur = atomEls.get(id); if (cur) cur.outer.classList.add('selected');
+  updateMeter();
+}
+
+/* ---------- メッセージ・吹き出し ---------- */
+function showMsg(html, key){
+  const m = $('msg');
+  $('msgBody').innerHTML = html;
+  m.hidden = false;
+  m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop');
+  app.msgKey = key || null;
+}
+function hideMsg(){ $('msg').hidden = true; app.msgKey = null; }
+
+function showTip(x, y, text, kind){
+  const t = document.createElement('div');
+  t.className = 'tip' + (kind === 'good' ? ' good' : '');
+  t.textContent = text;
+  stage.appendChild(t);
+  const w = t.offsetWidth;
+  x *= app.Z; y *= app.Z;
+  t.style.left = Math.max(w / 2 + 6, Math.min(app.W * app.Z - w / 2 - 6, x)) + 'px';
+  t.style.top = Math.max(t.offsetHeight + 4, y) + 'px';
+  setTimeout(() => t.remove(), 2000);
+}
+function tipAtAtom(id, text, kind){
+  const a = L.atomById(app.w.mol, id); if (!a) return;
+  showTip(a.x, a.y - ELEMENTS[a.element].r - 22, text, kind);
+}
+function shake(id){
+  const ae = atomEls.get(id); if (!ae) return;
+  ae.body.classList.remove('shake'); void ae.body.getBBox(); ae.body.classList.add('shake');
+  setTimeout(() => ae.body.classList.remove('shake'), 450);
+}
+
+/* ---------- 完成の演出 ---------- */
+function celebrate(comp){
+  const n = comp.atoms.length;
+  const cx = comp.atoms.reduce((s, a) => s + a.x, 0) / n, cy = comp.atoms.reduce((s, a) => s + a.y, 0) / n;
+  const ext = Math.max(...comp.atoms.map(a => Math.hypot(a.x - cx, a.y - cy))) + 70;
+  const g = svgEl('circle', { class:'fx-glow', cx, cy, r:ext, fill:'url(#fx-glow)' }, ly.fx0);
+  setTimeout(() => g.remove(), 1900);
+  if (reduceMotion) return;
+  for (let i = 0; i < 14; i++) {
+    const a = comp.atoms[i % n];
+    const b = svgEl('circle', { class:'bub', cx:a.x + (Math.random() - .5) * 40, cy:a.y + (Math.random() - .5) * 30, r:3 + Math.random() * 6 }, ly.fx);
+    b.style.setProperty('--dx', ((Math.random() - .5) * 50).toFixed(0) + 'px');
+    b.style.setProperty('--dy', (-60 - Math.random() * 80).toFixed(0) + 'px');
+    b.style.animationDelay = (Math.random() * .35).toFixed(2) + 's';
+    setTimeout(() => b.remove(), 2200);
+  }
+}
+
+/* =========================================================
+   変更と判定
+   ========================================================= */
+function commit(newMol){
+  const w = app.w;
+  w.history.push(L.clone(w.mol));
+  if (w.history.length > 200) w.history.shift();
+  w.mol = newMol;
+  afterChange(false);
+}
+function afterChange(silent){
+  if (app.selected != null && !L.atomById(app.w.mol, app.selected)) app.selected = null;
+  renderStructure(); updateFormula(); updateMeter(); updateUndo(); updatePalette();
+  evaluate(silent);
+  kick(); updateGuide();
+}
+function compKey(c){ return c.atoms.map(a => a.id).sort((x, y) => x - y).join('.') + '|' + L.bondSignature(c); }
+
+function evaluate(silent){
+  const w = app.w;
+  const now = new Map();
+  for (const c of L.components(w.mol)) if (c.atoms.length > 1 && L.isComplete(c)) now.set(compKey(c), c);
+  const fresh = [...now.keys()].filter(k => !w.completeKeys.has(k));
+  w.completeKeys = new Set(now.keys());
+  if (app.mode === 'free') {
+    if (!silent && fresh.length) {
+      fresh.forEach(k => celebrate(now.get(k)));
+      const k = fresh[fresh.length - 1];
+      showMolMessage(now.get(k), k);
+    } else if (app.msgKey && !now.has(app.msgKey)) hideMsg();
+  } else if (app.mode === 'challenge') {
+    challengeEvaluate(silent);
+  } else if (app.mode === 'puzzle') {
+    puzzleEvaluate();
+  } else if (app.mode === 'battle') {
+    battleEvaluate();
+  }
+}
+function showMolMessage(c, key){
+  const d = L.lookup(c);
+  if (d) {
+    showMsg(`<div class="msg-title">${esc(d.name)}<span class="f">${subHTML(d.display)}</span></div><p>${esc(d.note)}</p>`, key);
+    announce(`${d.name} ${subUni(d.display)} ができたよ。${d.note}`);
+  } else {
+    const f = L.molecularFormula(c);
+    showMsg(`<div class="msg-title">手は全部つながったよ!</div><p>化学式は <span class="f">${subHTML(f)}</span>。実際にある分子かどうかは、また別のお話。</p>`, key);
+    announce(`手は全部つながったよ。化学式は ${subUni(f)}`);
+  }
+}
+
+/* ---------- 操作 ---------- */
+function tryBond(a, b){
+  if (pzLocked()) return false;
+  const res = L.addBond(app.w.mol, a, b);
+  if (app.mode === 'puzzle' && res.reason !== 'self') {
+    if (res.ok) app.pz.moves++; else app.pz.misses++;
+  }
+  if (app.mode === 'battle' && res.reason !== 'self') { if (res.ok) sfx.bond(); else btMiss(); }
+  if (!res.ok) {
+    if (app.mode === 'puzzle') puzzleEvaluate();
+    const ids = res.atomId != null ? [res.atomId] : [a, b];
+    ids.forEach(shake);
+    tipAtAtom(res.atomId != null ? res.atomId : b, res.message);
+    announce(res.message);
+    return false;
+  }
+  commit(res.mol);
+  if (res.order > 1) {
+    const A = L.atomById(app.w.mol, a), B = L.atomById(app.w.mol, b);
+    showTip((A.x + B.x) / 2, (A.y + B.y) / 2 - 24, res.order === 2 ? '二重結合になったよ!' : '三重結合になったよ!', 'good');
+  }
+  if (!app.guideDone) { app.guideDone = true; persist(); updateGuide(); }
+  return true;
+}
+function reduceBondAt(a, b){
+  if (pzLocked()) return;
+  if (app.mode === 'puzzle') app.pz.moves++;
+  const A = L.atomById(app.w.mol, a), B = L.atomById(app.w.mol, b);
+  const res = L.reduceBond(app.w.mol, a, b);
+  commit(res.mol);
+  const text = ['結合をはずしたよ', '線1本(単結合)になったよ', '二重結合になったよ'][res.order];
+  showTip((A.x + B.x) / 2, (A.y + B.y) / 2 - 20, text, 'good');
+}
+function deleteAtom(id){
+  const a = L.atomById(app.w.mol, id); if (!a || pzLocked()) return;
+  if (app.mode === 'puzzle' && app.w.mol.bonds.some(b => b.a === id || b.b === id)) app.pz.moves++;
+  const x = a.x, y = a.y;
+  commit(L.removeAtom(app.w.mol, id));
+  showTip(x, y - 20, `${a.element}を消したよ(↶で戻せるよ)`, 'good');
+}
+function placeAtom(el, x, y){
+  if (pzLocked()) return;
+  if ((app.mode === 'puzzle' || app.mode === 'battle') && !(pzLeft()[el] > 0)) {
+    showTip(app.W / 2, 70, `${el} はもう残っていないよ`);
+    announce(`${el} はもう残っていないよ`);
+    return;
+  }
+  const E = ELEMENTS[el];
+  x = Math.max(E.r + 6, Math.min(app.W - E.r - 6, x));
+  y = Math.max(E.r + 6, Math.min(app.H - E.r - 6, y));
+  const res = L.addAtom(app.w.mol, el, x, y);
+  commit(res.mol);
+  select(res.id);
+}
+function findFreeSpot(){
+  const cx = app.W / 2, cy = app.H / 2, atoms = app.w.mol.atoms;
+  for (let i = 0; i < 400; i++) {
+    const ang = i * 2.4, rad = 16 * Math.sqrt(i);
+    const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * .8;
+    if (x < 50 || x > app.W - 50 || y < 90 || y > app.H - 90) continue;
+    if (atoms.every(a => Math.hypot(a.x - x, a.y - y) > 85)) return { x, y };
+  }
+  return { x:cx + (Math.random() - .5) * 60, y:cy + (Math.random() - .5) * 60 };
+}
+function undo(){
+  const w = app.w;
+  if (!w.history.length || pzLocked()) return;
+  const before = JSON.stringify(w.mol.bonds);
+  w.mol = w.history.pop();
+  if (app.mode === 'puzzle' && JSON.stringify(w.mol.bonds) !== before) app.pz.moves++;
+  hideMsg();
+  afterChange(true);
+}
+function reset(){
+  if (app.mode === 'puzzle' || app.mode === 'battle') { if (!pzLocked()) pzLayout(); return; }
+  if (!app.w.mol.atoms.length) return;
+  commit({ atoms:[], bonds:[], nextId:app.w.mol.nextId });
+  hideMsg();
+  app.selected = null; updateMeter();
+}
+
+/* =========================================================
+   ゆるいバネ(物理)
+   ========================================================= */
+const phys = { drag:null, raf:0, calm:0 };
+function kick(){ phys.calm = 0; if (!phys.raf) phys.raf = requestAnimationFrame(tick); }
+function tick(){
+  phys.raf = 0;
+  const moved = step();
+  renderPositions();
+  if (moved || phys.drag) { phys.calm = 0; phys.raf = requestAnimationFrame(tick); }
+  else if (++phys.calm < 10) phys.raf = requestAnimationFrame(tick);
+  else updateGuide();
+}
+function step(){
+  const w = app.w, atoms = w.mol.atoms;
+  if (!atoms.length) return false;
+  const byId = new Map(atoms.map(a => [a.id, a]));
+  const F = new Map(atoms.map(a => [a.id, { x:0, y:0 }]));
+  const bonded = new Set();
+  for (const b of w.mol.bonds) {
+    const A = byId.get(b.a), B = byId.get(b.b);
+    bonded.add(b.a + ':' + b.b); bonded.add(b.b + ':' + b.a);
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || .01;
+    const rest = ELEMENTS[A.element].r + ELEMENTS[B.element].r + 40;
+    const f = (d - rest) * .07;
+    F.get(A.id).x += f * dx / d; F.get(A.id).y += f * dy / d;
+    F.get(B.id).x -= f * dx / d; F.get(B.id).y -= f * dy / d;
+  }
+  const dragId = phys.drag && phys.drag.id;
+  for (let i = 0; i < atoms.length; i++) for (let j = i + 1; j < atoms.length; j++) {
+    const A = atoms[i], B = atoms[j];
+    if (A.id === dragId || B.id === dragId) continue;
+    const min = ELEMENTS[A.element].r + ELEMENTS[B.element].r + (bonded.has(A.id + ':' + B.id) ? 16 : 30);
+    let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+    if (d >= min) continue;
+    if (d < .01) { dx = Math.random() - .5; dy = Math.random() - .5; d = Math.hypot(dx, dy); }
+    const f = (min - d) * .22;
+    F.get(A.id).x -= f * dx / d; F.get(A.id).y -= f * dy / d;
+    F.get(B.id).x += f * dx / d; F.get(B.id).y += f * dy / d;
+  }
+  let maxV = 0;
+  for (const a of atoms) {
+    const r = ELEMENTS[a.element].r;
+    if (a.id === dragId) {
+      a.x = Math.max(r, Math.min(app.W - r, phys.drag.x));
+      a.y = Math.max(r, Math.min(app.H - r, phys.drag.y));
+      w.vel.set(a.id, { x:0, y:0 });
+      continue;
+    }
+    const v = w.vel.get(a.id) || { x:0, y:0 };
+    const f = F.get(a.id);
+    v.x = (v.x + f.x) * .72; v.y = (v.y + f.y) * .72;
+    a.x = Math.max(r + 4, Math.min(app.W - r - 4, a.x + v.x));
+    a.y = Math.max(r + 4, Math.min(app.H - r - 4, a.y + v.y));
+    w.vel.set(a.id, v);
+    maxV = Math.max(maxV, Math.abs(v.x), Math.abs(v.y));
+  }
+  return maxV > .04;
+}
+
+/* =========================================================
+   キャンバスの入力(Pointer Events)
+   ========================================================= */
+let gest = null;
+function localPt(e){ const r = board.getBoundingClientRect(); return { x:(e.clientX - r.left) / app.Z, y:(e.clientY - r.top) / app.Z }; }
+function atomAt(p, exclude, extra){
+  let best = null, bd = Infinity;
+  for (const a of app.w.mol.atoms) {
+    if (a.id === exclude) continue;
+    const d = Math.hypot(a.x - p.x, a.y - p.y);
+    if (d < ELEMENTS[a.element].r + extra && d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+// 指の近くの原子を、すいつくように選ぶ。つなげる相手を優先する
+function snapTarget(p, from, extra){
+  let best = null, bd = Infinity, good = null, gd = Infinity;
+  for (const a of app.w.mol.atoms) {
+    if (a.id === from) continue;
+    const d = Math.hypot(a.x - p.x, a.y - p.y);
+    if (d >= ELEMENTS[a.element].r + extra) continue;
+    if (d < bd) { bd = d; best = a; }
+    if (d < gd && L.canBond(app.w.mol, from, a.id).ok) { gd = d; good = a; }
+  }
+  return good || best;
+}
+function setTarget(id, ok){
+  for (const ae of atomEls.values()) ae.outer.classList.remove('target-ok', 'target-ng');
+  if (id == null) return;
+  const ae = atomEls.get(id);
+  if (ae) ae.outer.classList.add(ok ? 'target-ok' : 'target-ng');
+}
+function overTrash(e){
+  const r = $('trash').getBoundingClientRect();
+  return e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14;
+}
+function handTipPos(ae, idx){
+  const ang = (ae.angles[idx] || 0) * Math.PI / 180;
+  return { x:ae.a.x + Math.cos(ang) * (ae.r + 15), y:ae.a.y + Math.sin(ang) * (ae.r + 15) };
+}
+
+board.addEventListener('pointerdown', e => {
+  if (gest || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const p = localPt(e), t = e.target;
+  const hand = t.closest('[data-hand]'), atomG = t.closest('[data-atom]'), bondG = t.closest('[data-bond]');
+  try { board.setPointerCapture(e.pointerId); } catch (err) {}
+  hidePopover();
+  if (hand) {
+    const id = +hand.getAttribute('data-hand');
+    const ae = atomEls.get(id);
+    select(id);
+    gest = { type:'bond', pid:e.pointerId, from:id, idx:ae.hands.indexOf(hand), hover:null };
+    const s = handTipPos(ae, gest.idx);
+    gest.line = svgEl('line', { class:'rubber', x1:s.x, y1:s.y, x2:p.x, y2:p.y }, ly.drag);
+    gest.end = svgEl('circle', { class:'rubber-end', cx:p.x, cy:p.y, r:6 }, ly.drag);
+    $('guideText').hidden = true; ly.guide.style.display = 'none';
+  } else if (atomG) {
+    const id = +atomG.getAttribute('data-atom');
+    const a = L.atomById(app.w.mol, id);
+    const prevSel = app.selected;
+    select(id);
+    gest = { type:'atom', pid:e.pointerId, id, prevSel, start:p, off:{ x:a.x - p.x, y:a.y - p.y }, moved:false, hover:null };
+    gest.timer = setTimeout(() => {
+      if (gest && gest.type === 'atom' && !gest.moved) {
+        try { navigator.vibrate && navigator.vibrate(25); } catch (err) {}
+        const gid = gest.id; gest = { type:'done', pid:e.pointerId };
+        deleteAtom(gid);
+      }
+    }, 650);
+  } else if (bondG) {
+    const [a, b] = bondG.getAttribute('data-bond').split('-').map(Number);
+    gest = { type:'bondTap', pid:e.pointerId, a, b, start:p, cancel:false };
+  } else {
+    gest = { type:'none', pid:e.pointerId };
+  }
+});
+// タップでつなぐ:選んだ原子(中心)のあとに、相手をタップ。中心はそのまま残るので、続けてタップできる
+function tapConnect(hub, id){
+  if (hub == null || hub === id || !L.atomById(app.w.mol, hub)) { select(id); return; }
+  const r = L.canBond(app.w.mol, hub, id);
+  if (r.ok || r.reason === 'unknown') {
+    const done = tryBond(hub, id);
+    if (L.atomById(app.w.mol, hub) && L.freeHands(app.w.mol, L.atomById(app.w.mol, hub)) > 0) select(hub);
+    else select(done ? null : hub);
+    return;
+  }
+  select(id);   // 手がいっぱいのときは、選びなおすだけ
+}
+
+board.addEventListener('pointermove', e => {
+  if (!gest || e.pointerId !== gest.pid) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) { endGesture(e, true); return; }
+  const p = localPt(e);
+  if (gest.type === 'bond') {
+    const ae = atomEls.get(gest.from);
+    const s = handTipPos(ae, gest.idx);
+    const tgt = snapTarget(p, gest.from, 44);
+    gest.hover = tgt ? tgt.id : null;
+    const end = tgt ? { x:tgt.x, y:tgt.y } : p;
+    gest.line.setAttribute('x1', s.x); gest.line.setAttribute('y1', s.y);
+    gest.line.setAttribute('x2', end.x); gest.line.setAttribute('y2', end.y);
+    gest.end.setAttribute('cx', end.x); gest.end.setAttribute('cy', end.y);
+    setTarget(gest.hover, tgt && L.canBond(app.w.mol, gest.from, tgt.id).ok);
+  } else if (gest.type === 'atom') {
+    if (!gest.moved && Math.hypot(p.x - gest.start.x, p.y - gest.start.y) > 7) {
+      gest.moved = true; clearTimeout(gest.timer);
+      $('trash').classList.add('armed');
+      $('guideText').hidden = true; ly.guide.style.display = 'none';
+    }
+    if (gest.moved) {
+      phys.drag = { id:gest.id, x:p.x + gest.off.x, y:p.y + gest.off.y };
+      const hot = overTrash(e);
+      $('trash').classList.toggle('hot', hot);
+      const tgt = hot ? null : snapTarget({ x:phys.drag.x, y:phys.drag.y }, gest.id, 30);
+      gest.hover = tgt ? tgt.id : null;
+      setTarget(gest.hover, tgt && L.canBond(app.w.mol, gest.id, tgt.id).ok);
+      kick();
+    }
+  } else if (gest.type === 'bondTap') {
+    if (Math.hypot(p.x - gest.start.x, p.y - gest.start.y) > 10) gest.cancel = true;
+  }
+});
+
+function endGesture(e, cancelled){
+  if (!gest || e.pointerId !== gest.pid) return;
+  const g = gest; gest = null;
+  try { board.releasePointerCapture(e.pointerId); } catch (err) {}
+  setTarget(null);
+  if (g.type === 'bond') {
+    g.line.remove(); g.end.remove();
+    if (!cancelled && g.hover != null) tryBond(g.from, g.hover);
+    updateGuide();
+  } else if (g.type === 'atom') {
+    clearTimeout(g.timer);
+    phys.drag = null;
+    const trash = $('trash'); const hot = trash.classList.contains('hot');
+    trash.classList.remove('armed', 'hot');
+    if (!cancelled && g.moved) {
+      if (hot) deleteAtom(g.id);
+      else if (g.hover != null) tryBond(g.id, g.hover);
+    } else if (!cancelled && !g.moved) {
+      if (g.prevSel === g.id) select(null); else tapConnect(g.prevSel, g.id);
+    }
+    kick();
+  } else if (g.type === 'bondTap') {
+    if (!cancelled && !g.cancel) reduceBondAt(g.a, g.b);
+  } else if (g.type === 'none' && !cancelled) {
+    select(null);
+  }
+}
+board.addEventListener('pointerup', e => endGesture(e, false));
+board.addEventListener('pointercancel', e => endGesture(e, true));
+board.addEventListener('lostpointercapture', e => endGesture(e, true));
+// ウィンドウから離れたら、とちゅうのドラッグをすべて取り消す
+addEventListener('blur', () => {
+  if (gest) endGesture({ pointerId:gest.pid }, true);
+  cancelPaletteDrags.forEach(f => f());
+});
+board.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- はじめてのガイド ---------- */
+function updateGuide(){
+  const gt = $('guideText');
+  ly.guide.textContent = '';
+  if (app.guideDone || app.mode !== 'free' || gest) { gt.hidden = true; return; }
+  const mol = app.w.mol;
+  const h = mol.atoms.find(a => a.element === 'H' && L.freeHands(mol, a) > 0);
+  const o = mol.atoms.find(a => a.element !== 'H' && L.freeHands(mol, a) > 0) || mol.atoms.find(a => a !== h && L.freeHands(mol, a) > 0);
+  const ae = h && atomEls.get(h.id);
+  if (!h || !o || !ae || !ae.hands.length) { gt.hidden = true; return; }
+  ly.guide.style.display = '';
+  const s = handTipPos(ae, 0);
+  const er = ELEMENTS[o.element].r + 4;
+  const dx = o.x - s.x, dy = o.y - s.y, d = Math.hypot(dx, dy) || 1;
+  const ex = o.x - dx / d * er, ey = o.y - dy / d * er;
+  const path = `M${s.x.toFixed(1)} ${s.y.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  svgEl('path', { class:'guide-path', d:path }, ly.guide);
+  const f = svgEl('circle', { class:'guide-finger', r:9, cx:s.x, cy:s.y }, ly.guide);
+  if (!reduceMotion) {
+    f.setAttribute('cx', 0); f.setAttribute('cy', 0);
+    svgEl('animateMotion', { dur:'1.8s', repeatCount:'indefinite', path, keyPoints:'0;1;1', keyTimes:'0;.75;1', calcMode:'linear' }, f);
+  }
+  gt.textContent = `光る手の先を、${o.element} までドラッグ!`;
+  gt.hidden = false;
+  const mx = (s.x + ex) / 2, my = Math.max(s.y, ey) + 46;
+  const w = gt.offsetWidth;
+  gt.style.left = Math.max(w / 2 + 8, Math.min(app.W * app.Z - w / 2 - 8, mx * app.Z)) + 'px';
+  gt.style.top = Math.min(app.H * app.Z - 130, my * app.Z) + 'px';
+}
+
+/* =========================================================
+   パレット
+   ========================================================= */
+const cancelPaletteDrags = [];
+(function buildPalette(){
+  const pal = $('palette'), tbody = $('handTable');
+  for (const el of PALETTE_ORDER) {
+    const E = ELEMENTS[el];
+    const b = document.createElement('button');
+    b.className = 'pal-item';
+    b.dataset.el = el;
+    b.setAttribute('aria-label', `${E.name}(${el}・手${E.valence}本)を置く`);
+    b.innerHTML = `<span class="pal-ball" style="--c:${E.color};--l:${mix(E.color, '#ffffff', .55)};--d:${mix(E.color, '#000000', .5)};--t:${E.text}">${el}<i class="pal-eyes"></i></span><span class="pal-name">${E.name}</span><span class="pal-hands">手${E.valence}</span>`;
+    pal.appendChild(b);
+    let g = null;
+    b.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (b.classList.contains('off')) return;
+      if (g && g.ghost) g.ghost.remove();
+      g = { pid:e.pointerId, x:e.clientX, y:e.clientY, ghost:null };
+      try { b.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    b.addEventListener('pointermove', e => {
+      if (!g || e.pointerId !== g.pid) return;
+      // 画面の外でボタンを離したとき(pointerup が届かない)
+      if (e.pointerType === 'mouse' && e.buttons === 0) { finish(e, true); return; }
+      if (!g.ghost && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 8) {
+        g.ghost = b.querySelector('.pal-ball').cloneNode(true);
+        g.ghost.classList.add('ghost');
+        document.body.appendChild(g.ghost);
+      }
+      if (g.ghost) { g.ghost.style.left = e.clientX + 'px'; g.ghost.style.top = e.clientY + 'px'; }
+    });
+    const finish = (e, cancel) => {
+      if (!g || e.pointerId !== g.pid) return;
+      if (g.ghost) {
+        g.ghost.remove();
+        b._dragAt = performance.now();
+        const r = board.getBoundingClientRect();
+        if (!cancel && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) {
+          placeAtom(el, (e.clientX - r.left) / app.Z, (e.clientY - r.top) / app.Z);
+        }
+      }
+      g = null;
+    };
+    b.addEventListener('pointerup', e => finish(e, false));
+    b.addEventListener('pointercancel', e => finish(e, true));
+    b.addEventListener('lostpointercapture', e => finish(e, true));
+    cancelPaletteDrags.push(() => { if (g) finish({ pointerId:g.pid }, true); });
+    b.addEventListener('click', () => {
+      if (b._dragAt && performance.now() - b._dragAt < 500) return;
+      const s = findFreeSpot();
+      placeAtom(el, s.x, s.y);
+    });
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span class="dot" style="background:${E.color}"></span><b>${el}</b> ${E.name}</td><td><b>${E.valence}</b> 本</td>`;
+    tbody.appendChild(tr);
+  }
+})();
+
+/* =========================================================
+   チャレンジ
+   ========================================================= */
+function currentTarget(){ return L.entryByKey(CHALLENGES[app.chIndex].key); }
+function renderChallengePanel(){
+  const t = currentTarget(), n = CHALLENGES.length;
+  $('chNum').textContent = `お題 ${app.chIndex + 1} / ${n}`;
+  $('chProg').textContent = `★ ${app.stars.size} / ${n}`;
+  $('chTitle').innerHTML = `${esc(t.name)}<span class="f">(${subHTML(t.display)})</span>をつくろう`;
+  const counts = L.parseCounts(t.display);
+  $('chMat').innerHTML = '材料:' + Object.keys(counts).map(e => `<span class="chip">${e} ×${counts[e]}</span>`).join('');
+  $('chHint').textContent = 'ヒント:' + CHALLENGES[app.chIndex].hint;
+  $('chHint').hidden = true;
+  $('chHintBtn').setAttribute('aria-expanded', 'false');
+  $('chPrev').disabled = app.chIndex === 0;
+  $('chNext').disabled = app.chIndex === n - 1;
+  const stars = $('chStars'); stars.textContent = '';
+  CHALLENGES.forEach((c, i) => {
+    const s = document.createElement('button');
+    const got = app.stars.has(c.key);
+    s.className = 'star' + (got ? ' got' : '') + (i === app.chIndex ? ' cur' : '');
+    s.innerHTML = `<span class="s">${got ? '★' : '☆'}</span>${i + 1}`;
+    s.setAttribute('aria-label', `お題${i + 1} ${L.entryByKey(c.key).name}${got ? '(クリア)' : ''}`);
+    s.addEventListener('click', () => gotoChallenge(i));
+    stars.appendChild(s);
+  });
+}
+function gotoChallenge(i){
+  app.chIndex = Math.max(0, Math.min(CHALLENGES.length - 1, i));
+  persist();
+  app.worlds.challenge = newWorld();
+  app.chSolved = false;
+  app.selected = null;
+  $('chFeedback').innerHTML = '';
+  renderChallengePanel();
+  afterChange(true);
+}
+function feedback(html, kind){ $('chFeedback').innerHTML = `<div class="fb ${kind}">${html}</div>`; }
+function successFeedback(){
+  const t = currentTarget();
+  const last = app.chIndex === CHALLENGES.length - 1;
+  const all = app.stars.size === CHALLENGES.length;
+  feedback(`<b>★ せいかい!</b> ${esc(t.name)} <span class="f">${subHTML(t.display)}</span> ができたよ。<br>${esc(t.note)}` +
+    (all ? '<br><b>全部のお題をクリアしたよ。すごい!</b>' : '') +
+    (!last ? `<div class="go-row"><button class="tbtn primary" id="fbNext">つぎのお題へ ▶</button></div>` : ''), 'ok');
+  const nb = $('fbNext'); if (nb) nb.addEventListener('click', () => gotoChallenge(app.chIndex + 1));
+}
+function challengeEvaluate(silent){
+  const mol = app.w.mol, t = currentTarget();
+  const r = L.checkChallenge(mol, t);
+  if (r.ok) {
+    if (!app.chSolved) {
+      app.chSolved = true;
+      if (!silent) {
+        celebrate(L.components(mol)[0]);
+        app.stars.add(CHALLENGES[app.chIndex].key);
+        persist();
+        renderChallengePanel();
+        successFeedback();
+        announce(`せいかい!${t.name}ができたよ`);
+      }
+    }
+    return;
+  }
+  app.chSolved = false;
+  const comps = L.components(mol);
+  if (!silent && mol.atoms.length > 1 && comps.every(c => L.isComplete(c))) {
+    feedback(esc(r.message), 'hint');
+  } else if ($('chFeedback').querySelector('.ok')) {
+    $('chFeedback').innerHTML = '';
+  }
+}
+$('chCheck').addEventListener('click', () => {
+  const r = L.checkChallenge(app.w.mol, currentTarget());
+  if (r.ok) successFeedback(); else feedback(esc(r.message), 'hint');
+  announce(r.ok ? 'せいかい!' : r.message);
+});
+$('chHintBtn').addEventListener('click', () => {
+  const h = $('chHint'); h.hidden = !h.hidden;
+  $('chHintBtn').setAttribute('aria-expanded', String(!h.hidden));
+});
+$('chPrev').addEventListener('click', () => gotoChallenge(app.chIndex - 1));
+$('chNext').addEventListener('click', () => gotoChallenge(app.chIndex + 1));
+
+/* =========================================================
+   難関パズル
+   ========================================================= */
+const curPuzzle = () => PUZZLES[app.pzIndex];
+const pzLocked = () => (app.mode === 'puzzle' && !!app.pz && (app.pz.done || app.pz.failed || app.pz.busy)) ||
+  (app.mode === 'battle' && (!app.bt || app.bt.phase !== 'fight'));
+const matsNow = () => app.mode === 'battle' ? app.bt.target.key : curPuzzle().mats;
+const starStr = n => '★'.repeat(n) + '<i>' + '☆'.repeat(3 - n) + '</i>';
+function pzLeft(){
+  const need = L.parseCounts(matsNow()), have = L.elementCounts(app.w.mol), left = {};
+  for (const e in need) left[e] = need[e] - (have[e] || 0);
+  return left;
+}
+function updatePalette(){
+  const left = app.mode === 'puzzle' || (app.mode === 'battle' && app.bt && app.bt.target) ? pzLeft() : null;
+  document.querySelectorAll('.pal-item').forEach(b => {
+    let tag = b.querySelector('.pal-left');
+    if (!left) { b.classList.remove('off'); if (tag) tag.remove(); return; }
+    const n = left[b.dataset.el] || 0;
+    if (!tag) { tag = document.createElement('span'); tag.className = 'pal-left'; b.appendChild(tag); }
+    tag.textContent = '×' + n;
+    b.classList.toggle('off', n <= 0);
+  });
+}
+// 材料を全部テーブルに並べる(H 以外は内側、H は外側の輪)
+function pzLayout(){
+  const c = L.parseCounts(matsNow());
+  const heavy = [], hs = [];
+  for (const e of PALETTE_ORDER) for (let i = 0; i < (c[e] || 0); i++) (e === 'H' ? hs : heavy).push(e);
+  const cx = app.W / 2, cy = app.H / 2 + 10;
+  const rx = Math.max(90, Math.min(app.W / 2 - 40, 280)), ry = Math.max(80, Math.min(app.H / 2 - 70, 170));
+  let m = { atoms:[], bonds:[], nextId:app.w.mol.nextId };
+  heavy.forEach((e, i) => {
+    const a = heavy.length === 1 ? 0 : i / heavy.length * Math.PI * 2 - Math.PI / 2;
+    const k = heavy.length === 1 ? 0 : heavy.length > 4 ? .55 : .38;
+    m = L.addAtom(m, e, cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k).mol;
+  });
+  hs.forEach((e, i) => {
+    const a = (i + .5) / hs.length * Math.PI * 2 - Math.PI / 2;
+    m = L.addAtom(m, e, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry).mol;
+  });
+  const w = app.w;
+  w.mol = m; w.history = []; w.vel = new Map(); w.completeKeys = new Set();
+  app.selected = null;
+  afterChange(true);
+}
+function gotoPuzzle(i){
+  i = Math.max(0, Math.min(PUZZLES.length - 1, i));
+  app.pzIndex = i; persist();
+  app.pz = { moves:0, misses:0, hint:0, found:[], done:false, failed:false, busy:false };
+  $('pzOver').hidden = true;
+  $('pzFeedback').innerHTML = '';
+  hideMsg();
+  renderPuzzlePanel();
+  pzLayout();
+}
+function renderPuzzlePanel(){
+  const P = curPuzzle(), n = PUZZLES.length;
+  const total = Object.values(app.pzBest).reduce((s, v) => s + v, 0);
+  $('pzNum').textContent = `難関 ${app.pzIndex + 1} / ${n}`;
+  $('pzProg').textContent = `★ ${total} / ${n * 3}`;
+  const badge = $('pzBadge');
+  badge.textContent = P.boss ? 'BOSS・' + PZ_TYPE[P.type] : PZ_TYPE[P.type];
+  badge.classList.toggle('boss', !!P.boss);
+  const f = `<span class="f">(${subHTML(P.mats)})</span>`;
+  const iso = L.puzzleIsomers(P).length;
+  const T = {
+    build:   [`${esc((P.targets || [''])[0])}をつくれ`, '骨組みのヒントはなし。材料を全部使って、名前の分子を組み立てよう。'],
+    mystery: [`なぞの材料${f}`, '材料を<b>全部</b>使って、図鑑にある分子を1つつくれ。名前は、できてからのお楽しみ。'],
+    isomers: [`ふたごの分子${f}`, `同じ材料で、つなぎ方のちがう分子が<b>${iso}種類</b>ある。全部見つけよう。`],
+    multi:   [`使い切りパズル${f}`, `材料を全部使って、分子を<b>ちょうど${P.count}つ</b>つくれ。答えは1つじゃないよ。`],
+  }[P.type];
+  $('pzTitle').innerHTML = T[0] + (P.type === 'build' ? f : '');
+  $('pzDesc').innerHTML = T[1];
+  renderPzHints();
+  $('pzPrev').disabled = app.pzIndex === 0;
+  $('pzNext').disabled = app.pzIndex === n - 1;
+  const grid = $('pzGrid'); grid.textContent = '';
+  PUZZLES.forEach((q, i) => {
+    const s = document.createElement('button'), best = app.pzBest[q.id] || 0;
+    s.className = 'star' + (best ? ' got' : '') + (i === app.pzIndex ? ' cur' : '');
+    s.innerHTML = `<span class="s sm">${'★'.repeat(best) + '☆'.repeat(3 - best)}</span>${q.boss ? 'BOSS' : i + 1}`;
+    s.setAttribute('aria-label', `難関${i + 1}(★${best})`);
+    s.addEventListener('click', () => gotoPuzzle(i));
+    grid.appendChild(s);
+  });
+  renderPzHud();
+}
+function renderPzHud(){
+  const P = curPuzzle(), s = app.pz, par = L.puzzlePar(P);
+  $('pzMoves').textContent = s.moves;
+  $('pzMoves').classList.toggle('over', s.moves > par);
+  $('pzPar').textContent = `/ 最短 ${par}` + (P.limit ? `・上限 ${P.limit}` : '');
+  const life = Math.max(0, PZ_LIFE - s.misses);
+  $('pzLife').innerHTML = '♥'.repeat(life) + '<i>' + '♡'.repeat(PZ_LIFE - life) + '</i>';
+  $('pzLife').setAttribute('aria-label', `ライフ のこり${life}`);
+  const left = pzLeft();
+  $('pzMat').innerHTML = '材料:' + Object.keys(left).map(e => `<span class="chip${left[e] ? '' : ' zero'}">${e} ×${L.parseCounts(P.mats)[e]}</span>`).join('');
+  $('pzSlots').innerHTML = P.type === 'isomers'
+    ? L.puzzleIsomers(P).map((d, i) => s.found[i] ? `<span class="slot got">✓ ${esc(s.found[i])}</span>` : `<span class="slot">? ${i + 1}つ目</span>`).join('')
+    : '';
+}
+function feedbackPz(html, kind){ $('pzFeedback').innerHTML = `<div class="fb ${kind}">${html}</div>`; }
+function pzStars(){
+  const s = app.pz, par = L.puzzlePar(curPuzzle());
+  let n = 1;
+  if (s.moves <= par + 4) n = 2;
+  if (s.moves <= par && s.misses === 0) n = 3;
+  return n;
+}
+function showOver(html){
+  $('pzCard').innerHTML = html;
+  $('pzOver').hidden = false;
+  const b = $('pzCard').querySelector('button'); if (b) b.focus();
+}
+function pzClear(entries){
+  const s = app.pz, P = curPuzzle(), stars = pzStars(), par = L.puzzlePar(P);
+  s.done = true;
+  const prev = app.pzBest[P.id] || 0;
+  if (stars > prev) app.pzBest[P.id] = stars;
+  persist();
+  const names = entries.map(d => `${esc(d.name)} <span class="f">${subHTML(d.display)}</span>`).join(' + ');
+  const last = app.pzIndex === PUZZLES.length - 1;
+  const why = stars === 3 ? '完ぺき!' : [s.moves > par ? `最短より${s.moves - par}手多い` : '', s.misses ? `ミス${s.misses}回` : ''].filter(Boolean).join('・');
+  const allDone = PUZZLES.every(q => app.pzBest[q.id]);
+  showOver(`<p class="big">${P.boss ? 'BOSS CLEAR!' : 'CLEAR!'}</p><div class="stars3" aria-label="星${stars}つ">${starStr(stars)}</div>` +
+    `<p>${names}</p><p>手数 <b>${s.moves}</b>(最短 ${par})・ミス <b>${s.misses}</b><br><small>${why}</small></p>` +
+    (last && allDone ? '<p><b>全部の難関を突破!あなたは原子価マスターだ!</b></p>' : '') +
+    `<div class="go-row">${!last ? '<button class="tbtn primary" data-act="next">つぎの難関へ ▶</button>' : ''}<button class="tbtn" data-act="retry">${stars < 3 ? '★3をねらう' : 'もう一度'}</button></div>`);
+  feedbackPz(`<b>クリア!</b> ${names}`, 'ok');
+  renderPuzzlePanel();
+  announce(`クリア!星${stars}つ。${entries.map(d => d.name).join('と')}`);
+}
+function pzFail(why){
+  app.pz.failed = true;
+  showOver(`<p class="big fail">FAILED…</p><p>${why}</p><div class="go-row"><button class="tbtn primary" data-act="retry">もう一度ちょうせん</button></div>`);
+  announce('失敗。' + why);
+}
+$('pzOver').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'next') gotoPuzzle(app.pzIndex + 1); else gotoPuzzle(app.pzIndex);
+});
+function puzzleEvaluate(){
+  const s = app.pz, P = curPuzzle();
+  if (!s) return;
+  renderPzHud();
+  if (s.done || s.failed || s.busy) return;
+  if (s.misses >= PZ_LIFE) { pzFail('ライフがなくなった。図鑑にある分子になるつなぎ方を、よく考えよう。'); return; }
+  const r = L.checkPuzzle(app.w.mol, P, s.found);
+  if (r.ok) {
+    if (P.type !== 'isomers') { celebrate(L.components(app.w.mol)[0]); pzClear(r.entries); return; }
+    const d = r.entries[0], all = L.puzzleIsomers(P);
+    s.found.push(d.name);
+    celebrate(L.components(app.w.mol)[0]);
+    renderPzHud();
+    if (s.found.length === all.length) { pzClear(all); return; }
+    feedbackPz(`<b>${esc(d.name)}</b> を発見!あと${all.length - s.found.length}つ。材料をもう一度ならべるよ。`, 'ok');
+    announce(`${d.name}を発見。あと${all.length - s.found.length}つ`);
+    s.busy = true;
+    setTimeout(() => { if (app.pz !== s) return; s.busy = false; pzLayout(); }, 1300);
+    return;
+  }
+  if (P.limit && s.moves >= P.limit) { pzFail(`手数の上限(${P.limit}手)をこえた。むだな手をへらそう。`); return; }
+  const msg = {
+    count: () => `分子が${r.n}つできてる。お題は<b>ちょうど${P.count || 1}つ</b>だよ。`,
+    target: () => `${esc(r.entries.map(d => d.name).join(' + '))} ができた。でも、お題の分子とはちがうよ。`,
+    dup: () => `${esc(r.entries[0].name)} はもう見つけたよ。ほかのつなぎ方は?(リセットで並べなおせるよ)`,
+  }[r.reason];
+  if (msg) feedbackPz(msg(), 'hint');
+  else if ($('pzFeedback').querySelector('.hint')) $('pzFeedback').innerHTML = '';
+}
+$('pzRetry').addEventListener('click', () => gotoPuzzle(app.pzIndex));
+$('pzPrev').addEventListener('click', () => gotoPuzzle(app.pzIndex - 1));
+$('pzNext').addEventListener('click', () => gotoPuzzle(app.pzIndex + 1));
+function renderPzHints(){
+  const hs = curPuzzle().hints, n = app.pz.hint;
+  $('pzHint').innerHTML = hs.slice(0, n).map(h => `<li>${esc(h)}</li>`).join('');
+  $('pzHint').hidden = !n;
+  const btn = $('pzHintBtn');
+  btn.textContent = n === 0 ? 'ヒントを見る' : n < hs.length ? `つぎのヒント(${n} / ${hs.length})` : `ヒントは全部出たよ`;
+  btn.disabled = n >= hs.length;
+  btn.setAttribute('aria-expanded', String(n > 0));
+}
+$('pzHintBtn').addEventListener('click', () => {
+  app.pz.hint = Math.min(curPuzzle().hints.length, app.pz.hint + 1);
+  renderPzHints();
+  announce('ヒント:' + curPuzzle().hints[app.pz.hint - 1]);
+});
+
+/* =========================================================
+   効果音(WebAudio。外部ファイルなし)
+   ========================================================= */
+const sfx = (() => {
+  let ctx = null;
+  function tone(freq, dur, type, vol, slide, delay){
+    if (!app.sound) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime + (delay || 0);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      g.gain.setValueAtTime(vol || .06, t);
+      g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + dur + .02);
+    } catch (e) { /* 音が出せない環境でも続ける */ }
+  }
+  return {
+    tick:  () => tone(1200, .05, 'square', .035),
+    count: () => tone(520, .12, 'square', .05),
+    go:    () => tone(330, .4, 'sawtooth', .06, 990),
+    beat:  () => { tone(75, .16, 'sine', .3, 45); tone(62, .14, 'sine', .22, 38, .17); },
+    cpu:   () => tone(260, .05, 'triangle', .035),
+    bond:  () => tone(700, .06, 'triangle', .045, 900),
+    miss:  () => tone(140, .3, 'square', .06, 70),
+    hit:   () => { tone(180, .35, 'sawtooth', .09, 45); tone(90, .3, 'square', .05, 40, .05); },
+    win:   () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .28, 'triangle', .07, 0, i * .11)),
+    lose:  () => [392, 330, 262, 196].forEach((f, i) => tone(f, .34, 'sawtooth', .045, 0, i * .17)),
+  };
+})();
+
+/* =========================================================
+   対戦(CPU とパズル対決)
+   ========================================================= */
+const foeById = id => FOES.find(f => f.id === id);
+const byName = n => L.DICT.find(d => d.name === n);
+function btLater(fn, ms){ const b = app.bt; const t = setTimeout(() => { if (app.bt === b) fn(); }, ms); b.timers.push(t); return t; }
+function btClearTimers(){
+  const b = app.bt; if (!b) return;
+  b.timers.forEach(clearTimeout); b.timers = [];
+  clearInterval(b.clock); b.clock = 0;
+}
+function btAbort(){
+  btClearTimers();
+  if (app.bt && app.bt.ar) cancelAnimationFrame(app.bt.ar.raf);
+  $('btArena').textContent = '';
+  app.bt = null;
+  $('btOver').hidden = true; $('btClock').hidden = true;
+  $('lab').classList.remove('bt-danger', 'bt-critical');
+}
+function btOver(html){
+  $('btCard').innerHTML = html;
+  $('btOver').hidden = false;
+  const b = $('btCard').querySelector('button'); if (b) b.focus();
+}
+function btShowSelect(){
+  btAbort();
+  const w = app.w; w.mol = { atoms:[], bonds:[], nextId:w.mol.nextId }; w.history = []; w.completeKeys = new Set();
+  $('btSelect').hidden = false; $('btFight').hidden = true;
+  afterChange(true);
+  btOver(`<p class="big">BATTLE</p><p>対戦相手をえらべ</p><div class="foe-list">` + FOES.map(f =>
+    `<button class="foe-btn" data-act="foe" data-foe="${f.id}"><span class="ava" style="--fc:${f.color}">${f.glyph}</span>` +
+    `<span class="t"><b>${esc(f.name)}</b><small>${'★'.repeat(f.lv)}${'☆'.repeat(3 - f.lv)}・${['ゆっくり', 'ふつう', 'とても速い'][f.lv - 1]}</small></span>` +
+    `<span class="rec">${app.btWins[f.id] ? `勝利 ${app.btWins[f.id]}` : ''}</span></button>`).join('') + `</div>`);
+}
+function btStart(foeId){
+  btAbort();
+  const foe = foeById(foeId);
+  app.bt = { phase:'intro', foe, hpP:BT_HP, hpC:BT_HP, round:0, used:[], target:null, plan:[], cpuStep:0, timers:[], clock:0, wonRounds:0, lastBeat:0, near:false, ar:null };
+  $('btSelect').hidden = true; $('btFight').hidden = false;
+  $('btFoeAva').textContent = foe.glyph; $('btFoeAva').style.setProperty('--fc', foe.color);
+  $('btFoeName').textContent = foe.name; $('btFoeLv').textContent = 'Lv.' + foe.lv;
+  $('btFeedback').innerHTML = '';
+  btLine(foe.lines.start);
+  btRenderHp(true);
+  btOver(`<div class="vs"><span class="ava" style="--fc:#22d3ee">君</span><span class="x">VS</span><span class="ava" style="--fc:${foe.color}">${foe.glyph}</span></div>` +
+    `<p><b>${esc(foe.name)}</b></p><p class="cpu-line" style="display:block">「${esc(foe.lines.start)}」</p>`);
+  sfx.hit();
+  announce(`${foe.name} との対戦。${foe.lines.start}`);
+  btLater(btNextRound, 2200);
+}
+function btLine(text){ $('btCpuLine').textContent = text ? `「${text}」` : ''; }
+function btRenderHp(instant){
+  const b = app.bt;
+  for (const [k, hp] of [['C', b.hpC], ['P', b.hpP]]) {
+    const pct = Math.max(0, hp) / BT_HP * 100 + '%';
+    $('btHp' + k).style.width = pct;
+    if (instant) $('btHp' + k + 'Lag').style.transition = 'none';
+    $('btHp' + k + 'Lag').style.width = pct;
+    if (instant) { void $('btHp' + k + 'Lag').offsetWidth; $('btHp' + k + 'Lag').style.transition = ''; }
+    $('btHp' + k + 'Num').textContent = Math.max(0, hp);
+    $('btHp' + k + 'Bar').setAttribute('aria-valuenow', Math.max(0, hp));
+  }
+}
+function btRenderCpu(status){
+  const b = app.bt;
+  $('btCpuProg').innerHTML = b.plan.map((_, i) => `<i class="${i < b.cpuStep ? 'on' : ''}"></i>`).join('');
+  if (status != null) $('btCpuStatus').textContent = status;
+}
+function btDamage(who, n, reason){
+  const b = app.bt;
+  if (who === 'cpu') b.hpC -= n; else b.hpP -= n;
+  btRenderHp();
+  const box = $(who === 'cpu' ? 'btFoeBox' : 'btMeBox');
+  const d = document.createElement('span'); d.className = 'dmg'; d.textContent = '-' + n; box.appendChild(d);
+  setTimeout(() => d.remove(), 1300);
+  sfx.hit();
+  if (who === 'me') { stage.classList.remove('hit'); void stage.offsetWidth; stage.classList.add('hit'); }
+  announce(`${who === 'cpu' ? b.foe.name : 'あなた'}に ${n} ダメージ。${reason || ''}`);
+}
+function btNextRound(){
+  const b = app.bt;
+  b.round++;
+  let pool = b.foe.pool.filter(n => !b.used.includes(n));
+  if (!pool.length) { b.used = []; pool = b.foe.pool; }
+  const name = pool[Math.floor(Math.random() * pool.length)];
+  b.used.push(name);
+  b.target = byName(name);
+  b.plan = L.cpuPlan(b.target); b.cpuStep = 0; b.near = false;
+  b.phase = 'count';
+  pzLayout();
+  arenaSetup();
+  $('btRound').textContent = 'ROUND ' + b.round;
+  $('btVsLbl').textContent = 'VS ' + b.foe.name;
+  $('btClock').hidden = false;
+  $('btTargetLbl').textContent = `ROUND ${b.round}・お題`;
+  $('btTarget').innerHTML = `${esc(b.target.name)} <span class="f">${subHTML(b.target.display)}</span>`;
+  $('btFeedback').innerHTML = '';
+  btRenderCpu('じゅんび中…');
+  const steps = ['3', '2', '1'];
+  const show = (i) => {
+    if (i < steps.length) {
+      btOver(`<p>ROUND ${b.round}</p><p><b>${esc(b.target.name)}</b> <span class="f">${subHTML(b.target.display)}</span></p><div class="count">${steps[i]}</div>`);
+      sfx.count();
+      btLater(() => show(i + 1), 650);
+    } else {
+      btOver(`<p>ROUND ${b.round}</p><div class="count">FIGHT!</div>`);
+      sfx.go();
+      btLater(btFight, 450);
+    }
+  };
+  show(0);
+  announce(`ラウンド${b.round}。お題は ${b.target.name}`);
+}
+function btFight(){
+  const b = app.bt;
+  $('btOver').hidden = true;
+  b.phase = 'fight';
+  b.clock = setInterval(btTick, 100);
+  btRenderCpu('お題を読んでいる…');
+  btLater(btCpuStep, 900 + Math.random() * 600);
+}
+// CPU の1手:手(カーソル)が原子をつかみ、相手まで線をのばしてからつなぐ。そのようすを盤面で見せる
+function btCpuStep(){
+  const b = app.bt;
+  if (b.phase !== 'fight') return;
+  const [lo, hi] = b.foe.step, ar = b.ar, st = b.plan[b.cpuStep];
+  const dur = lo + Math.random() * (hi - lo);
+  const miss = b.cpuStep > 0 && Math.random() < b.foe.miss;
+  let to = st.b;
+  if (miss) {
+    const others = ar.g.atoms.map((_, i) => i).filter(i => i !== st.a && i !== st.b);
+    if (others.length) to = others[Math.floor(Math.random() * others.length)];
+  }
+  ar.act = { from:st.a, to, t0:performance.now(), dur, miss: miss && to !== st.b };
+  btRenderCpu(`${ar.g.atoms[st.a].element} をつかんだ…`);
+  btLater(btCpuDone, dur);
+}
+function btCpuDone(){
+  const b = app.bt, ar = b.ar, act = ar.act;
+  if (b.phase !== 'fight' || !act) return;
+  ar.act = null;
+  if (act.miss) {
+    arenaPulse(act.to, 'ng');
+    btRenderCpu('ミス!つなげなかった');
+    sfx.miss();
+    btLater(btCpuStep, 700);
+    return;
+  }
+  const st = b.plan[b.cpuStep];
+  ar.ord[st.a][st.b]++; ar.ord[st.b][st.a]++;
+  b.cpuStep++;
+  sfx.cpu();
+  arenaBuild();
+  arenaPulse(st.a); arenaPulse(st.b);
+  btRenderCpu(`${st.label} をつないだ`);
+  if (b.cpuStep === b.plan.length) { btEndRound('cpu'); return; }
+  if (!b.near && b.cpuStep / b.plan.length >= .7) { b.near = true; btLine(b.foe.lines.near); }
+  btLater(btCpuStep, 160);
+}
+
+/* ---------- CPU の盤面 ---------- */
+const AR_W = 336, AR_H = 210, AR_K = .55;
+function arenaSetup(){
+  const b = app.bt;
+  if (b.ar) cancelAnimationFrame(b.ar.raf);
+  const g = b.target.graph, n = g.atoms.length, cx = AR_W / 2, cy = AR_H / 2 + 6;
+  const heavy = [], hs = [];
+  g.atoms.forEach((a, i) => (a.element === 'H' ? hs : heavy).push(i));
+  const ring = new Array(n);
+  heavy.forEach((i, k) => {
+    const t = heavy.length === 1 ? 0 : k / heavy.length * Math.PI * 2 - Math.PI / 2, rr = heavy.length === 1 ? 0 : heavy.length > 4 ? 46 : 32;
+    ring[i] = { x:cx + Math.cos(t) * rr * 1.4, y:cy + Math.sin(t) * rr };
+  });
+  hs.forEach((i, k) => {
+    const t = (k + .5) / hs.length * Math.PI * 2 - Math.PI / 2;
+    ring[i] = { x:cx + Math.cos(t) * 146, y:cy + Math.sin(t) * 84 };
+  });
+  // 完成形の配置(ばねで計算)
+  const lay = ring.map(p => ({ x:p.x, y:p.y }));
+  for (let it = 0; it < 600; it++) {
+    const F = lay.map(() => ({ x:0, y:0 }));
+    for (const bd of g.bonds) {
+      const A = lay[bd.a], B = lay[bd.b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || .01;
+      const rest = g.atoms[bd.a].element === 'H' || g.atoms[bd.b].element === 'H' ? 34 : 46;
+      const f = (d - rest) * .08;
+      F[bd.a].x += f * dx / d; F[bd.a].y += f * dy / d; F[bd.b].x -= f * dx / d; F[bd.b].y -= f * dy / d;
+    }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = lay[j].x - lay[i].x, dy = lay[j].y - lay[i].y, d = Math.hypot(dx, dy);
+      if (d < .01) { dx = .5; dy = .3; d = .6; }
+      const f = Math.min(6, 900 / (d * d));
+      F[i].x -= f * dx / d; F[i].y -= f * dy / d; F[j].x += f * dx / d; F[j].y += f * dy / d;
+    }
+    lay.forEach((p, i) => {
+      p.x = Math.max(16, Math.min(AR_W - 16, p.x + Math.max(-4, Math.min(4, F[i].x + (cx - p.x) * .005))));
+      p.y = Math.max(22, Math.min(AR_H - 14, p.y + Math.max(-4, Math.min(4, F[i].y + (cy - p.y) * .005))));
+    });
+  }
+  const svg = $('btArena'); svg.textContent = '';
+  const ar = b.ar = {
+    g, ring, lay, cur:ring.map(p => ({ x:p.x, y:p.y })), ord:Array.from({ length:n }, () => new Array(n).fill(0)),
+    hand:{ x:cx, y:AR_H + 20 }, act:null, raf:0,
+    lyB:svgEl('g', null, svg), lyA:svgEl('g', null, svg), lyR:svgEl('line', { class:'ar-rubber', visibility:'hidden' }, svg),
+    hg:svgEl('g', { class:'ar-hand' }, svg), lyFx:svgEl('g', null, svg), atomEls:[], bondEls:[],
+  };
+  svgEl('circle', { r:11 }, ar.hg);
+  svgEl('text', null, ar.hg).textContent = b.foe.glyph;
+  ar.hg.querySelector('circle').style.stroke = b.foe.color;
+  g.atoms.forEach((a, i) => {
+    const E = ELEMENTS[a.element], r = E.r * AR_K;
+    const el = svgEl('g', { class:'ar-atom atom' }, ar.lyA), body = svgEl('g', { class:'body' }, el);
+    svgEl('circle', { class:'ar-sphere', r, fill:`url(#g-${a.element})` }, body);
+    const t = svgEl('text', { class:'sym', y:(-r * .42).toFixed(1), 'font-size':(r * (a.element.length > 1 ? .62 : .72)).toFixed(1), fill:E.text }, body);
+    t.textContent = a.element;
+    drawFace(body, r, i + 3);
+    ar.atomEls.push(el);
+  });
+  arenaBuild();
+  const loop = () => { if (app.bt !== b || b.ar !== ar) return; arenaFrame(); ar.raf = requestAnimationFrame(loop); };
+  ar.raf = requestAnimationFrame(loop);
+}
+function arenaBuild(){
+  const ar = app.bt.ar, g = ar.g, n = g.atoms.length;
+  ar.lyB.textContent = ''; ar.bondEls = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const o = ar.ord[i][j]; if (!o) continue;
+    const glow = svgEl('line', { class:'ar-glow', 'stroke-width':4 + o * 4 }, ar.lyB);
+    const lines = OFFSETS[o].map(() => svgEl('line', { class:'ar-bond' }, ar.lyB));
+    ar.bondEls.push({ i, j, o, glow, lines });
+  }
+  g.atoms.forEach((a, i) => {
+    let used = 0; for (let j = 0; j < n; j++) used += ar.ord[i][j];
+    ar.atomEls[i].classList.toggle('complete', used === ELEMENTS[a.element].valence);
+  });
+}
+function arenaPulse(i, kind){
+  const ar = app.bt.ar, p = ar.cur[i];
+  if (kind === 'ng') {
+    const el = ar.atomEls[i]; el.classList.add('ng');
+    const body = el.firstChild; body.classList.remove('shake'); void body.getBBox(); body.classList.add('shake');
+    setTimeout(() => { el.classList.remove('ng'); body.classList.remove('shake'); }, 600);
+    return;
+  }
+  const c = svgEl('circle', { class:'ar-flash', cx:p.x, cy:p.y, r:ELEMENTS[ar.g.atoms[i].element].r * AR_K + 6 }, ar.lyFx);
+  setTimeout(() => c.remove(), 550);
+}
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function arenaFrame(){
+  const ar = app.bt.ar, n = ar.g.atoms.length;
+  // つながった原子は完成形の位置へ、まだの原子は外側で待つ
+  for (let i = 0; i < n; i++) {
+    let deg = 0; for (let j = 0; j < n; j++) deg += ar.ord[i][j];
+    const tgt = deg ? ar.lay[i] : ar.ring[i], c = ar.cur[i];
+    c.x += (tgt.x - c.x) * .12; c.y += (tgt.y - c.y) * .12;
+    ar.atomEls[i].setAttribute('transform', `translate(${c.x.toFixed(1)},${c.y.toFixed(1)})`);
+  }
+  for (const be of ar.bondEls) {
+    const A = ar.cur[be.i], B = ar.cur[be.j], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, px = -dy / d, py = dx / d;
+    const set = (el, o) => { el.setAttribute('x1', A.x + px * o * .6); el.setAttribute('y1', A.y + py * o * .6); el.setAttribute('x2', B.x + px * o * .6); el.setAttribute('y2', B.y + py * o * .6); };
+    set(be.glow, 0); be.lines.forEach((l, k) => set(l, OFFSETS[be.o][k]));
+  }
+  // CPU の手
+  const act = ar.act, h = ar.hand;
+  ar.atomEls.forEach(el => el.classList.remove('pick'));
+  if (act) {
+    const t = Math.min(1, (performance.now() - act.t0) / act.dur), A = ar.cur[act.from], B = ar.cur[act.to];
+    if (act.sx == null) { act.sx = h.x; act.sy = h.y; }
+    let x, y;
+    if (t < .35) { const k = ease(t / .35); x = act.sx + (A.x - act.sx) * k; y = act.sy + (A.y - act.sy) * k; }
+    else { const k = ease(Math.min(1, (t - .35) / .5)); x = A.x + (B.x - A.x) * k; y = A.y + (B.y - A.y) * k; }
+    h.x = x; h.y = y;
+    ar.atomEls[act.from].classList.add('pick');
+    if (t >= .35) {
+      ar.lyR.setAttribute('visibility', 'visible');
+      ar.lyR.setAttribute('x1', A.x); ar.lyR.setAttribute('y1', A.y); ar.lyR.setAttribute('x2', x); ar.lyR.setAttribute('y2', y);
+      ar.lyR.classList.toggle('bad', act.miss && t > .8);
+    } else ar.lyR.setAttribute('visibility', 'hidden');
+  } else ar.lyR.setAttribute('visibility', 'hidden');
+  ar.hg.setAttribute('transform', `translate(${(h.x + 8).toFixed(1)},${(h.y + 10).toFixed(1)})`);
+}
+function btTick(){
+  const b = app.bt;
+  if (!b || b.phase !== 'fight') return;
+  const now = performance.now();
+  const prog = b.cpuStep / b.plan.length;
+  const critical = prog >= .8 || b.hpP <= 20;
+  const danger = critical || prog >= .5 || b.hpP <= 40;
+  $('lab').classList.toggle('bt-danger', danger && !critical);
+  $('lab').classList.toggle('bt-critical', critical);
+  const period = critical ? 520 : danger ? 1000 : 0;
+  if (period && now - b.lastBeat > period) { b.lastBeat = now; sfx.beat(); }
+}
+function btMiss(){
+  const b = app.bt;
+  if (!b || b.phase !== 'fight') return;
+  sfx.miss();
+  btLine(b.foe.lines.taunt);
+  btDamage('me', 5, '図鑑にない分子になるつなぎ方');
+  if (b.hpP <= 0) btEndRound('ko');
+}
+function battleEvaluate(){
+  const b = app.bt;
+  if (!b || b.phase !== 'fight') return;
+  const mol = app.w.mol, comps = L.components(mol);
+  if (Object.values(pzLeft()).some(n => n > 0) || comps.length !== 1 || !L.isComplete(comps[0])) return;
+  const d = L.lookup(comps[0]);
+  if (d === b.target) { celebrate(comps[0]); btEndRound('me'); }
+  else if (d) $('btFeedback').innerHTML = `<div class="fb hint">それは ${esc(d.name)}!お題は ${esc(b.target.name)} だよ</div>`;
+}
+function btEndRound(winner){
+  const b = app.bt;
+  b.phase = 'result';
+  btClearTimers();
+  $('lab').classList.remove('bt-danger', 'bt-critical');
+  const dmg = L.battleDamage(b.target);
+  let head, sub;
+  if (winner === 'me') {
+    b.wonRounds++;
+    btDamage('cpu', dmg); btLine(b.foe.lines.hurt);
+    head = '<p class="big win">ROUND WIN!</p>'; sub = `${esc(b.target.name)} を先に完成!<br>${esc(b.foe.name)} に <b>${dmg}</b> ダメージ!`;
+  } else if (winner === 'cpu') {
+    btRenderCpu('完成!');
+    b.ar.act = null;
+    btDamage('me', dmg);
+    head = '<p class="big">ROUND LOSE…</p>'; sub = `${esc(b.foe.name)} が先に ${esc(b.target.name)} を完成させた。<br>あなたに <b>${dmg}</b> ダメージ。`;
+  } else {
+    head = '<p class="big">K.O.</p>'; sub = 'ミスが重なって、HP がなくなった…';
+  }
+  const over = b.hpP <= 0 || b.hpC <= 0;
+  btLater(() => {
+    btOver(head + `<p>${sub}</p>`);
+    btLater(over ? btFinish : btNextRound, over ? 1600 : 2300);
+  }, winner === 'me' ? 700 : 400);
+}
+function btFinish(){
+  const b = app.bt;
+  b.phase = 'over';
+  $('btClock').hidden = true;
+  const win = b.hpC <= 0 && b.hpP > 0;
+  if (win) { app.btWins[b.foe.id] = (app.btWins[b.foe.id] || 0) + 1; persist(); sfx.win(); } else sfx.lose();
+  const line = win ? b.foe.lines.lose : b.foe.lines.win;
+  btLine(line);
+  btOver(`<p class="big ${win ? 'win' : ''}">${win ? 'VICTORY!' : 'DEFEAT…'}</p>` +
+    `<div class="vs"><span class="ava" style="--fc:${b.foe.color}">${b.foe.glyph}</span></div><p class="cpu-line" style="display:block">「${esc(line)}」</p>` +
+    `<p>${b.round} ラウンドで ${b.wonRounds} 勝・のこり HP ${Math.max(0, b.hpP)}</p>` +
+    `<div class="go-row"><button class="tbtn primary" data-act="rematch">もう一度たたかう</button><button class="tbtn" data-act="select">相手をえらぶ</button></div>`);
+  announce(win ? `勝利!${line}` : `敗北。${line}`);
+}
+$('btOver').addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.dataset.act === 'foe') btStart(t.dataset.foe);
+  else if (t.dataset.act === 'rematch') btStart(app.bt.foe.id);
+  else if (t.dataset.act === 'select') btShowSelect();
+});
+$('btQuit').addEventListener('click', () => { if (app.bt) btShowSelect(); });
+function renderSound(){
+  $('btSound').innerHTML = (app.sound ? '🔊<span class="lbl-long"> 音あり</span>' : '🔇<span class="lbl-long"> 音なし</span>');
+  $('btSound').setAttribute('aria-label', app.sound ? '音あり' : '音なし');
+  $('btSound').setAttribute('aria-pressed', String(app.sound));
+}
+$('btSound').addEventListener('click', () => { app.sound = !app.sound; persist(); renderSound(); });
+renderSound();
+
+/* =========================================================
+   まなぼう(ミニレッスン)
+   ========================================================= */
+const T = (word, yomi) => `<button class="term" data-term="${word}">${yomi ? `<ruby>${word}<rt>${yomi}</rt></ruby>` : word}</button>`;
+function ball(el, x, y, r, extra){
+  const E = ELEMENTS[el];
+  return `<g ${extra || ''}><circle cx="${x}" cy="${y}" r="${r}" fill="url(#g-${el})" stroke="rgba(255,255,255,.35)"/>` +
+    `<ellipse cx="${x - r * .32}" cy="${y - r * .4}" rx="${r * .34}" ry="${r * .19}" fill="rgba(255,255,255,.5)"/>` +
+    `<text x="${x}" y="${y + 1}" fill="${E.text}" font-size="${r * .9}" font-weight="800" text-anchor="middle" dominant-baseline="central">${el}</text></g>`;
+}
+function hands(x, y, r, n, start){
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const a = (start + i * 360 / n) * Math.PI / 180, c = Math.cos(a), si = Math.sin(a);
+    s += `<line class="l-grow" x1="${x + c * r}" y1="${y + si * r}" x2="${x + c * (r + 14)}" y2="${y + si * (r + 14)}" stroke="#e2f6ff" stroke-width="4" stroke-linecap="round"/>` +
+         `<circle class="l-blink" cx="${x + c * (r + 18)}" cy="${y + si * (r + 18)}" r="5" fill="#22d3ee"/>`;
+  }
+  return s;
+}
+const lbl = (x, y, t, c) => `<text x="${x}" y="${y}" fill="${c || '#eaf2ff'}" font-size="14" font-weight="800" text-anchor="middle">${t}</text>`;
+const CARDS = [
+  { kicker:'1 / 5', title:'原子には"手"がある', html:`
+    <p class="big">原子には"手"があるよ。</p>
+    <p>この手の数を、化学では ${T('原子価', 'げんしか')} と呼ぶよ。</p>
+    <svg class="anim" viewBox="0 0 360 160" aria-label="H、O、N、C の手の数の図">
+      ${ball('H', 50, 72, 20)}${hands(50, 72, 20, 1, 0)}${lbl(50, 145, 'H:手1本')}
+      ${ball('O', 135, 72, 24)}${hands(135, 72, 24, 2, 0)}${lbl(135, 145, 'O:手2本')}
+      ${ball('N', 225, 72, 24)}${hands(225, 72, 24, 3, -90)}${lbl(225, 145, 'N:手3本')}
+      ${ball('C', 310, 72, 24)}${hands(310, 72, 24, 4, -90)}${lbl(310, 145, 'C:手4本')}
+    </svg>
+    <p>原子の種類ごとに、手の数は決まっているよ。H は1本、O は2本、N は3本、C は4本。</p>` },
+  { kicker:'2 / 5', title:'手を全部つなごう', html:`
+    <p class="big">手と手をつなぐと、${T('結合', 'けつごう')} ができるよ。</p>
+    <p>線1本が、手1組。すべての手がつながると、安定した ${T('分子', 'ぶんし')} のできあがり!</p>
+    <svg class="anim" viewBox="0 0 360 150" aria-label="水素2個と酸素1個がつながって水になる図">
+      <g class="l-bond"><line x1="110" y1="75" x2="180" y2="75" stroke="#d8ecff" stroke-width="4"/><line x1="180" y1="75" x2="250" y2="75" stroke="#d8ecff" stroke-width="4"/></g>
+      <g class="l-left">${ball('H', 110, 75, 20)}</g>
+      ${ball('O', 180, 75, 26)}
+      <g class="l-right">${ball('H', 250, 75, 20)}</g>
+      <g class="l-done">${lbl(180, 135, '完成!水 H₂O', '#8ff7d2')}<circle cx="180" cy="75" r="95" fill="url(#fx-glow)"/></g>
+    </svg>
+    <p>手が1本でも余っていたら、まだ完成じゃないよ。シミュレーターでは「あと○本」と表示されるよ。</p>` },
+  { kicker:'3 / 5', title:'2本・3本の手でつなぐ', html:`
+    <p class="big">同じ相手と、手を2本ずつ使ってつなぐこともできるよ。</p>
+    <p>これが ${T('二重結合', 'にじゅうけつごう')}。3本ずつなら ${T('三重結合', 'さんじゅうけつごう')} だよ。</p>
+    <svg class="anim" viewBox="0 0 360 170" aria-label="O=O の二重結合と N≡N の三重結合の図">
+      <line class="l-b1" x1="70" y1="47" x2="140" y2="47" stroke="#d8ecff" stroke-width="4"/>
+      <line class="l-b2" x1="70" y1="59" x2="140" y2="59" stroke="#d8ecff" stroke-width="4"/>
+      ${ball('O', 70, 53, 24)}${ball('O', 140, 53, 24)}${lbl(105, 105, 'O=O 酸素')}
+      <line class="l-b1" x1="220" y1="45" x2="290" y2="45" stroke="#d8ecff" stroke-width="4"/>
+      <line class="l-b2" x1="220" y1="53" x2="290" y2="53" stroke="#d8ecff" stroke-width="4"/>
+      <line class="l-b3" x1="220" y1="61" x2="290" y2="61" stroke="#d8ecff" stroke-width="4"/>
+      ${ball('N', 220, 53, 24)}${ball('N', 290, 53, 24)}${lbl(255, 105, 'N≡N 窒素')}
+      ${lbl(180, 150, 'O の手は2本 → 2本ともつなぐ / N の手は3本 → 3本ともつなぐ', '#b9c6de').replace('font-size="14"', 'font-size="12"')}
+    </svg>
+    <p>二酸化炭素 CO₂ は、O=C=O。C の4本の手が、2本ずつ O とつながっているよ。</p>` },
+  { kicker:'4 / 5', title:'なぜ手の数が決まるの?', html:`
+    <p>原子のまわりには、${T('電子')} という小さなつぶがあるよ。いちばん外側の電子を ${T('価電子', 'かでんし')} と呼ぶよ。</p>
+    <p>原子は、まわりの電子が <b>8個</b> になると落ち着くんだ(${T('オクテット')})。足りない分は、となりの原子と電子を出しあって(共有して)うめる。これが「手をつなぐ」ことの正体だよ。</p>
+    <svg class="anim" viewBox="0 0 360 170" aria-label="酸素の価電子6個に、水素から2個の電子が加わって8個になる図">
+      <circle cx="180" cy="80" r="56" fill="none" stroke="rgba(34,211,238,.4)" stroke-dasharray="4 5"/>
+      ${ball('O', 180, 80, 28)}
+      ${[0, 1, 2, 3, 4, 5].map(i => { const a = (-60 + i * 45) * Math.PI / 180; return `<circle cx="${180 + Math.cos(a) * 56}" cy="${80 + Math.sin(a) * 56}" r="6" fill="#22d3ee"/>`; }).join('')}
+      <circle cx="${180 + Math.cos(Math.PI * 202.5 / 180) * 56}" cy="${80 + Math.sin(Math.PI * 202.5 / 180) * 56}" r="6" fill="none" stroke="#e879f9" stroke-dasharray="2 2"/>
+      <circle cx="${180 + Math.cos(Math.PI * 247.5 / 180) * 56}" cy="${80 + Math.sin(Math.PI * 247.5 / 180) * 56}" r="6" fill="none" stroke="#e879f9" stroke-dasharray="2 2"/>
+      <circle class="l-e" style="--from:-60px" cx="${180 + Math.cos(Math.PI * 202.5 / 180) * 56}" cy="${80 + Math.sin(Math.PI * 202.5 / 180) * 56}" r="6" fill="#e879f9"/>
+      <circle class="l-e" style="--from:-60px" cx="${180 + Math.cos(Math.PI * 247.5 / 180) * 56}" cy="${80 + Math.sin(Math.PI * 247.5 / 180) * 56}" r="6" fill="#e879f9"/>
+      ${lbl(60, 40, '価電子 6個', '#22d3ee')}
+      ${lbl(60, 60, '+ H から 2個', '#f0a8fb')}
+      <g class="l-done">${lbl(300, 82, '8個で', '#8ff7d2')}${lbl(300, 102, '落ち着いた!', '#8ff7d2')}</g>
+      ${lbl(180, 160, '水色:O の価電子 / ピンク:H から来た電子', '#b9c6de').replace('font-size="14"', 'font-size="12"')}
+    </svg>
+    <p style="text-align:center"><span class="formula-box">手の数 = 8 − 価電子</span></p>
+    <p>H だけは、まわりの電子が <b>2個</b> で落ち着くよ。だから H の手は 2 − 1 = 1本。</p>
+    <table class="ve-table" aria-label="価電子と手の数">
+      <thead><tr><th>原子</th><th>価電子</th><th>計算</th><th>手の数</th></tr></thead>
+      <tbody>${PALETTE_ORDER.map(el => { const E = ELEMENTS[el]; return `<tr><td><b>${el}</b> ${E.name}</td><td>${E.ve}</td><td>${el === 'H' ? '2 − 1' : `8 − ${E.ve}`}</td><td><b>${E.valence}</b></td></tr>`; }).join('')}</tbody>
+    </table>` },
+  { kicker:'5 / 5', title:'やってみよう', html:`
+    <p class="big">さあ、手をつないで分子をつくろう!</p>
+    <svg class="anim" viewBox="0 0 360 120" aria-hidden="true">
+      <g class="l-bond"><line x1="140" y1="60" x2="220" y2="60" stroke="#d8ecff" stroke-width="4"/></g>
+      <g class="l-left">${ball('H', 140, 60, 20)}</g><g class="l-right">${ball('Cl', 220, 60, 26)}</g>
+      <g class="l-done">${lbl(180, 110, 'HCl 塩化水素', '#8ff7d2')}</g>
+    </svg>
+    <ul>
+      <li>原子の手の数は ${T('原子価')}。</li>
+      <li>手を全部つなぐと、${T('分子')} が完成。</li>
+      <li>同じ相手と2本・3本でつなぐと、${T('二重結合')}・${T('三重結合')}。</li>
+    </ul>
+    <div class="go-row">
+      <button class="tbtn primary" data-go="free">やってみよう(自由に組み立て)</button>
+      <button class="tbtn" data-go="challenge">チャレンジ(お題に挑戦)</button>
+    </div>` },
+];
+let cardIndex = 0;
+(function buildCards(){
+  const track = $('track'), dots = $('dots');
+  CARDS.forEach((c, i) => {
+    const a = document.createElement('article');
+    a.className = 'card';
+    a.setAttribute('aria-label', `カード${i + 1}:${c.title}`);
+    a.innerHTML = `<div class="kicker">${c.kicker}</div><h2>${c.title}</h2>${c.html}`;
+    track.appendChild(a);
+    const d = document.createElement('button');
+    d.className = 'dot-btn';
+    d.setAttribute('aria-label', `カード${i + 1}へ`);
+    d.innerHTML = '<i></i>';
+    d.addEventListener('click', () => gotoCard(i));
+    dots.appendChild(d);
+  });
+  track.addEventListener('click', e => {
+    const t = e.target.closest('.term'); if (t) { showPopover(t); return; }
+    const g = e.target.closest('[data-go]'); if (g) setMode(g.dataset.go);
+  });
+  let sw = null;
+  const cards = $('cards');
+  cards.addEventListener('pointerdown', e => { sw = { x:e.clientX, y:e.clientY, id:e.pointerId }; });
+  cards.addEventListener('pointerup', e => {
+    if (!sw || sw.id !== e.pointerId) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) gotoCard(cardIndex + (dx < 0 ? 1 : -1));
+  });
+  cards.addEventListener('pointercancel', () => { sw = null; });
+  $('prevCard').addEventListener('click', () => gotoCard(cardIndex - 1));
+  $('nextCard').addEventListener('click', () => gotoCard(cardIndex + 1));
+  gotoCard(0);
+})();
+function gotoCard(i){
+  cardIndex = Math.max(0, Math.min(CARDS.length - 1, i));
+  $('track').style.transform = `translateX(${-cardIndex * 100}%)`;
+  document.querySelectorAll('.card').forEach((c, j) => { c.classList.toggle('active', j === cardIndex); c.setAttribute('aria-hidden', String(j !== cardIndex)); c.inert = j !== cardIndex; });
+  document.querySelectorAll('.dot-btn').forEach((d, j) => d.setAttribute('aria-current', String(j === cardIndex)));
+  $('prevCard').disabled = cardIndex === 0;
+  $('nextCard').disabled = cardIndex === CARDS.length - 1;
+  hidePopover();
+}
+
+/* ---------- 用語ポップアップ ---------- */
+function showPopover(btn){
+  const term = btn.dataset.term, p = $('popover');
+  $('popTitle').textContent = term;
+  $('popBody').textContent = GLOSSARY[term] || '';
+  p.hidden = false;
+  const r = btn.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  let x = Math.max(16, Math.min(innerWidth - pw - 16, r.left + r.width / 2 - pw / 2));
+  let y = r.bottom + 8;
+  if (y + ph > innerHeight - 8) y = r.top - ph - 8;
+  p.style.left = x + 'px'; p.style.top = Math.max(8, y) + 'px';
+  $('popClose').focus({ preventScroll:true });
+}
+function hidePopover(){ $('popover').hidden = true; }
+$('popClose').addEventListener('click', hidePopover);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#popover') && !e.target.closest('.term')) hidePopover(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { hidePopover(); hideMsg(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && app.mode !== 'learn') { e.preventDefault(); undo(); }
+  if (app.mode === 'learn' && !e.target.closest('input,textarea')) {
+    if (e.key === 'ArrowRight') gotoCard(cardIndex + 1);
+    if (e.key === 'ArrowLeft') gotoCard(cardIndex - 1);
+  }
+});
+
+/* =========================================================
+   モード切りかえ・サイズ
+   ========================================================= */
+function setMode(mode){
+  if (app.mode === 'battle' && mode !== 'battle') btAbort();
+  app.mode = mode;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
+  const lab = $('lab');
+  $('learn').hidden = mode !== 'learn';
+  lab.hidden = mode === 'learn';
+  lab.classList.toggle('mode-free', mode === 'free');
+  lab.classList.toggle('mode-challenge', mode === 'challenge');
+  lab.classList.toggle('mode-puzzle', mode === 'puzzle');
+  lab.classList.toggle('mode-battle', mode === 'battle');
+  hidePopover(); hideMsg();
+  if (mode === 'learn') { gotoCard(cardIndex); return; }
+  app.selected = null;
+  if (mode === 'challenge') renderChallengePanel();
+  resize();
+  if (mode === 'puzzle' && !app.pz) { gotoPuzzle(app.pzIndex); return; }
+  if (mode === 'battle') { btShowSelect(); return; }
+  if (mode === 'puzzle') renderPuzzlePanel();
+  afterChange(true);
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+$('undoBtn').addEventListener('click', undo);
+$('resetBtn').addEventListener('click', reset);
+$('msgClose').addEventListener('click', hideMsg);
+
+function resize(){
+  const SW = stage.clientWidth, SH = stage.clientHeight;
+  if (!SW || !SH) return;
+  // せまい画面(スマホ)では、盤面を少し引いて見せる(原子が多くても入るように)
+  app.Z = Math.max(.7, Math.min(1, SW / 620, SH / 480));
+  const W = SW / app.Z, H = SH / app.Z;
+  app.W = W; app.H = H;
+  board.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  for (const w of Object.values(app.worlds)) for (const a of w.mol.atoms) {
+    const r = ELEMENTS[a.element].r;
+    a.x = Math.max(r + 4, Math.min(W - r - 4, a.x));
+    a.y = Math.max(r + 4, Math.min(H - r - 4, a.y));
+  }
+  renderPositions(); kick();
+}
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
+
+/* =========================================================
+   自己テスト(?test)
+   ========================================================= */
+function runSelfTests(){
+  const results = [];
+  const check = (name, cond, detail) => results.push({ name, ok:!!cond, detail: detail || '' });
+  const empty = () => ({ atoms:[], bonds:[], nextId:1 });
+  function build(els, bonds){
+    let m = empty(); const ids = [];
+    els.forEach((e, i) => { const r = L.addAtom(m, e, i * 50, 0); m = r.mol; ids.push(r.id); });
+    for (const [i, j, o] of bonds) for (let k = 0; k < (o || 1); k++) {
+      const r = L.addBond(m, ids[i], ids[j]);
+      if (!r.ok) throw new Error(`結合できない: ${els[i]}-${els[j]} (${r.message})`);
+      m = r.mol;
+    }
+    return { m, ids };
+  }
+  const RECIPES = {
+    H2:   [['H','H'], [[0,1]]],
+    ClH:  [['H','Cl'], [[0,1]]],
+    H2O:  [['O','H','H'], [[0,1],[0,2]]],
+    H3N:  [['N','H','H','H'], [[0,1],[0,2],[0,3]]],
+    CH4:  [['C','H','H','H','H'], [[0,1],[0,2],[0,3],[0,4]]],
+    CO2:  [['C','O','O'], [[0,1,2],[0,2,2]]],
+    O2:   [['O','O'], [[0,1,2]]],
+    N2:   [['N','N'], [[0,1,3]]],
+    C2H4: [['C','C','H','H','H','H'], [[0,1,2],[0,2],[0,3],[1,4],[1,5]]],
+    CHN:  [['H','C','N'], [[0,1],[1,2,3]]],
+    CH4O: [['C','O','H','H','H','H'], [[0,1],[0,2],[0,3],[0,4],[1,5]]],
+  };
+  // 1. 11種のお題
+  for (const c of CHALLENGES) {
+    const t = L.entryByKey(c.key);
+    try {
+      const [els, bonds] = RECIPES[c.key];
+      const { m } = build(els, bonds);
+      const comp = L.components(m)[0];
+      const r = L.checkChallenge(m, t);
+      check(`お題「${t.name}」が組めて判定が通る`, L.isComplete(comp) && L.lookup(comp) === t && r.ok, `表示 ${L.displayFormula(comp)} / ${r.message}`);
+    } catch (e) { check(`お題「${t.name}」`, false, e.message); }
+  }
+  // 2. 原子価を超える結合は拒否
+  {
+    const { m, ids } = build(['H','H','H'], [[0,1]]);
+    const r = L.canBond(m, ids[0], ids[2]);
+    check('H–H のあと、もう1つの H とはつなげない', !r.ok && r.reason === 'full' && r.message.includes('Hの手は1本だけ'), r.message);
+    const r2 = L.addBond(m, ids[1], ids[2]);
+    check('拒否されたとき分子は変わらない', !r2.ok && r2.mol === m && m.bonds.length === 1);
+    check('自分自身とはつなげない', L.canBond(m, ids[2], ids[2]).reason === 'self');
+  }
+  {
+    const { m, ids } = build(['C','C'], [[0,1,3]]);
+    const r = L.canBond(m, ids[0], ids[1]);
+    check('C≡C に4本目はつなげない(三重結合まで)', !r.ok && r.reason === 'max', r.message);
+    const { m: m2, ids: i2 } = build(['N','N'], [[0,1,3]]);
+    check('N≡N に4本目はつなげない(手がない)', L.canBond(m2, i2[0], i2[1]).reason === 'full');
+    const { m: m3, ids: i3 } = build(['O','O'], [[0,1,2]]);
+    check('O=O に3本目はつなげない', !L.canBond(m3, i3[0], i3[1]).ok);
+  }
+  // 3. 手が余っていると未完成
+  {
+    const { m, ids } = build(['O','H'], [[0,1]]);
+    const comp = L.components(m)[0];
+    check('O–H は手が余っていて未完成', !L.isComplete(comp) && L.freeHands(m, L.atomById(m, ids[0])) === 1);
+    check('未完成のものは辞書に当てはめない', L.lookup(comp) === null && L.displayFormula(comp) === 'HO', L.displayFormula(comp));
+    const { m: m2 } = build(['C','H','H','H'], [[0,1],[0,2],[0,3]]);
+    check('CH₃ は未完成(ヒル方式で CH3)', !L.isComplete(L.components(m2)[0]) && L.formulaOf(m2) === 'CH3', L.formulaOf(m2));
+    check('H 1個だけでは未完成', !L.isComplete(L.components(build(['H'], []).m)[0]));
+  }
+  // 4. 表示
+  {
+    const hcl = L.components(build(['H','Cl'], [[0,1]]).m)[0];
+    check('HCl の表示が「HCl」(ClH ではない)', L.displayFormula(hcl) === 'HCl' && L.molecularFormula(hcl) === 'ClH', L.displayFormula(hcl));
+    const nh3 = L.components(build(['N','H','H','H'], [[0,1],[0,2],[0,3]]).m)[0];
+    check('NH₃ の表示が「NH3」(H3N ではない)', L.displayFormula(nh3) === 'NH3' && L.molecularFormula(nh3) === 'H3N', L.displayFormula(nh3));
+    const hcn = L.components(build(['H','C','N'], [[0,1],[1,2,3]]).m)[0];
+    check('HCN の表示が「HCN」', L.displayFormula(hcn) === 'HCN');
+    const meoh = L.components(build(['C','O','H','H','H','H'], [[0,1],[0,2],[0,3],[0,4],[1,5]]).m)[0];
+    check('メタノールの表示が「CH3OH」', L.displayFormula(meoh) === 'CH3OH');
+    let mix = build(['O','H','H','H','H'], [[0,1],[0,2],[3,4]]).m;
+    check('連結成分が2つなら「H2O + H2」', L.formulaOf(mix) === 'H2O + H2', L.formulaOf(mix));
+    check('ヒル方式:C なしはアルファベット順', L.hillFromCounts({ S:1, H:2 }) === 'H2S' && L.hillFromCounts({ O:1, Cl:1, H:1 }) === 'ClHO');
+    check('ヒル方式:C ありは C→H→残り', L.hillFromCounts({ O:1, H:4, C:1 }) === 'CH4O' && L.hillFromCounts({ Cl:2, C:1, H:2 }) === 'CH2Cl2');
+  }
+  // 5. 異性体の区別
+  {
+    const etoh = L.components(build(['C','C','O','H','H','H','H','H','H'], [[0,1],[1,2],[2,3],[0,4],[0,5],[0,6],[1,7],[1,8]]).m)[0];
+    const dme  = L.components(build(['C','O','C','H','H','H','H','H','H'], [[0,1],[1,2],[0,3],[0,4],[0,5],[2,6],[2,7],[2,8]]).m)[0];
+    check('C₂H₆O:エタノールとジメチルエーテルを区別', L.lookup(etoh).name === 'エタノール' && L.lookup(dme).name === 'ジメチルエーテル');
+  }
+  // 6. 辞書の整合性
+  {
+    const bad = [];
+    for (const d of L.DICT) {
+      if (L.hillFromCounts(L.parseCounts(d.display)) !== d.key) bad.push(`${d.name}: display と key`);
+      if (L.molecularFormula(d.graph) !== d.key) bad.push(`${d.name}: 骨組みと key`);
+      if (!L.isComplete(d.graph)) bad.push(`${d.name}: 手が余っている`);
+      if (L.lookup(d.graph) !== d) bad.push(`${d.name}: ほかの分子と区別できない`);
+    }
+    check('図鑑の全分子:化学式・手の数が正しく、区別できる', !bad.length, bad.join(', '));
+    const keys = ['H2','ClH','H2O','H3N','CH4','CO2','O2','N2','C2H4','CHN','CH4O','H2O2','C2H6','C2H2','FH','Cl2','F2','H2S'];
+    check('必須の分子が辞書にある', keys.every(k => L.entryByKey(k)));
+    check('CO は辞書にない(手のルールで作れない)', !L.entryByKey('CO'));
+    // 図鑑の分子は、どれも1本ずつ手をつないで組み立てられる
+    const fail = [];
+    for (const d of L.DICT) {
+      try { build(d.graph.atoms.map(a => a.element), d.graph.bonds.map(b => [b.a, b.b, b.order])); }
+      catch (e) { fail.push(`${d.name}(${e.message})`); }
+    }
+    check(`図鑑の ${L.DICT.length} 種類が、すべて組み立てられる`, !fail.length, fail.join(', '));
+    const bu = L.lookup(L.DICT.find(d => d.name === 'ブタン').graph), ib = L.lookup(L.DICT.find(d => d.name === 'イソブタン').graph);
+    check('C₄H₁₀:ブタンとイソブタンを区別(結合の組み合わせが同じでも)', bu.name === 'ブタン' && ib.name === 'イソブタン');
+  }
+  // 6b. 図鑑にない分子は作れない
+  {
+    const { m, ids } = build(['O','O','O'], [[0,1]]);
+    const r = L.canBond(m, ids[1], ids[2]);
+    check('O–O–O(図鑑にない)はつなげない', !r.ok && r.reason === 'unknown', r.message);
+    const s2 = build(['S','S'], []);
+    check('S–S(図鑑にない)はつなげない', L.canBond(s2.m, s2.ids[0], s2.ids[1]).reason === 'unknown');
+    const c3 = build(['C','C','C'], [[0,1,2]]);
+    check('C=C–C(プロペンへの途中)はつなげる', L.canBond(c3.m, c3.ids[1], c3.ids[2]).ok);
+    const c3b = build(['C','C','C'], [[0,1,2],[1,2,1]]);
+    check('C=C=C(図鑑にない)はつなげない', L.canBond(c3b.m, c3b.ids[1], c3b.ids[2]).reason === 'unknown');
+    const hc = build(['H','H','C'], [[0,1]]);
+    check('ばらばらの原子は、いくつ置いてもよい', hc.m.atoms.length === 3);
+    // どんなつなぎ方でも、手が全部つながったら必ず図鑑の分子になる(ランダム試行)
+    let rogue = null;
+    for (let trial = 0; trial < 300 && !rogue; trial++) {
+      let mm = { atoms:[], bonds:[], nextId:1 };
+      const n = 2 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i++) mm = L.addAtom(mm, PALETTE_ORDER[Math.floor(Math.random() * 7)], 0, 0).mol;
+      for (let k = 0; k < 40; k++) {
+        const a = mm.atoms[Math.floor(Math.random() * n)].id, b = mm.atoms[Math.floor(Math.random() * n)].id;
+        mm = L.addBond(mm, a, b).mol;
+      }
+      for (const c of L.components(mm)) if (c.atoms.length > 1 && L.isComplete(c) && !L.lookup(c)) rogue = L.molecularFormula(c);
+    }
+    check('ランダムに300回つないでも、図鑑にない完成分子はできない', !rogue, rogue || '');
+  }
+  // 7. 結合を減らす・原子を消す
+  {
+    let { m, ids } = build(['O','O'], [[0,1,2]]);
+    m = L.reduceBond(m, ids[0], ids[1]).mol;
+    const o1 = m.bonds[0] && m.bonds[0].order;
+    m = L.reduceBond(m, ids[0], ids[1]).mol;
+    check('結合タップ:二重→単→なし', o1 === 1 && m.bonds.length === 0);
+    const r = build(['O','H','H'], [[0,1],[0,2]]);
+    const m2 = L.removeAtom(r.m, r.ids[0]);
+    check('原子を消すと、その結合も消える', m2.atoms.length === 2 && m2.bonds.length === 0);
+  }
+  // 8. チャレンジのフィードバック
+  {
+    const t = L.entryByKey('H2O');
+    const extra = build(['O','H','H','H'], [[0,1],[0,2]]).m;
+    check('原子が多い →「Hを1つ外してみよう」', L.checkChallenge(extra, t).message.includes('Hを1つ外して'), L.checkChallenge(extra, t).message);
+    const apart = build(['O','H','H'], []).m;
+    check('ばらばら →「1つにしよう」', L.checkChallenge(apart, t).message.includes('1つにしよう'));
+    const co2 = build(['C','O','O'], [[0,1],[0,2]]).m;
+    const msg = L.checkChallenge(co2, L.entryByKey('CO2')).message;
+    check('CO₂ を単結合で → 手があまってる', msg.includes('あまってる') && msg.includes('二重結合'), msg);
+    const dme = build(['C','O','C','H','H','H','H','H','H'], [[0,1],[1,2],[0,3],[0,4],[0,5],[2,6],[2,7],[2,8]]).m;
+    const etohTarget = L.DICT.find(d => d.name === 'エタノール');
+    check('材料は同じでつなぎ方がちがう →「材料は合ってる」', L.checkChallenge(dme, etohTarget).message.includes('材料は合ってる'));
+  }
+  // 9. 手の向き
+  {
+    const a = freeHandAngles([0], 3, 4);
+    check('C に結合1本 → 空いた手は 90°, 180°, 270°', a.map(Math.round).join() === '90,180,270', a.join());
+  }
+
+  // 難関パズル:どの難関も、図鑑の分子だけで解ける
+  {
+    const buildEntries = list => {
+      let m = empty();
+      for (const d of list) {
+        const ids = d.graph.atoms.map(a => { const r = L.addAtom(m, a.element, 0, 0); m = r.mol; return r.id; });
+        for (const b of d.graph.bonds) for (let k = 0; k < b.order; k++) {
+          const r = L.addBond(m, ids[b.a], ids[b.b]);
+          if (!r.ok) throw new Error(`${d.name}: ${r.message}`);
+          m = r.mol;
+        }
+      }
+      return m;
+    };
+    const byName = n => L.DICT.find(d => d.name === n);
+    const MULTI = { 'u-ch4o2':[['メタン','酸素'], ['ギ酸','水素'], ['ホルムアルデヒド','水']],
+                    'u-c2h4o2':[['エチレン','酸素'], ['ホルムアルデヒド','ホルムアルデヒド'], ['メタン','二酸化炭素'], ['アセチレン','過酸化水素']] };
+    for (const P of PUZZLES) {
+      try {
+        const par = L.puzzlePar(P);
+        let ok = true, detail = '';
+        if (P.type === 'multi') {
+          for (const sol of MULTI[P.id]) {
+            const m = buildEntries(sol.map(byName));
+            const r = L.checkPuzzle(m, P, []);
+            if (!r.ok || m.bonds.reduce((s, b) => s + b.order, 0) !== par) { ok = false; detail += sol.join('+') + ':' + r.reason + ' '; }
+          }
+        } else {
+          const sols = P.type === 'isomers' ? L.puzzleIsomers(P) : (P.targets ? P.targets.map(byName) : L.puzzleIsomers(P));
+          if (!sols.length || sols.some(d => !d)) throw new Error('答えが図鑑にない');
+          if (P.type === 'mystery' && sols.length !== 1) { ok = false; detail = '答えが1つに決まらない'; }
+          const found = [];
+          for (const d of sols) {
+            const m = buildEntries([d]);
+            const r = L.checkPuzzle(m, P, found);
+            if (!r.ok) { ok = false; detail += d.name + ':' + r.reason + ' '; }
+            if (P.type === 'isomers' && L.checkPuzzle(m, P, [d.name]).reason !== 'dup') { ok = false; detail += '重複を見のがす '; }
+            found.push(d.name);
+          }
+          if (P.type === 'isomers' && sols.length < 2) { ok = false; detail += 'ふたごがいない'; }
+          const one = sols.reduce((s, d) => s + d.graph.bonds.reduce((t, b) => t + b.order, 0), 0) / (P.type === 'isomers' ? 1 : sols.length);
+          if (one !== par) { ok = false; detail += `最短手数 ${par} ≠ ${one}`; }
+        }
+        if (P.limit && P.limit < par) { ok = false; detail += '上限が最短より小さい'; }
+        check(`難関「${P.id}」が解けて、最短手数 ${par} が正しい`, ok, detail);
+      } catch (e) { check(`難関「${P.id}」`, false, e.message); }
+    }
+    const P = PUZZLES.find(q => q.id === 'u-ch4o2');
+    const m1 = buildEntries([byName('メタノール')]);
+    check('使い切り:足りない/多いときは不合格', L.checkPuzzle(m1, P, []).reason === 'mats');
+    const P2 = PUZZLES.find(q => q.id === 'u-c2h4o2');
+    check('使い切り:1つにまとめると「ちょうど2つ」で不合格', L.checkPuzzle(buildEntries([byName('酢酸')]), P2, []).reason === 'count');
+  }
+
+  // 対戦:お題がすべて図鑑にあり、CPU の手順の数が最短手数と同じ
+  {
+    let ok = true, detail = '';
+    for (const f of FOES) for (const n of f.pool) {
+      const d = L.DICT.find(x => x.name === n);
+      if (!d) { ok = false; detail += n + ':図鑑にない '; continue; }
+      const par = L.puzzlePar({ type:'build', mats:d.key });
+      if (L.cpuPlan(d).length !== par) { ok = false; detail += `${n}:${L.cpuPlan(d).length}≠${par} `; }
+    }
+    check('対戦のお題が全部図鑑にあり、CPU の手順が正しい', ok, detail);
+    const ac = L.DICT.find(x => x.name === '酢酸');
+    const lb = L.cpuPlan(ac).map(s => s.label);
+    check('CPU は骨組みを先に、H を後につなぐ', !lb.slice(0, 4).some(s => s.includes('H')) && lb.slice(-4).every(s => s.includes('H')), lb.join(' / '));
+  }
+
+  const pass = results.filter(r => r.ok).length;
+  console.group(`%c原子価シミュレーター 自己テスト: ${pass} / ${results.length}`, `color:${pass === results.length ? '#34d399' : '#e879f9'};font-weight:bold`);
+  results.forEach(r => console[r.ok ? 'log' : 'error'](`${r.ok ? 'OK' : 'NG'}  ${r.name}${r.detail ? ' — ' + r.detail : ''}`));
+  console.groupEnd();
+  const panel = document.createElement('div');
+  panel.className = 'test-panel glass';
+  panel.id = 'testPanel';
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', '自己テストの結果');
+  panel.innerHTML = `<h4>自己テスト:<span class="${pass === results.length ? 'ok' : 'ng'}">${pass} / ${results.length} OK</span></h4><ul>` +
+    results.map(r => `<li class="${r.ok ? 'ok' : 'ng'}">${r.ok ? 'OK' : 'NG'}:${esc(r.name)}${r.detail && !r.ok ? ' — ' + esc(r.detail) : ''}</li>`).join('') +
+    '</ul><button class="icon-btn" aria-label="閉じる">✕</button>';
+  panel.querySelector('button').addEventListener('click', () => panel.remove());
+  document.body.appendChild(panel);
+  window.__testResults = { pass, total: results.length, results };
+}
+
+/* =========================================================
+   はじめる
+   ========================================================= */
+function init(){
+  resize();
+  // やってみよう:O と H を2つ置いておく
+  const cx = app.W / 2, cy = app.H / 2;
+  let m = app.worlds.free.mol;
+  m = L.addAtom(m, 'O', cx + 40, cy - 10).mol;
+  m = L.addAtom(m, 'H', cx - 110, cy - 10).mol;
+  m = L.addAtom(m, 'H', cx + 40, cy + 120).mol;
+  app.worlds.free.mol = m;
+  setMode('free');
+  if (/[?&]test\b/.test(location.search)) runSelfTests();
+}
+init();
+</script>
+</body>
+</html>
