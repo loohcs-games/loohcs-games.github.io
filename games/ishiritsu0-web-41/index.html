@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>24時間のつかいかた</title>
+<style>
+  :root { --ink: #24324a; --sub: #5c6a80; --line: #cfd8e3; --paper: #fff; --desk: #dfe9ee; --go: #24324a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); color: var(--ink); line-height: 1.5;
+    font-family: "YuKyokasho Yoko", "YuKyokasho", "UD Digi Kyokasho N-R", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; }
+  #app { max-width: 1120px; margin: 0 auto; padding: 18px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 25px; }
+  #back { display: inline-block; margin-bottom: 6px; font-size: 14px; color: #3d4c66; }
+  h2 { margin: 0 0 8px; font-size: 17px; }
+  #days { display: flex; gap: 5px; list-style: none; margin: 0; padding: 0; }
+  #days li { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; border: 1.5px solid #8b9bb0; }
+  #days li.done { background: #8b9bb0; color: #fff; }
+  #days li.now { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .grid { display: grid; grid-template-columns: 290px minmax(0, 1fr) 320px; gap: 14px; }
+  .sheet { background: var(--paper); border-radius: 6px; padding: 16px; min-width: 0; }
+
+  #stats { display: grid; gap: 6px; align-content: space-between; }
+  .stat .top { display: flex; align-items: baseline; gap: 8px; }
+  .stat .name { font-size: 16px; }
+  .stat .val { font-size: 26px; font-weight: bold; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .stat .diff { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .stat svg { display: block; width: 100%; height: 52px; overflow: visible; }
+  .stat .why { font-size: 13px; color: var(--sub); min-height: 40px; line-height: 20px; }
+  .stat .why span { white-space: nowrap; margin-right: 4px; }
+
+  #pieBox { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #pie { width: 100%; max-width: 440px; display: block; }
+  #state { margin: 4px 0 0; font-size: 18px; text-align: center; min-height: 27px; }
+
+  .act { display: grid; grid-template-columns: 14px 1fr 44px 62px 44px; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .act .chip { width: 14px; height: 14px; border-radius: 3px; }
+  .act .name { font-size: 17px; }
+  .act .h { text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .act button { width: 44px; height: 44px; font: inherit; font-size: 22px; line-height: 1; color: var(--ink); background: #eef3f7; border: 1.5px solid #8b9bb0; border-radius: 6px; cursor: pointer; touch-action: manipulation; }
+  .act button:hover:not(:disabled) { background: #dde7ef; }
+  .act button:disabled { opacity: .3; cursor: default; }
+  .note { margin: 10px 0; font-size: 13.5px; color: var(--sub); }
+  .go { width: 100%; min-height: 52px; font: inherit; font-size: 18px; font-weight: bold; color: #fff; background: var(--go); border: 0; border-radius: 6px; cursor: pointer; touch-action: manipulation; }
+  .go:hover { background: #35486a; }
+  button:focus-visible { outline: 3px solid #d9761a; outline-offset: 2px; }
+  #resultTitle { outline: none; }
+  #result table { margin: 6px 0 16px; }
+
+  #history { margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 6px; text-align: right; font-weight: normal; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th { font-size: 14px; color: var(--sub); }
+  th:first-child, td:first-child { text-align: left; }
+  #history .use { width: 60%; text-align: left; }
+  .band { display: flex; gap: 2px; height: 22px; }
+  .band span { border-radius: 2px; min-width: 0; }
+  #legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 4px; font-size: 14px; }
+  #legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    #stats { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (max-width: 680px) {
+    #app { padding: 12px 10px 30px; }
+    .grid { grid-template-columns: 1fr; gap: 10px; }
+    #stats { grid-template-columns: 1fr 1fr; gap: 10px 18px; padding: 12px; scroll-margin-top: 8px; }
+    .stat svg { height: 38px; }
+    #pie { max-width: 320px; }
+    #history .use { width: 42%; }
+    #history th, #history td { padding: 5px 3px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <a id="back" href="../../">← ゲーム一覧にもどる</a>
+  <header>
+    <h1>24時間のつかいかた</h1>
+    <ol id="days" aria-label="何日目か"></ol>
+  </header>
+
+  <div class="grid">
+    <section class="sheet" id="stats" aria-label="いまの状態"></section>
+
+    <section class="sheet" id="pieBox">
+      <svg id="pie" viewBox="0 0 440 440" role="img" aria-label="24時間の内わけ"></svg>
+      <p id="state" aria-live="polite"></p>
+    </section>
+
+    <section class="sheet">
+      <div id="plan">
+        <h2 id="planTitle"></h2>
+        <div id="acts"></div>
+        <p class="note">残りの時間は「ぼんやり」になります。</p>
+        <button class="go" id="go"></button>
+      </div>
+      <div id="result" hidden>
+        <h2 id="resultTitle" tabindex="-1"></h2>
+        <table id="resultTable"></table>
+        <button class="go" id="again">最初からやり直す</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="sheet" id="history" hidden>
+    <h2>これまでの記録</h2>
+    <p id="legend"></p>
+    <table>
+      <thead id="histHead"></thead>
+      <tbody id="histBody"></tbody>
+    </table>
+  </section>
+</div>
+
+<!-- ===== 調整する数字（項目・状態・バランス）は、ぜんぶここ ===== -->
+<script id="config">
+var CFG = {
+  days: 7,      // 何日続けるか
+  hours: 24,    // 1日の時間
+
+  // 状態。start = 最初の値、daily = 何もしなくても1日に変わる量（0〜100の範囲で動く）
+  stats: [
+    { id: "energy", name: "元気", start: 60, daily: -6 },
+    { id: "grade",  name: "成績", start: 50, daily: 0 },
+    { id: "mood",   name: "気分", start: 60, daily: -6 },
+    { id: "body",   name: "体力", start: 50, daily: -4 }
+  ],
+
+  // 時間の使い道。hours = 最初の割り振り。
+  // effects は「[時間, 増減]」の点を並べたもの。点と点の間はなめらかにつながる。
+  // rest: true の項目には、割り振らなかった時間が入る（1つだけ）。
+  acts: [
+    { id: "sleep", name: "睡眠", color: "#4a5fc1", hours: 8, effects: {
+        energy: [[0, -35], [4, -16], [7, 6], [9, 14], [12, 8], [24, -20]],
+        mood:   [[0, -12], [6, 0], [8, 3], [12, 0], [24, -10]],
+        body:   [[0, -8], [6, 0], [8, 2], [12, 0], [24, -10]] } },
+    { id: "meal", name: "食事", color: "#d9761a", hours: 2, effects: {
+        energy: [[0, -18], [1, -6], [2, 4], [3, 6], [6, 0], [24, -20]],
+        mood:   [[0, -6], [2, 2], [4, 4], [24, -8]],
+        body:   [[0, -8], [2, 2], [3, 2], [8, -10], [24, -30]] } },
+    { id: "study", name: "勉強", color: "#1b9a6c", hours: 6, effects: {
+        grade:  [[0, -6], [2, 0], [6, 7], [10, 11], [24, 14]],
+        energy: [[0, 0], [6, -7], [12, -20], [24, -45]],
+        mood:   [[0, 0], [4, -2], [8, -9], [24, -35]] } },
+    { id: "sport", name: "運動", color: "#b32a52", hours: 1, effects: {
+        body:   [[0, -3], [1, 3], [2, 6], [4, 9], [8, 2], [24, -30]],
+        energy: [[0, 0], [1, 1], [3, -6], [24, -55]],
+        mood:   [[0, 0], [1, 4], [3, 5], [24, -20]] } },
+    { id: "play", name: "遊び", color: "#b88a00", hours: 3, effects: {
+        mood:   [[0, -8], [2, 2], [5, 8], [10, 9], [24, 2]],
+        energy: [[0, 0], [4, -3], [24, -25]],
+        grade:  [[0, 0], [6, 0], [12, -3], [24, -6]] } },
+    { id: "idle", name: "ぼんやり", color: "#a9b3bf", rest: true, effects: {
+        energy: [[0, 0], [2, 3], [6, 5], [24, 0]],
+        mood:   [[0, 0], [3, 2], [8, -2], [24, -20]] } }
+  ],
+
+  // 元気がないと勉強の伸びが小さくなる（元気0で min 倍、元気100で1倍）
+  boost: { act: "study", stat: "grade", by: "energy", min: 0.4 },
+
+  // 真ん中の顔の下に出すことば。上から順に見て、最初に当てはまったもの
+  words: [
+    { stat: "energy", below: 25, text: "くたくた…" },
+    { stat: "mood",   below: 25, text: "しょんぼり…" },
+    { stat: "body",   below: 25, text: "体が重い…" },
+    { stat: "grade",  below: 25, text: "授業についていけない…" },
+    { all: 70, text: "絶好調！" },
+    { stat: "energy", below: 45, text: "ちょっと眠い" },
+    { stat: "mood",   below: 45, text: "なんだかつまらない" },
+    { text: "いつもどおり" }
+  ]
+};
+</script>
+
+<!-- ===== ルール（画面とは切りはなしてある） ===== -->
+<script id="rules">
+function curve(points, x) {
+  if (x <= points[0][0]) return points[0][1];
+  for (var i = 1; i < points.length; i++) {
+    var a = points[i - 1], b = points[i];
+    if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+  }
+  return points[points.length - 1][1];
+}
+
+function newGame() {
+  var g = { values: {}, plan: {}, history: [] };
+  CFG.stats.forEach(function (s) { g.values[s.id] = s.start; });
+  CFG.acts.forEach(function (a) { if (!a.rest) g.plan[a.id] = a.hours; });
+  return g;
+}
+
+function restHours(plan) {
+  return Object.keys(plan).reduce(function (n, id) { return n - plan[id]; }, CFG.hours);
+}
+
+// 「ぼんやり」もふくめた、24時間ぜんぶの割り振り
+function fullPlan(plan) {
+  var p = {};
+  CFG.acts.forEach(function (a) { p[a.id] = a.rest ? restHours(plan) : plan[a.id]; });
+  return p;
+}
+
+function changePlan(g, id, d) {
+  var next = g.plan[id] + d;
+  if (next < 0 || d > restHours(g.plan)) return false;
+  g.plan[id] = next;
+  return true;
+}
+
+// 1日すごす。増減の理由（どの項目でいくつ動いたか）も記録に残す
+function passDay(g) {
+  if (g.history.length >= CFG.days) return null;
+  var plan = fullPlan(g.plan), before = g.values, after = {}, diff = {}, why = {};
+  CFG.stats.forEach(function (s) {
+    var list = [];
+    CFG.acts.forEach(function (a) {
+      if (!a.effects[s.id]) return;
+      var v = curve(a.effects[s.id], plan[a.id]), b = CFG.boost;
+      if (v > 0 && a.id === b.act && s.id === b.stat) v *= b.min + (1 - b.min) * before[b.by] / 100;
+      v = Math.round(v);
+      if (v) list.push({ name: a.name, v: v });
+    });
+    if (s.daily) list.push({ name: "毎日", v: s.daily });
+    var total = list.reduce(function (n, w) { return n + w.v; }, 0);
+    after[s.id] = Math.max(0, Math.min(100, before[s.id] + total));
+    diff[s.id] = after[s.id] - before[s.id];
+    why[s.id] = list.sort(function (x, y) { return Math.abs(y.v) - Math.abs(x.v); });
+  });
+  var day = { plan: plan, values: after, diff: diff, why: why };
+  g.values = after;
+  g.history.push(day);
+  return day;
+}
+
+function stateWord(v) {
+  return CFG.words.find(function (w) {
+    if (w.all != null) return CFG.stats.every(function (s) { return v[s.id] >= w.all; });
+    return !w.stat || v[w.stat] < w.below;
+  }).text;
+}
+</script>
+
+<!-- ===== 画面 ===== -->
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var game = newGame();
+
+function signed(n) { return n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0"; }
+
+// ---- はじめに1回だけ作る部品 ----
+CFG.stats.forEach(function (s) {
+  $("stats").insertAdjacentHTML("beforeend",
+    '<div class="stat" id="st-' + s.id + '"><div class="top"><span class="name">' + s.name +
+    '</span><span class="val"></span><span class="diff"></span></div>' +
+    '<svg viewBox="0 0 240 52" preserveAspectRatio="none" aria-hidden="true"></svg><div class="why"></div></div>');
+});
+CFG.acts.forEach(function (a) {
+  $("acts").insertAdjacentHTML("beforeend",
+    '<div class="act" id="ac-' + a.id + '"><span class="chip" style="background:' + a.color + '"></span><span class="name">' + a.name + '</span>' +
+    (a.rest ? '<span></span>' : '<button type="button" data-id="' + a.id + '" data-d="-1" aria-label="' + a.name + 'を1時間へらす">−</button>') +
+    '<span class="h"></span>' +
+    (a.rest ? '<span></span>' : '<button type="button" data-id="' + a.id + '" data-d="1" aria-label="' + a.name + 'を1時間ふやす">＋</button>') + '</div>');
+  $("legend").insertAdjacentHTML("beforeend", '<span><i style="background:' + a.color + '"></i>' + a.name + '</span>');
+});
+$("histHead").innerHTML = '<tr><th>日</th><th class="use">24時間の内わけ</th>' +
+  CFG.stats.map(function (s) { return "<th>" + s.name + "</th>"; }).join("") + "</tr>";
+
+// ---- 描く ----
+function drawStats() {
+  var last = game.history[game.history.length - 1];
+  CFG.stats.forEach(function (s) {
+    var el = $("st-" + s.id), v = game.values[s.id];
+    el.querySelector(".val").textContent = v;
+    el.querySelector(".diff").textContent = last ? signed(last.diff[s.id]) : "";
+    el.querySelector(".why").innerHTML = last
+      ? last.why[s.id].map(function (w) { return "<span>" + w.name + signed(w.v) + "</span>"; }).join(" ") : "";
+    var pts = [s.start].concat(game.history.map(function (h) { return h.values[s.id]; }))
+      .map(function (y, i) { return [i / CFG.days * 232 + 4, 48 - y / 100 * 44]; });
+    var end = pts[pts.length - 1];
+    // いまの点は、絵が横にのびても丸く見えるよう「長さ0の線」で描く
+    el.querySelector("svg").innerHTML =
+      '<path d="M4 4H236M4 26H236M4 48H236" stroke="#dbe2ea" vector-effect="non-scaling-stroke" fill="none"/>' +
+      '<path d="M' + pts.join("L") + '" fill="none" stroke="#24324a" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
+      '<path d="M' + end + 'h0" stroke="#24324a" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+  });
+}
+
+function polar(r, h) {
+  var t = h / CFG.hours * Math.PI * 2 - Math.PI / 2;
+  return (220 + Math.cos(t) * r).toFixed(2) + " " + (220 + Math.sin(t) * r).toFixed(2);
+}
+
+function drawPie() {
+  var plan = fullPlan(game.plan), at = 0, out = "", R = 200, r = 92;
+  CFG.acts.forEach(function (a) {
+    var h = plan[a.id];
+    if (!h) return;
+    if (h === CFG.hours) {
+      out += '<circle cx="220" cy="220" r="' + (R + r) / 2 + '" fill="none" stroke="' + a.color + '" stroke-width="' + (R - r) + '"/>';
+    } else {
+      var big = h > CFG.hours / 2 ? 1 : 0;
+      out += '<path fill="' + a.color + '" stroke="#fff" stroke-width="3" d="M' + polar(R, at) + 'A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + polar(R, at + h) +
+        'L' + polar(r, at + h) + 'A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + polar(r, at) + 'Z"/>';
+    }
+    if (h >= 2) {
+      var p = polar((R + r) / 2 + 4, at + h / 2).split(" ");
+      var ink = a.rest ? "#24324a" : "#fff";
+      out += '<text x="' + p[0] + '" y="' + p[1] + '" text-anchor="middle" fill="' + ink + '" font-size="' + (h > 2 ? 18 : 15) + '" font-weight="bold">' +
+        a.name + '<tspan x="' + p[0] + '" dy="1.15em">' + h + '時間</tspan></text>';
+    }
+    at += h;
+  });
+  for (var i = 0; i < CFG.hours; i++)
+    out += '<path d="M' + polar(206, i) + 'L' + polar(i % 6 ? 211 : 217, i) + '" stroke="#24324a" stroke-width="' + (i % 6 ? 1.5 : 3) + '"/>';
+  $("pie").innerHTML = out + face(game.values);
+}
+
+// 顔：目の開きぐあい = 元気、口 = 気分、ほっぺの赤さ = 体力
+function face(v) {
+  var open = 2 + v.energy / 100 * 10, smile = (v.mood - 50) / 50 * 17, cheek = v.body / 100 * .75;
+  var eye = function (x) {
+    return v.energy < 25
+      ? '<path d="M' + (x - 9) + ' 208h18" stroke="#24324a" stroke-width="4" stroke-linecap="round"/>'
+      : '<ellipse cx="' + x + '" cy="207" rx="6" ry="' + open + '" fill="#24324a"/>';
+  };
+  return '<circle cx="220" cy="220" r="74" fill="#ffe9cf" stroke="#24324a" stroke-width="3"/>' +
+    '<circle cx="180" cy="232" r="11" fill="#ee7d7d" opacity="' + cheek + '"/><circle cx="260" cy="232" r="11" fill="#ee7d7d" opacity="' + cheek + '"/>' +
+    eye(196) + eye(244) +
+    '<path d="M200 ' + (248 - smile / 2) + 'Q220 ' + (248 + smile * 1.5) + ' 240 ' + (248 - smile / 2) + '" fill="none" stroke="#24324a" stroke-width="4" stroke-linecap="round"/>';
+}
+
+function drawPlan() {
+  var plan = fullPlan(game.plan), rest = restHours(game.plan);
+  CFG.acts.forEach(function (a) {
+    var row = $("ac-" + a.id);
+    row.querySelector(".h").textContent = plan[a.id] + "時間";
+    row.querySelectorAll("button").forEach(function (b) {
+      b.disabled = b.dataset.d === "1" ? rest < 1 : plan[a.id] < 1;
+    });
+  });
+  drawPie();
+}
+
+function drawHistory() {
+  $("history").hidden = !game.history.length;
+  $("histBody").innerHTML = game.history.map(function (h, i) {
+    var text = CFG.acts.filter(function (a) { return h.plan[a.id]; })
+      .map(function (a) { return a.name + h.plan[a.id] + "時間"; }).join("、");
+    return '<tr><td>' + (i + 1) + '</td><td class="use"><div class="band" role="img" aria-label="' + text + '" title="' + text + '">' +
+      CFG.acts.map(function (a) { return h.plan[a.id] ? '<span style="flex:' + h.plan[a.id] + ' 0 0;background:' + a.color + '"></span>' : ""; }).join("") +
+      "</div></td>" + CFG.stats.map(function (s) { return "<td>" + h.values[s.id] + "</td>"; }).join("") + "</tr>";
+  }).join("");
+}
+
+function draw() {
+  var n = game.history.length, over = n >= CFG.days, html = "";
+  for (var i = 0; i < CFG.days; i++)
+    html += '<li class="' + (i < n ? "done" : i === n ? "now" : "") + '"' + (i === n ? ' aria-current="step"' : "") + ">" + (i + 1) + "</li>";
+  $("days").innerHTML = html;
+  $("planTitle").textContent = (n + 1) + "日目の24時間";
+  $("go").textContent = (n + 1) + "日目をすごす";
+  $("plan").hidden = over;
+  $("result").hidden = !over;
+  $("state").textContent = stateWord(game.values);
+  if (over) {
+    $("resultTitle").textContent = CFG.days + "日間が終わりました";
+    $("resultTable").innerHTML = "<tr><th></th><th>はじめ</th><th>いま</th><th>変化</th></tr>" + CFG.stats.map(function (s) {
+      var v = game.values[s.id];
+      return "<tr><td>" + s.name + "</td><td>" + s.start + "</td><td><b>" + v + "</b></td><td>" + signed(v - s.start) + "</td></tr>";
+    }).join("");
+  }
+  drawStats(); drawPlan(); drawHistory();
+}
+
+// ---- 操作 ----
+$("acts").addEventListener("click", function (e) {
+  var b = e.target.closest("button");
+  if (b && changePlan(game, b.dataset.id, +b.dataset.d)) drawPlan();
+});
+$("go").addEventListener("click", function () {
+  if (!passDay(game)) return;
+  draw();
+  if (game.history.length >= CFG.days) $("resultTitle").focus({ preventScroll: true });
+  // スマホでは状態が画面の外にあるので、見える所までもどす
+  if ($("stats").getBoundingClientRect().top < 0) $("stats").scrollIntoView({ block: "start" });
+});
+$("again").addEventListener("click", function () { game = newGame(); draw(); });
+
+draw();
+</script>
+</body>
+</html>
