@@ -507,7 +507,7 @@ let G=null;const ST={};
 const STAGE_INFO={
  morning:{t:'朝礼',d:'ゲート横のロッカーでヘルメットをかぶり、事務所前の現場監督に話しかけよう'},
  survey:{t:'測量・地縄張り',d:'三脚の測量機（トランシット）をのぞき、作業員が立てる標尺の黄色い的を十字線の真ん中にとらえて測る。四隅を測ると建物の位置が決まる'},
- excavate:{t:'掘削',d:'ショベルカーに乗って穴を掘る。バケットの先を区画に合わせて掘り、いっぱいになったらダンプの荷台へ運ぶ。深さは1.5mぴったりが理想'},
+ excavate:{t:'掘削',d:'ショベルカーに乗って穴を掘る。黄色く光る区画のほうを向いてSpaceで掘る（1.5mで自動で止まる）。バケットがいっぱいになったら、ダンプのそばでEを押して積む'},
  rebarF:{t:'基礎の配筋',d:'資材置き場から鉄筋をかついで穴の中へ運び、光っている交差点で結束する（矢印を順番どおりに素早く）'},
  formF:{t:'基礎の型枠',d:'型枠のパネルを運んで印の位置に立て、くぎを打つ（針が緑に入った瞬間に打つ）'},
  pourF:{t:'基礎のコンクリート打設',d:'ポンプ車のリモコンを持ち、筒先を動かして型枠の中にむらなくコンクリートを流し込む。あふれさせない'},
@@ -736,7 +736,7 @@ function nearestAct(){let b=null,bd=1e9;for(const a of ACTS){const d=Math.hypot(
 function stageProgress(){const s=G.stages[G.si];const S=SS;if(!s)return[1,''];switch(s.k){
  case'morning':return[G.helmet?.5:0,G.helmet?'監督に話しかける':'ヘルメット'];
  case'survey':return[S.done/4,S.done+' / 4 か所'];
- case'excavate':{const d=G.dig.reduce((a,b)=>a+Math.min(b,1.4)/1.4,0)/G.dig.length;return[d,Math.round(d*100)+'%　バケット '+Math.round(S.load/2*100)+'%']}
+ case'excavate':{const d=G.dig.reduce((a,b)=>a+Math.min(b,PIT.depth)/PIT.depth,0)/G.dig.length;return[d,Math.round(d*100)+'%　バケット '+Math.round(S.load/3*100)+'%']}
  case'rebarF':return[S.phase==0?S.carried/2*.4:.4+S.tied/S.ties.length*.6,S.phase==0?'鉄筋 '+S.carried+' / 2':'結束 '+S.tied+' / '+S.ties.length];
  case'formF':return[S.placed.filter(Boolean).length/6,'パネル '+S.placed.filter(Boolean).length+' / 6'];
  case'pourF':case'slab':return[S.pct||0,Math.round((S.pct||0)*100)+'%'+(S.over>.5?'　あふれ注意':'')];
@@ -810,14 +810,16 @@ function aimUpdate(dt){
   else toast('ずれている（'+err.toFixed(1)+'°）',1.2)}}
 STAGE_H.excavate={start(){SS.load=0;G.dig=new Array(PIT.nx*PIT.nz).fill(0);setPitMesh();
   SS.ex=makeExcavator();SS.ex.pos=EXC0.clone();SS.ex.yaw=-Math.PI/2;SS.ex.g.position.copy(SS.ex.pos);ST.root.add(SS.ex.g);
-  SS.tr=makeTruck('dump');SS.tr.g.position.copy(DUMP);ST.root.add(SS.tr.g);SS.trLoad=0;SS.trState='park';SS.trT=0;SS.boom=-.6;SS.arm=.9;SS.dig=0;
+  SS.tr=makeTruck('dump');SS.tr.g.position.copy(DUMP);ST.root.add(SS.tr.g);SS.trLoad=0;SS.trState='park';SS.trT=0;SS.boom=-.6;SS.arm=.9;SS.dig=0;SS.exT=0;
+  {const cw=(PIT.x1-PIT.x0)/PIT.nx,ch=(PIT.z1-PIT.z0)/PIT.nz;SS.hl=new THREE.Mesh(new THREE.PlaneGeometry(cw*.86,ch*.86),new THREE.MeshBasicMaterial({color:0xffd23a,transparent:true,opacity:.38,depthWrite:false}));SS.hl.rotation.x=-Math.PI/2;SS.hl.visible=false;ST.root.add(SS.hl)}
   addSolid([DUMP.x-3.6,0,DUMP.z-1.2,DUMP.x+3.6,2.4,DUMP.z+1.2],'truck')},
- end(){ST.root.remove(SS.ex.g);ST.root.remove(SS.tr.g);removeSolids('truck');removeSolids('exc');if(PL.mode=='drive'){PL.mode='walk';PL.w.g.visible=true;setWalkButtons()}},
+ end(){ST.root.remove(SS.ex.g);ST.root.remove(SS.tr.g);if(SS.hl)ST.root.remove(SS.hl);removeSolids('truck');removeSolids('exc');if(PL.mode=='drive'){PL.mode='walk';PL.w.g.visible=true;setWalkButtons()}},
  update(dt){const ex=SS.ex;
   // truck animation
-  if(SS.trState=='leave'){SS.trT+=dt;const t=SS.trT;const g=SS.tr.g;if(t<3){g.position.x=DUMP.x+t*t*1.2}else if(t<6){g.position.x=DUMP.x+10.8;g.position.z=DUMP.z+(t-3)*5;g.rotation.y=-Math.min(1,(t-3))*Math.PI/2}else if(t<9){g.visible=false}else{g.visible=true;g.rotation.y=0;g.position.copy(DUMP);SS.tr.P.load.visible=false;SS.trLoad=0;SS.trState='park';removeSolids('truck');addSolid([DUMP.x-3.6,0,DUMP.z-1.2,DUMP.x+3.6,2.4,DUMP.z+1.2],'truck')}}
+  if(SS.trState=='leave'){SS.trT+=dt*2;const t=SS.trT;const g=SS.tr.g;if(t<3){g.position.x=DUMP.x+t*t*1.2}else if(t<6){g.position.x=DUMP.x+10.8;g.position.z=DUMP.z+(t-3)*5;g.rotation.y=-Math.min(1,(t-3))*Math.PI/2}else if(t<9){g.visible=false}else{g.visible=true;g.rotation.y=0;g.position.copy(DUMP);SS.tr.P.load.visible=false;SS.trLoad=0;SS.trState='park';removeSolids('truck');addSolid([DUMP.x-3.6,0,DUMP.z-1.2,DUMP.x+3.6,2.4,DUMP.z+1.2],'truck')}}
   const bed=V3(DUMP.x-.8,0,DUMP.z);
-  if(PL.mode!='drive'){removeSolids('exc');addSolid([ex.pos.x-1.6,0,ex.pos.z-1.6,ex.pos.x+1.6,2.6,ex.pos.z+1.6],'exc');act(ex.pos,3.2,'ショベルカーに乗る',()=>{PL.mode='drive';PL.w.g.visible=false;removeSolids('exc');setTouchButtons([['dig','掘る','a'],['dump','あける'],['exit','おりる']]);toast('W/S 前後・A/D 旋回　'+(TOUCH?'「掘る」':'Space長押し')+'で掘る　'+(TOUCH?'「あける」':'E')+'でダンプへ',4)});return}
+  SS.exT+=dt;
+  if(PL.mode!='drive'){SS.hl.visible=false;removeSolids('exc');addSolid([ex.pos.x-1.6,0,ex.pos.z-1.6,ex.pos.x+1.6,2.6,ex.pos.z+1.6],'exc');act(ex.pos,3.2,'ショベルカーに乗る',()=>{PL.mode='drive';PL.w.g.visible=false;removeSolids('exc');setTouchButtons([['dig','掘る','a'],['dump','あける'],['exit','おりる']]);toast('W/S 前後・A/D 旋回。黄色い区画のほうを向いて'+(TOUCH?'「掘る」':'Space長押し')+'で掘る。いっぱいになったらダンプのそばで'+(TOUCH?'「あける」':'E'),5)});return}
   // driving
   const m=moveInput();ex.yaw-=m.x*dt*1.1;const fwd=V3(Math.sin(ex.yaw),0,Math.cos(ex.yaw));const np=ex.pos.clone().addScaledVector(fwd,m.y*dt*3.2);
   const inPit=(x,z,pad)=>x>PIT.x0-pad&&x<PIT.x1+pad&&z>PIT.z0-pad&&z<PIT.z1+pad;
@@ -825,20 +827,24 @@ STAGE_H.excavate={start(){SS.load=0;G.dig=new Array(PIT.nx*PIT.nz).fill(0);setPi
   if(!blocked){ex.pos.copy(np)}else if(m.y)SS.bump=(SS.bump||0)+dt;
   ex.pos.x=clamp(ex.pos.x,-20,20);ex.pos.z=clamp(ex.pos.z,-13,10.5);
   ex.g.position.copy(ex.pos);ex.g.rotation.y=ex.yaw;
-  const tip=ex.pos.clone().addScaledVector(fwd,4.6);
-  const ci=Math.floor((tip.x-PIT.x0)/((PIT.x1-PIT.x0)/PIT.nx)),cj=Math.floor((tip.z-PIT.z0)/((PIT.z1-PIT.z0)/PIT.nz));const inCell=ci>=0&&ci<PIT.nx&&cj>=0&&cj<PIT.nz;
+  // the arm reaches any unfinished cell within 10m that the machine roughly faces; the nearest, most head-on one is highlighted
+  const cw=(PIT.x1-PIT.x0)/PIT.nx,ch=(PIT.z1-PIT.z0)/PIT.nz;let tk=-1,tsc=1e9;
+  for(let j=0;j<PIT.nz;j++)for(let i=0;i<PIT.nx;i++){const k=i+j*PIT.nx;if(G.dig[k]>=PIT.depth)continue;const dx=PIT.x0+(i+.5)*cw-ex.pos.x,dz=PIT.z0+(j+.5)*ch-ex.pos.z,d=Math.hypot(dx,dz);if(d>10.5)continue;const c=(dx*fwd.x+dz*fwd.z)/d;if(c<.45)continue;const sc=d*(1.7-c);if(sc<tsc){tsc=sc;tk=k}}
+  const inCell=tk>=0,ci=tk%PIT.nx,cj=Math.floor(tk/PIT.nx);
+  const tip=inCell?V3(PIT.x0+(ci+.5)*cw,0,PIT.z0+(cj+.5)*ch):ex.pos.clone().addScaledVector(fwd,4.6);
+  SS.hl.visible=inCell;if(inCell){SS.hl.position.set(tip.x,-G.dig[tk]+.06,tip.z);SS.hl.material.opacity=.3+Math.sin(performance.now()/180)*.1}
   const digging=btn('dig','Space')||(mouseBtn&&!TOUCH&&PTR.moved<8);
   let tb=-.5,ta=.9;
-  if(digging&&inCell&&SS.load<2){const k=ci+cj*PIT.nx;if(G.dig[k]<1.7){const r=dt*.9;G.dig[k]=Math.min(1.7,G.dig[k]+r);SS.load=Math.min(2,SS.load+r/PIT.depth);tb=.12;ta=1.5;if(Math.random()<dt*14)fx(tip.x,-G.dig[k]+.2,tip.z,'dust',3,.6);SS.pitT=(SS.pitT||0)+dt;if(SS.pitT>.15){SS.pitT=0;setPitMesh()}if(G.dig[k]>1.62&&!SS.warn){SS.warn=1;toast('掘りすぎ注意！1.5mが理想',2)}}else{tb=-.1}}
-  else if(digging&&SS.load>=2){if(!SS.fullT||performance.now()-SS.fullT>2500){SS.fullT=performance.now();toast('バケットがいっぱい。ダンプの荷台へ！',2)}}
+  if(digging&&inCell&&SS.load<3){const k=tk;const r=Math.min(dt*1.2,PIT.depth-G.dig[k]);G.dig[k]+=r;SS.load=Math.min(3,SS.load+r/PIT.depth);tb=.12;ta=1.5;if(Math.random()<dt*14)fx(tip.x,-G.dig[k]+.2,tip.z,'dust',3,.6);SS.pitT=(SS.pitT||0)+dt;if(SS.pitT>.15){SS.pitT=0;setPitMesh()}if(G.dig[k]>=PIT.depth-1e-6){G.dig[k]=PIT.depth;setPitMesh();const left=G.dig.filter(d=>d<PIT.depth).length;toast(left?'1.5m ぴったり！ あと '+left+' 区画':'ぜんぶ掘れた！',1.6)}}
+  else if(digging&&SS.load>=3){if(!SS.fullT||performance.now()-SS.fullT>2500){SS.fullT=performance.now();toast('バケットがいっぱい。ダンプの荷台へ！',2)}}
   SS.boom=lerp(SS.boom,tb,Math.min(1,dt*4));SS.arm=lerp(SS.arm,ta,Math.min(1,dt*4));ex.boom.rotation.x=SS.boom;ex.arm.rotation.x=SS.arm;ex.bk.rotation.x=SS.load>0?-.6:.3;ex.dirt.visible=SS.load>.2;
-  const nearBed=Math.hypot(tip.x-bed.x,tip.z-bed.z)<2.2&&SS.trState=='park';
-  if(SS.load>.3&&nearBed)promptK('E','荷台に土をあける');else if(inCell)promptK('Space','掘る（バケットの先の区画）');else promptK('','バケットの先を穴の区画に合わせる');
-  if(btnP('dump','KeyE')&&SS.load>.2){if(nearBed){SS.trLoad+=SS.load;SS.load=0;SS.tr.P.load.visible=true;SS.tr.P.load.position.y=.15+Math.min(.8,SS.trLoad*.12);fx(bed.x,1.8,bed.z,'dust',22,1.4);toast('積み込み OK',1);if(SS.trLoad>=4){SS.trState='leave';SS.trT=0;toast('ダンプ出発。すぐ戻ってくる',2)}}else toast(SS.trState!='park'?'ダンプが戻るのを待とう':'バケットを荷台の上に',1.5)}
+  const nearBed=Math.hypot(ex.pos.x-bed.x,ex.pos.z-bed.z)<8.5&&SS.trState=='park';
+  if(SS.load>.3&&nearBed)promptK('E','ダンプの荷台に土をあける');else if(SS.load>=3)promptK('','バケットがいっぱい。ダンプのそばへ');else if(inCell)promptK('Space','黄色い区画を掘る');else promptK('','穴のほうを向くと、掘れる区画が黄色く光る');
+  if(btnP('dump','KeyE')&&SS.load>.2){if(nearBed){SS.trLoad+=SS.load;SS.load=0;SS.tr.P.load.visible=true;SS.tr.P.load.position.y=.15+Math.min(.8,SS.trLoad*.12);fx(bed.x,1.8,bed.z,'dust',22,1.4);toast('積み込み OK',1);if(SS.trLoad>=6){SS.trState='leave';SS.trT=0;toast('ダンプ出発。すぐ戻ってくる',2)}}else toast(SS.trState!='park'?'ダンプが戻るのを待とう':'ダンプのそばまで来よう',1.5)}
   if(btnP('exit','KeyF','KeyQ')){PL.mode='walk';PL.w.g.visible=true;PL.pos.copy(ex.pos).add(V3(Math.cos(ex.yaw)*2.2,0,-Math.sin(ex.yaw)*2.2));setWalkButtons()}
   PL.pos.copy(ex.pos);PL.pos.y=0;
   // done?
-  if(G.dig.every(d=>d>=1.4)){const q=G.dig.reduce((a,d)=>a+clamp(1-Math.abs(d-1.5)*2.5,0,1),0)/G.dig.length;G.dig.fill(PIT.depth);setPitMesh();PL.mode='walk';PL.w.g.visible=true;PL.pos.copy(ex.pos).add(V3(0,0,2.5));setWalkButtons();finishStage(q,4)}}};
+  if(G.dig.every(d=>d>=PIT.depth)){const q=clamp(1.2-SS.exT/500,.75,1);G.dig.fill(PIT.depth);setPitMesh();PL.mode='walk';PL.w.g.visible=true;PL.pos.copy(ex.pos).add(V3(0,0,2.5));setWalkButtons();finishStage(q,4)}}};
 STAGE_H.rebarF={start(){SS.phase=0;SS.carried=0;SS.tied=0;SS.score=[];SS.ties=[[-4.5,-2.5],[-1.5,-2.5],[1.5,-2.5],[4.5,-2.5],[-4.5,2.5],[-1.5,2.5],[1.5,2.5],[4.5,2.5]].map(([x,z])=>({x,z,done:false}));SS.marks=new THREE.Group();ST.root.add(SS.marks)},
  end(){ST.root.remove(SS.marks);if(SS.mat)ST.root.remove(SS.mat);setCarry(PL,null)},
  update(dt){
