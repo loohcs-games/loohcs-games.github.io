@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>水路つなぎ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #dfe8dc; color: #24352c;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  #wrap { max-width: 640px; margin: 0 auto; padding: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  #stage { font-weight: bold; margin-right: auto; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button:disabled { cursor: default; }
+  button:focus-visible { outline: 3px solid #c4521f; outline-offset: 1px; z-index: 1; }
+  .btn { min-height: 44px; padding: 6px 16px; border: 2px solid #24352c; border-radius: 8px; background: #fff; }
+  .btn.main { background: #1b6fa8; border-color: #1b6fa8; color: #fff; font-weight: bold; }
+  .btn.main:disabled { opacity: .55; }
+  #msg { min-height: 3em; margin: 10px 0; text-align: center; line-height: 1.5; }
+  #board { position: relative; display: grid; gap: 2px; padding: 2px; background: #a9bba5; }
+  .cell { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; background: #f4f7f0; }
+  .cell.rock { background: #8b948c; }
+  .cell.end { background: #f3dfae; }
+  .cell svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+  #tools { margin: 12px 0; }
+  .tool { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 4px 12px 4px 6px;
+    border: 2px solid #8fa08b; border-radius: 8px; background: #f4f7f0; }
+  .tool svg { width: 34px; height: 34px; }
+  .tool[aria-pressed="true"] { border-color: #24352c; background: #fff; box-shadow: inset 0 0 0 2px #24352c; }
+  .pipe  { fill: none; stroke: #66756a; stroke-width: 34; }
+  .inner { fill: none; stroke: #d3dcd0; stroke-width: 22; }
+  .water { fill: none; stroke: #2a93d5; stroke-width: 22; stroke-dasharray: 1 1; }
+  .label { font-size: 25px; font-weight: bold; text-anchor: middle; fill: #24352c; }
+  #spill { position: absolute; width: 8%; aspect-ratio: 1; border-radius: 50%; background: #2a93d5;
+    border: 3px solid #fff; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
+  #clear { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 18px;
+    align-items: center; justify-content: center; background: rgba(20, 45, 60, .72); color: #fff; font-size: 32px; font-weight: bold; }
+  #clear .btn { font-size: 18px; color: #24352c; }
+  #back { display: block; text-align: center; font-size: 14px; color: #24352c; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="row">
+    <span id="stage"></span>
+    <button class="btn" id="reset">最初から</button>
+    <button class="btn main" id="flow">水を流す</button>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="board"></div>
+  <div class="row" id="tools"></div>
+  <a id="back" href="../../">← ゲーム一覧にもどる</a>
+</div>
+<div id="clear" role="dialog" aria-label="クリア" hidden>
+  <div>クリア！</div>
+  <button class="btn" id="next"></button>
+</div>
+
+<script>
+// ---- 設定 ----
+var FLOW_MS = 260;             // 水が1マス進む時間
+
+// ステージ。 . = 空き   # = 岩（置けない）   S = 水が出る場所   G = 水を届ける場所
+// I = はじめから置いてある まっすぐ   L = はじめから置いてある まがり
+// out は S から水が出る向き、in は G の入口の向き（0 = 上, 1 = 右, 2 = 下, 3 = 左）
+var STAGES = [
+  { out: 1, in: 3, map: [
+    ".......",
+    "S......",
+    "...#...",
+    "......G",
+    "......."] },
+  { out: 2, in: 0, map: [
+    ".S.#...",
+    "...#...",
+    "...#...",
+    ".#...#.",
+    ".....#G"] },
+  { out: 1, in: 3, map: [
+    "S.#...G",
+    "..#.#..",
+    "..I.#..",
+    "#.#.#L.",
+    "..#...."] }
+];
+
+// パーツ。sides は、回していないときに口が開いている向き
+var PARTS = {
+  I: { name: "まっすぐ", sides: [0, 2] },
+  L: { name: "まがり", sides: [0, 1] }
+};
+
+var DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];      // 上・右・下・左
+var EDGE = ["50 0", "100 50", "50 100", "0 50"];   // マスの絵（100×100）での、それぞれの口の位置
+var HELP = "パーツを選び、空いているマスを押すと置ける。置いたパーツは、押すたびに回る。";
+
+var $ = function (id) { return document.getElementById(id); };
+var stageNo = 0, stage, cols, rows;
+var cells;                     // cells[y][x] = { kind, rot, el, water }
+var tool = "I";                // 選んでいるパーツ。"erase" は けす
+var state = "edit";            // edit = 置ける, flow = 水が流れている, clear = クリア
+var timer = 0;
+
+// ---- 絵 ----
+function path(cls, a, b) {
+  var to = b === null ? "L 50 50" : "Q 50 50 " + EDGE[b];
+  return '<path class="' + cls + '" pathLength="1" d="M ' + EDGE[a] + " " + to + '"/>';
+}
+// ふち → 中 → 水 の順に重ねる
+function pipeSvg(a, b) { return path("pipe", a, b) + path("inner", a, b); }
+function svg(inside) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + inside + "</svg>"; }
+
+function sidesOf(c) {
+  if (c.kind === "S") return [stage.out];
+  if (c.kind === "G") return [stage.in];
+  if (!PARTS[c.kind]) return [];
+  return PARTS[c.kind].sides.map(function (s) { return (s + c.rot) % 4; });
+}
+
+function draw(x, y) {
+  var c = cells[y][x], s = sidesOf(c), inside = "", name = "空き";
+  if (PARTS[c.kind]) {
+    inside = pipeSvg(s[0], s[1]);
+    name = PARTS[c.kind].name + "（" + s.map(function (d) { return "上右下左"[d]; }).join("と") + "）";
+  } else if (c.kind === "S" || c.kind === "G") {
+    name = c.kind === "S" ? "水が出る場所" : "水を届ける場所";
+    inside = pipeSvg(s[0], null);
+  } else if (c.kind === "#") name = "岩";
+  if (c.water) inside += c.water;
+  if (c.kind === "S" || c.kind === "G") {
+    inside += '<circle cx="50" cy="50" r="31" fill="' + (c.kind === "S" || c.water ? "#8fd0f5" : "#fff") +
+      '" stroke="#24352c" stroke-width="4"/><text class="label" x="50" y="59">' + (c.kind === "S" ? "水" : "池") + "</text>";
+  }
+  c.el.innerHTML = svg(inside);
+  c.el.setAttribute("aria-label", (y + 1) + "行" + (x + 1) + "列 " + name);
+}
+
+// ---- ステージを用意する ----
+function load(no) {
+  clearTimeout(timer);
+  stageNo = no; stage = STAGES[no];
+  rows = stage.map.length; cols = stage.map[0].length;
+  state = "edit"; cells = [];
+  var board = $("board");
+  board.innerHTML = "";
+  board.style.gridTemplateColumns = "repeat(" + cols + ", 1fr)";
+  stage.map.forEach(function (line, y) {
+    cells.push(line.split("").map(function (kind, x) {
+      var el = document.createElement("button");
+      el.className = "cell" + (kind === "#" ? " rock" : kind === "S" || kind === "G" ? " end" : "");
+      el.disabled = kind === "#" || kind === "S" || kind === "G";
+      el.onclick = function () { press(x, y); };
+      board.appendChild(el);
+      return { kind: kind, rot: 0, el: el, water: "" };
+    }));
+  });
+  for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) draw(x, y);
+  $("stage").textContent = "ステージ " + (no + 1) + " / " + STAGES.length;
+  $("msg").textContent = HELP;
+  $("flow").disabled = false;
+  $("clear").hidden = true;
+}
+
+// ---- 置く・回す・消す ----
+function press(x, y) {
+  if (state !== "edit") return;
+  dry();
+  var c = cells[y][x];
+  if (tool === "erase") c.kind = ".";
+  else if (c.kind === ".") { c.kind = tool; c.rot = 0; }
+  else c.rot = (c.rot + 1) % 4;
+  draw(x, y);
+}
+
+// 流れた水を消して、元にもどす
+function dry() {
+  var spill = $("spill");
+  if (spill) spill.remove();
+  for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+    if (cells[y][x].water) { cells[y][x].water = ""; draw(x, y); }
+  }
+  $("msg").textContent = HELP;
+}
+
+// ---- 水を流す ----
+// 水の通り道を先に全部しらべる。steps = 通るマス（入る口 a、出る口 b）、goal = 届いたか
+function trace() {
+  var x, y, steps = [];
+  for (var j = 0; j < rows; j++) for (var i = 0; i < cols; i++) if (cells[j][i].kind === "S") { x = i; y = j; }
+  var dir = stage.out;
+  steps.push({ x: x, y: y, a: null, b: dir });
+  while (true) {
+    x += DIR[dir][0]; y += DIR[dir][1];
+    var c = cells[y] && cells[y][x], from = (dir + 2) % 4;
+    var s = c ? sidesOf(c) : [];
+    if (!c || c.kind === "S" || s.indexOf(from) < 0) return { steps: steps, goal: false };
+    if (c.kind === "G") { steps.push({ x: x, y: y, a: from, b: null }); return { steps: steps, goal: true }; }
+    dir = s[0] === from ? s[1] : s[0];
+    steps.push({ x: x, y: y, a: from, b: dir });
+  }
+}
+
+function flow() {
+  if (state !== "edit") return;
+  dry();
+  state = "flow";
+  $("flow").disabled = true;
+  $("msg").textContent = "水が流れています…";
+  var result = trace(), n = 0;
+  (function next() {
+    if (n === result.steps.length) return finish(result);
+    var p = result.steps[n++], c = cells[p.y][p.x];
+    c.water = p.a === null ? path("water", p.b, null) : path("water", p.a, p.b);
+    draw(p.x, p.y);
+    // S だけは真ん中から外へ流れるので、逆向きに伸ばす
+    c.el.querySelector(".water").animate(
+      [{ strokeDashoffset: p.a === null ? -1 : 1 }, { strokeDashoffset: 0 }], { duration: FLOW_MS });
+    timer = setTimeout(next, FLOW_MS);
+  })();
+}
+
+function finish(result) {
+  if (result.goal) {
+    state = "clear";
+    var last = stageNo === STAGES.length - 1;
+    $("msg").textContent = "水が届いた！";
+    $("next").textContent = last ? "ステージ1から遊ぶ" : "次のステージへ";
+    $("clear").hidden = false;
+    $("next").focus();
+    return;
+  }
+  // もれた場所（最後に通ったマスの出口）に水のつぶを出す
+  var p = result.steps[result.steps.length - 1], spill = document.createElement("div");
+  spill.id = "spill";
+  spill.style.left = (p.x + .5 + DIR[p.b][0] / 2) / cols * 100 + "%";
+  spill.style.top = (p.y + .5 + DIR[p.b][1] / 2) / rows * 100 + "%";
+  $("board").appendChild(spill);
+  $("msg").textContent = "水がもれた。青い丸のところがつながっていない。直して、もう一度流そう。";
+  state = "edit";
+  $("flow").disabled = false;
+}
+
+// ---- ボタン ----
+function makeTools() {
+  var list = [["I", PARTS.I.name, pipeSvg(0, 2)], ["L", PARTS.L.name, pipeSvg(0, 1)],
+    ["erase", "けす", '<path d="M 25 25 L 75 75 M 75 25 L 25 75" stroke="#b3261e" stroke-width="14"/>']];
+  list.forEach(function (t) {
+    var b = document.createElement("button");
+    b.className = "tool";
+    b.innerHTML = svg(t[2]) + t[1];
+    b.setAttribute("aria-pressed", t[0] === tool);
+    b.onclick = function () {
+      tool = t[0];
+      Array.prototype.forEach.call($("tools").children, function (o) { o.setAttribute("aria-pressed", o === b); });
+    };
+    $("tools").appendChild(b);
+  });
+}
+$("flow").onclick = flow;
+$("reset").onclick = function () { load(stageNo); };
+$("next").onclick = function () { load((stageNo + 1) % STAGES.length); };
+
+makeTools();
+load(0);
+</script>
+</body>
+</html>
