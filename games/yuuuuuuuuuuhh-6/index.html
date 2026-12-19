@@ -69,7 +69,7 @@ canvas#c{display:block;width:100%;height:100%}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="areas.js?v=20261219-hitfix"></script>
+<script src="areas.js?v=20261219-shimmer2"></script>
 <script>
 'use strict';
 // ================= utilities =================
@@ -99,7 +99,7 @@ renderer.shadowMap.autoUpdate=false;
 const scene=new THREE.Scene();
 const FOG_COL=new THREE.Color('#e8e2d0');
 scene.fog=new THREE.Fog(FOG_COL,150,780);
-const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,1400);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.2,1400);
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 
 // toon ramp
@@ -122,7 +122,7 @@ const SUN_DIR=new THREE.Vector3(0.55,0.75,0.35).normalize();
 sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048); sun.shadow.radius=2;
 const SC=sun.shadow.camera; SC.left=-58;SC.right=58;SC.top=58;SC.bottom=-58;SC.near=1;SC.far=300;
-sun.shadow.bias=-0.0006;
+sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.03;
 scene.add(sun); scene.add(sun.target);
 
 // ================= terrain =================
@@ -334,9 +334,9 @@ function placeWin(cx,cz,w,d,face,t,y,shut){
   const {x,z,ry,nx,nz}=faceInfo(cx,cz,w,d,face,t); WINS.push([x+nx*0.2,y,z+nz*0.2]);
   const lx=Math.cos(ry),lz=-Math.sin(ry);
   addStatic(BOX,M(x+nx*0.02,y,z+nz*0.02,ry,0,0,1.02,1.32,0.06),'#f6f0e4');
-  addStatic(BOX,M(x+nx*0.03,y,z+nz*0.03,ry,0,0,0.85,1.15,0.1),'#2c4654');
-  addStatic(BOX,M(x+nx*0.085,y+0.2,z+nz*0.085,ry,0,0.5,0.55,0.16,0.01),'#6f97a6');
-  addStatic(BOX,M(x+nx*0.09,y,z+nz*0.09,ry,0,0,0.05,1.15,0.02),'#f6f0e4'); addStatic(BOX,M(x+nx*0.09,y+0.12,z+nz*0.09,ry,0,0,0.85,0.05,0.02),'#f6f0e4');
+  addStatic(BOX,M(x+nx*0.05,y,z+nz*0.05,ry,0,0,0.85,1.15,0.1),'#2c4654');
+  addStatic(BOX,M(x+nx*0.125,y+0.2,z+nz*0.125,ry,0,0.5,0.55,0.16,0.01),'#6f97a6');
+  addStatic(BOX,M(x+nx*0.15,y,z+nz*0.15,ry,0,0,0.05,1.15,0.02),'#f6f0e4'); addStatic(BOX,M(x+nx*0.15,y+0.12,z+nz*0.15,ry,0,0,0.85,0.05,0.02),'#f6f0e4');
   addStatic(BOX,M(x+nx*0.07,y-0.64,z+nz*0.07,ry,0,0,1.1,0.12,0.2),'#f6f0e4');
   if(rand()<0.32){ addStatic(BOX,M(x+nx*0.22,y-0.74,z+nz*0.22,ry,0,0,1.0,0.22,0.24),'#8a5a3c');
     for(let k=0;k<5;k++) addStatic(new THREE.IcosahedronGeometry(0.12,0),M(x+nx*0.24+lx*(k*0.2-0.4),y-0.56,z+nz*0.24+lz*(k*0.2-0.4)),k%2?pick(['#e2553a','#ff8fb0','#f0b72f','#b66bd8','#f6f0e4']):'#5e9e4a'); }
@@ -354,9 +354,9 @@ function addHouse(cx,cz,w,d,H,opt={}){
   if(!open) addStatic(BOX,M(cx,base+wallH/2,cz,0,0,0,w,wallH,d),wc,'plain',0.32);
   if(opt.base===undefined){ addStatic(BOX,M(cx,groundY-0.4,cz,0,0,0,w+0.12,0.9+ (groundY-base)*0, d+0.12),'#c9b08a');
     const pc=new THREE.Color(wc).multiplyScalar(0.84).getHex(), df=opt.doorFace??-1, py=groundY+0.28;
-    for(let f=0;f<4;f++){ const L=f<2?w+0.1:d+0.1, ax=f<2; const fx=f===2?cx+w/2+0.03:f===3?cx-w/2-0.03:cx, fz=f===0?cz+d/2+0.03:f===1?cz-d/2-0.03:cz;
+    for(let f=0;f<4;f++){ const L=f<2?w+0.1:d+0.1, ax=f<2; const fx=f===2?cx+w/2+0.06:f===3?cx-w/2-0.06:cx, fz=f===0?cz+d/2+0.06:f===1?cz-d/2-0.06:cz;
       const segs=f===df?[[-L/2,-0.85],[0.85,L/2]]:[[-L/2,L/2]];
-      for(const [a0,a1] of segs){ const m=(a0+a1)/2, l=a1-a0; addStatic(BOX,M(ax?fx+m:fx,py,ax?fz:fz+m,0,0,0,ax?l:0.08,0.56,ax?0.08:l),pc); } } }
+      for(const [a0,a1] of segs){ const m=(a0+a1)/2, l=a1-a0; addStatic(BOX,M(ax?fx+m:fx,ax?py:py-0.04,ax?fz:fz+m,0,0,0,ax?l:0.08,ax?0.56:0.48,ax?0.08:l),pc); } } }
   addStatic(BOX,M(cx,wallTop-0.08,cz,0,0,0,w+0.22,0.2,d+0.22),'#f7efe0');
   const s={minX:cx-w/2,maxX:cx+w/2,minZ:cz-d/2,maxZ:cz+d/2,base,wallTop,roof:null,o:0,cx,cz,w,d,house:true,wc};
   if(opt.roof==='flat'){
@@ -1146,7 +1146,7 @@ function cloud(x,y,z,sc,anvil){
     m.position.set(R(-1.6,1.6)*sc,R(0,anvil?1.2:0.4)*sc,R(-0.6,0.6)*sc); m.scale.set(r,r*R(0.6,0.9),r); g.add(m); }
   if(anvil){ for(let i=0;i<9;i++){ const m=new THREE.Mesh(cloudGeo,cloudMat); const r=R(0.9,1.4)*sc;
     m.position.set(R(-3,3.2)*sc,R(2.1,2.5)*sc,R(-0.8,0.8)*sc); m.scale.set(r*1.6,r*0.35,r); g.add(m); } }
-  scene.add(g); clouds.push(g); return g;
+  g.userData.r=sc*(anvil?4.5:3.2)+18; scene.add(g); clouds.push(g); return g;
 }
 cloud(-70,40,-430,48,true);
 for(let i=0;i<12;i++){ const a=R(0,Math.PI*2), d=R(340,620); cloud(Math.sin(a)*d,R(80,150),Math.cos(a)*d-60,R(14,26),false); }
@@ -1699,7 +1699,7 @@ const post=(()=>{
       bq.material=blurMat; blurMat.uniforms.tS.value=rtB1.texture; blurMat.uniforms.dir.value.set(1.6/bs.x,0); renderer.setRenderTarget(rtB2); renderer.render(bscene,pcam);
       blurMat.uniforms.tS.value=rtB2.texture; blurMat.uniforms.dir.value.set(0,1.6/bs.y); renderer.setRenderTarget(rtB1); renderer.render(bscene,pcam);
     }
-    const u=mat.uniforms; u.sharp.value=Math.min(0.7,Math.max(0.18,(DPR/curPR-1)*0.55)); u.time.value=T; u.bloomK.value=useB?(window.BLOOMK??0.35):0; u.invPV.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
+    const u=mat.uniforms; u.sharp.value=curPR>=DPR-0.01?0:Math.min(0.45,(DPR/curPR-1)*0.4); u.time.value=T; u.bloomK.value=useB?(window.BLOOMK??0.35):0; u.invPV.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     renderer.setRenderTarget(null); renderer.render(pscene,pcam);
   }
   function setFx(n,b){ useN=n&&canN; useB=b&&canB; }
@@ -1830,6 +1830,7 @@ function insideSolid(x,y,z){
     if(s.roof&&inTop(s,x,z)&&y>s.wallTop-0.3&&y<solidTop(s,x,z)+0.25) return true; }
   return false;
 }
+const _sf=new THREE.Vector3(),_sr=new THREE.Vector3(),_su=new THREE.Vector3(),_sc=new THREE.Vector3();
 let INSIDE=null, inSwitchT=0, areaCand='', areaCandT=0; const areaSeen={};
 function setFade(al){ if(Math.abs(al-(player.fade??1))<=0.01) return; player.fade=al; player.g.traverse(o=>{ if(o.isMesh&&o.material&&o!==glider){ o.material.transparent=al<0.999; o.material.opacity=al; o.material.depthWrite=al>0.5; } }); }
 function updateCamera(dt){
@@ -1877,7 +1878,10 @@ function loop(){
   if(started){ if(!(CARS.pre&&CARS.pre(dt))&&!(BATTLE.on&&BATTLE.pre(dt))) updatePlayer(dt); if(BATTLE.on) BATTLE.post(dt); if(CARS.post) CARS.post(dt); } else { player.g.position.set(P.x,P.y-0.5+0.5,P.z); animChar(player,'idle',0,dt,T); }
   updateCamera(dt); perfTick(dt);
   sky.position.copy(camera.position); sunSprite.position.copy(camera.position).addScaledVector(SUN_DIR,800);
-  sun.position.set(P.x+LIGHT_DIR.x*120,P.y+LIGHT_DIR.y*120,P.z+LIGHT_DIR.z*120); sun.target.position.set(P.x,P.y,P.z);
+  { const f=_sf.copy(LIGHT_DIR).normalize(), r=_sr.set(0,1,0).cross(f).normalize(), u=_su.copy(f).cross(r); const tx=(SC.right-SC.left)/sun.shadow.mapSize.x;
+    const a=Math.round((P.x*r.x+P.y*r.y+P.z*r.z)/tx)*tx, b=Math.round((P.x*u.x+P.y*u.y+P.z*u.z)/tx)*tx, c=P.x*f.x+P.y*f.y+P.z*f.z;
+    _sc.copy(r).multiplyScalar(a).addScaledVector(u,b).addScaledVector(f,c);
+    sun.target.position.copy(_sc); sun.position.copy(_sc).addScaledVector(LIGHT_DIR,120); }
   blades.rotation.x+=dt*0.7;
   windU.value=T; updDayNight(dt);
   for(const f of animators) f(dt,T);
@@ -1890,7 +1894,7 @@ function loop(){
     if(inH!==INSIDE&&started){ const pk=INSIDE&&INSIDE.kind; INSIDE=inH; const k=inH&&(inH.kind||'home');
       if(inH&&!(k==='cave'&&pk==='cave')&&!(inH._toastT>T-20)&&(inH._toastT=T)) showToast({home:'🏠 おうちの中',kitchen:'🍳 台所のあるおうち',cafe:'☕ カフェ',shop:'🛒 お店',hall:'👑 お城の大広間',cave:'💎 ほたる石の洞くつ（ランタンが灯ったよ）',warehouse:'📦 倉庫の中'}[k]+(k==='cave'?'':'（中では一人称視点になるよ）')); }
     const tgt=inH?1.15:0; roomLight.intensity+=(tgt-roomLight.intensity)*Math.min(1,dt*5); if(inH&&inH.lamp) roomLight.position.set(inH.lamp.x,inH.lamp.y,inH.lamp.z); }
-  for(const c of clouds){ c.position.x+=dt*1.2; if(c.position.x>700) c.position.x=-700; }
+  for(const c of clouds){ c.position.x+=dt*1.2; if(c.position.x>700) c.position.x=-700; const r=c.userData.r||40; c.visible=c.position.distanceTo(camera.position)>r; } // never let the camera sit inside a cloud (airship drop)
   for(const s of smoke){ const u=s.userData; u.t+=dt*0.16; if(u.t>1)u.t-=1; const t=u.t;
     s.position.set(u.p.x+t*2.6+Math.sin(T+t*5)*0.3,u.p.y+t*6,u.p.z+t*1.1); s.scale.setScalar(0.7+t*3.2); s.material.opacity=0.6*(1-t)*Math.min(1,t*6); }
   // items
@@ -1911,7 +1915,7 @@ function loop(){
     else n.b.style.display='none'; }
   if(started){
     const a=areaAt(P.x,P.z); if(a!==curArea){ if(a!==areaCand){ areaCand=a; areaCandT=0; } areaCandT+=dt;
-      if(areaCandT>1.2){ curArea=a; areaEl.textContent=a; if(!(areaSeen[a]>T-25)) showBanner(a,'— AREA —'); areaSeen[a]=T; } } else areaCand='';
+      if(areaCandT>1.2){ curArea=a; areaEl.textContent=a; if(!(areaSeen[a]>T-25)&&!(BATTLE.on&&BATTLE.api&&BATTLE.api.me()&&BATTLE.api.me().state!=='play')) showBanner(a,'— AREA —'); areaSeen[a]=T; } } else areaCand='';
     drawMap(); if(BATTLE.on) BATTLE.map(); if(CARS.map) CARS.map();
   }
   post.render();
@@ -1952,7 +1956,7 @@ loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="cars.js?v=20261219-hitfix"></script>
-<script src="battle.js?v=20261219-hitfix"></script>
+<script src="cars.js?v=20261219-shimmer2"></script>
+<script src="battle.js?v=20261219-shimmer2"></script>
 </body>
 </html>

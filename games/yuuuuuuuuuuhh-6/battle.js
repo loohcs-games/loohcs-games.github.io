@@ -104,7 +104,7 @@ const css=`
 #bStormTint{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,rgba(120,50,220,.12),rgba(90,30,190,.55));opacity:0;transition:opacity .4s}
 #bDmg{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 140px rgba(220,30,30,.9);opacity:0;transition:opacity .35s}
 .dnum{position:fixed;font-weight:bold;font-size:19px;text-shadow:0 2px 3px #000;pointer-events:none;transform:translate(-50%,-50%);transition:margin-top .7s,opacity .7s}
-#bInfo{position:fixed;left:50%;top:26%;transform:translateX(-50%);color:#fff;font-size:22px;font-weight:bold;text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none;text-align:center;white-space:nowrap}
+#bInfo{position:fixed;left:50%;top:auto;bottom:24%;transform:translateX(-50%);color:#fff;font-size:22px;font-weight:bold;text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none;text-align:center;white-space:nowrap}
 #bHeal{position:fixed;left:50%;top:56%;transform:translateX(-50%);width:160px;height:8px;background:rgba(0,0,0,.4);border-radius:4px;display:none;overflow:hidden}
 #bHeal div{height:100%;background:#7fe07f;width:0}
 #bResult{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(20,15,30,.55);color:#fff;gap:8px;text-align:center}
