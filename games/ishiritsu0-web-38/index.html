@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>つみあげタワー</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe6ee; color: #23343b;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+  #hud { position: fixed; top: 10px; right: 14px; text-align: right; pointer-events: none; line-height: 1.3; }
+  #height { font-size: 34px; font-weight: bold; font-variant-numeric: tabular-nums; }
+  #count { font-size: 14px; }
+  .panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(35, 52, 59, .4); }
+  .panel.on { display: flex; }
+  .box { box-sizing: border-box; width: min(380px, calc(100% - 32px)); padding: 24px; border-radius: 14px; background: #fff; text-align: center; line-height: 1.7; }
+  h1, h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.4; }
+  p { margin: 0 0 14px; font-size: 15px; text-wrap: balance; }
+  #score { font-size: 44px; font-weight: bold; line-height: 1.2; }
+  button { font: inherit; font-size: 18px; font-weight: bold; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+    background: #c8452f; color: #fff; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #23343b; outline-offset: 2px; }
+  #back { position: fixed; left: 10px; top: 10px; font-size: 13px; color: #23343b; text-decoration: none;
+    padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .8); z-index: 1; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<a id="back" href="../../">← ゲーム一覧にもどる</a>
+<div id="hud"><div id="height">0.0 m</div><div id="count">0 個</div></div>
+
+<div class="panel on" id="p-title"><div class="box">
+  <h1>つみあげタワー</h1>
+  <p>ブロックを落として、崩さずに高く積もう。<br>台から1つでも落ちるか、塔が崩れたら終わり。</p>
+  <p>マウス：動かして、クリックで落とす<br>スマホ：なぞって、指をはなすと落とす<br>キーボード：← → で動かして、スペースで落とす</p>
+  <button id="start">はじめる</button>
+</div></div>
+
+<div class="panel" id="p-over"><div class="box">
+  <h2>崩れた！</h2>
+  <p>積んだ高さ</p>
+  <p id="score"></p>
+  <p id="score-count"></p>
+  <button id="again">もう一度</button>
+</div></div>
+
+<!-- 物理の計算：planck.js 1.5.1（Zlib / MIT ライセンス） -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/planck-js/1.5.1/planck.min.js"
+  integrity="sha512-nGiOcn+EAqGFIevDTKodpJBUWCj2HX7cV8hsaQ/ti7DCZUOl9Ikpzdz61Xswm0N6wD9p/8pS4iKDVvwBc6lrYQ==" crossorigin="anonymous"></script>
+<script>
+// ---- 設定（長さはメートル） ----
+var GRAVITY = 10;
+var FRICTION = 0.6;          // 大きいほどすべりにくい
+var BASE_HALF = 3;           // 台の幅の半分
+var DROP_GAP = 4;            // 塔のてっぺんから、次のブロックが出るまでの高さ
+var MOVE_LIMIT = 4;          // 左右に動かせる範囲
+var KEY_SPEED = 5;           // キーボードで動かす速さ
+var COLLAPSE_DROP = 0.9;     // 前より これだけ低くなったら「崩れた」とみなす
+var SETTLE_TIME = 0.4;       // これだけ止まっていたら次のブロックを出す
+var SETTLE_MAX = 8;          // これだけ待っても止まらないときは、少し揺れていても次へ進む
+
+// ---- ブロックの形 ----
+// parts は、凸の多角形（左回り）の集まり。重さは面積と density（重さの濃さ）で決まる
+function rect(x, y, w, h) { return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]; }
+var SHAPES = [
+  { name: "四角",     color: "#d9583f", density: 1,   parts: [rect(0, 0, 1.4, 1.4)] },
+  { name: "長い板",   color: "#d99a2b", density: 1,   parts: [rect(0, 0, 3.2, 0.6)] },
+  { name: "柱",       color: "#3f8f6b", density: 1,   parts: [rect(0, 0, 0.9, 2)] },
+  { name: "L字",      color: "#3b78a8", density: 1,   parts: [rect(0, 0, 2.1, 0.7), rect(0, 0.7, 0.7, 1.2)] },
+  { name: "T字",      color: "#8a5a9e", density: 1,   parts: [rect(0, 0.7, 2.4, 0.7), rect(0.8, 0, 0.8, 0.7)] },
+  { name: "段ちがい", color: "#2f9296", density: 1,   parts: [rect(0, 0, 1.4, 0.7), rect(0.7, 0.7, 1.4, 0.7)] },
+  { name: "三角",     color: "#c9683a", density: 1,   parts: [[[0, 0], [2, 0], [1, 1.3]]] },
+  { name: "台形",     color: "#7d8f35", density: 1,   parts: [[[0, 0], [2.4, 0], [1.8, 1], [0.6, 1]]] },
+  { name: "六角形",   color: "#b84a72", density: 1,   parts: [[[0.45, 0], [1.35, 0], [1.8, 0.78], [1.35, 1.56], [0.45, 1.56], [0, 0.78]]] },
+  { name: "重い石",   color: "#56626b", density: 2.5, parts: [rect(0, 0, 1.2, 1)] }
+];
+// 左右のまん中が x = 0、いちばん下が y = 0 になるようにそろえる
+SHAPES.forEach(function (s) {
+  var all = [].concat.apply([], s.parts);
+  var w = Math.max.apply(null, all.map(function (p) { return p[0]; }));
+  s.parts = s.parts.map(function (part) { return part.map(function (p) { return planck.Vec2(p[0] - w / 2, p[1]); }); });
+});
+
+// ---- ゲームの状態 ----
+var mode = "title";          // title / aim（位置決め）/ fall（落下中）/ broken（崩れた）/ over
+var world, blocks, current, lastShape = -1;
+var aimX, height, timer, still, camY;
+
+function $(id) { return document.getElementById(id); }
+
+function newGame() {
+  world = planck.World({ gravity: planck.Vec2(0, -GRAVITY), allowSleep: true });
+  var base = world.createBody();
+  base.createFixture(planck.Box(BASE_HALF, 0.5, planck.Vec2(0, -0.5)), { friction: FRICTION });
+  blocks = []; height = 0; camY = 0; aimX = 0;
+  $("p-title").classList.remove("on");
+  $("p-over").classList.remove("on");
+  nextBlock();
+}
+
+function nextBlock() {
+  var i;
+  do { i = Math.floor(Math.random() * SHAPES.length); } while (i === lastShape);
+  lastShape = i;
+  current = SHAPES[i];
+  mode = "aim";
+  updateHud();
+}
+
+function spawnY() { return height + DROP_GAP; }
+
+function drop() {
+  if (mode !== "aim") return;
+  var body = world.createBody({ type: "dynamic", position: planck.Vec2(aimX, spawnY()), bullet: true });
+  current.parts.forEach(function (part) {
+    body.createFixture(planck.Polygon(part), { density: current.density, friction: FRICTION, restitution: 0 });
+  });
+  blocks.push({ body: body, shape: current });
+  current = null;
+  mode = "fall"; timer = 0; still = 0;
+}
+
+// 塔のてっぺんの高さ
+function towerTop() {
+  var top = 0;
+  blocks.forEach(function (b) {
+    b.shape.parts.forEach(function (part) {
+      part.forEach(function (p) { top = Math.max(top, b.body.getWorldPoint(p).y); });
+    });
+  });
+  return top;
+}
+
+function isStill(limit) {
+  return blocks.every(function (b) {
+    return !b.body.isAwake() || (b.body.getLinearVelocity().length() < limit && Math.abs(b.body.getAngularVelocity()) < limit);
+  });
+}
+
+function collapse() { mode = "broken"; timer = 0; }
+
+function step(dt) {
+  if (mode === "title" || mode === "over") return;
+  if (mode === "aim") moveAim(aimX + ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * KEY_SPEED * dt);
+  world.step(dt, 10, 8);
+
+  if (mode === "broken") {
+    timer += dt;
+    if (timer > 1.6) gameOver();
+    return;
+  }
+  // 台より下に落ちたブロックがあれば、崩れたことにする
+  if (blocks.some(function (b) { return b.body.getWorldCenter().y < -1; })) return collapse();
+
+  if (mode === "fall") {
+    timer += dt;
+    still = isStill(timer > SETTLE_MAX ? 0.3 : 0.05) ? still + dt : 0;
+    if (still > SETTLE_TIME) {
+      var top = towerTop();
+      if (top < height - COLLAPSE_DROP) return collapse();   // 台の上で崩れた
+      height = top;
+      nextBlock();
+    }
+  }
+}
+
+function gameOver() {
+  mode = "over";
+  // 最後に落としたブロックは積めていないので、数に入れない
+  $("score").textContent = height.toFixed(1) + " m";
+  $("score-count").textContent = stacked() + " 個のブロックを積んだ";
+  $("p-over").classList.add("on");
+  $("again").focus();
+}
+
+function stacked() { return mode === "aim" ? blocks.length : Math.max(0, blocks.length - 1); }
+
+function updateHud() {
+  $("height").textContent = height.toFixed(1) + " m";
+  $("count").textContent = stacked() + " 個";
+}
+
+// ---- 表示 ----
+var cv = $("cv"), ctx = cv.getContext("2d"), W, H, scale;
+
+function resize() {
+  var r = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * r); cv.height = Math.round(H * r);
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  scale = Math.min(W / 10.5, H / 12);       // 横 10.5m、縦 12m が必ず入る大きさ
+}
+function sx(x) { return W / 2 + x * scale; }
+function sy(y) { return H - (y - camY + 2) * scale; }
+
+function drawShape(shape, x, y, angle) {
+  ctx.save();
+  ctx.translate(sx(x), sy(y));
+  ctx.rotate(-angle);
+  ctx.scale(scale, -scale);
+  ctx.fillStyle = ctx.strokeStyle = shape.color;
+  ctx.lineWidth = 0.02; ctx.lineJoin = "round";
+  ctx.beginPath();
+  shape.parts.forEach(function (part) {
+    part.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+    ctx.closePath();
+  });
+  ctx.fill(); ctx.stroke();                 // 同じ色のふちで、部品のつなぎ目を消す
+  ctx.restore();
+}
+
+function draw() {
+  ctx.fillStyle = "#cfe6ee";
+  ctx.fillRect(0, 0, W, H);
+
+  // 高さの目もり（1m ごと。5m ごとに数字）
+  ctx.font = "13px system-ui, sans-serif";
+  for (var m = Math.max(0, Math.floor(camY) - 2); sy(m) > 0; m++) {
+    ctx.fillStyle = m % 5 ? "rgba(35,52,59,.07)" : "rgba(35,52,59,.28)";
+    ctx.fillRect(0, sy(m), W, 1);
+    if (m % 5 === 0 && m > 0) { ctx.fillStyle = "#4a626c"; ctx.fillText(m + " m", 10, sy(m) - 5); }
+  }
+
+  if (!world) return;
+  ctx.fillStyle = "#23343b";
+  ctx.fillRect(sx(-BASE_HALF), sy(0), BASE_HALF * 2 * scale, scale);
+  blocks.forEach(function (b) { var p = b.body.getPosition(); drawShape(b.shape, p.x, p.y, b.body.getAngle()); });
+
+  if (current) {
+    ctx.strokeStyle = "rgba(35,52,59,.35)"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 6]);   // 落ちる場所の目安
+    ctx.beginPath(); ctx.moveTo(sx(aimX), sy(spawnY())); ctx.lineTo(sx(aimX), sy(height)); ctx.stroke();
+    ctx.setLineDash([]);
+    drawShape(current, aimX, spawnY(), 0);
+  }
+}
+
+// ---- 操作 ----
+var keys = { left: false, right: false };
+function moveAim(x) { aimX = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x)); }
+function pointerAim(e) { if (mode === "aim") moveAim((e.clientX - W / 2) / scale); }
+
+var pressed = false;         // ブロックが出ているときに押し始めたか
+cv.addEventListener("pointerdown", function (e) {
+  if (!e.isPrimary || e.button !== 0) return;
+  pressed = mode === "aim";
+  cv.setPointerCapture(e.pointerId);
+  pointerAim(e);
+});
+cv.addEventListener("pointermove", function (e) { if (e.isPrimary) pointerAim(e); });
+cv.addEventListener("pointerup", function (e) {
+  if (!e.isPrimary || !pressed) return;
+  pressed = false;
+  pointerAim(e);
+  drop();
+});
+cv.addEventListener("pointercancel", function () { pressed = false; });
+
+function setKey(e, down) {
+  if (e.key === "ArrowLeft") keys.left = down;
+  else if (e.key === "ArrowRight") keys.right = down;
+  else return false;
+  return true;
+}
+addEventListener("keydown", function (e) {
+  if (setKey(e, true)) {
+    e.preventDefault();
+    if (mode === "aim" && !e.repeat) moveAim(aimX + (e.key === "ArrowRight" ? 0.05 : -0.05));   // 一瞬押しただけでも少し動く
+    return;
+  }
+  if (e.key === " " && (mode === "aim" || mode === "fall")) { e.preventDefault(); if (!e.repeat) drop(); }
+});
+addEventListener("keyup", function (e) { setKey(e, false); });
+addEventListener("blur", function () { keys.left = keys.right = false; });
+
+$("start").onclick = newGame;
+$("again").onclick = newGame;
+addEventListener("resize", resize);
+
+// ---- 毎フレーム ----
+var STEP = 1 / 60, rest = 0, before = 0;
+function advance(dt) {
+  rest += dt;
+  while (rest >= STEP) { rest -= STEP; step(STEP); }
+  // 塔が高くなったら、カメラを上げる
+  if (world) camY += (Math.max(0, height - 4) - camY) * (1 - Math.exp(-4 * dt));
+}
+function frame(now) {
+  advance(Math.min(0.1, (now - before) / 1000));
+  before = now;
+  draw();
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(function (now) { before = now; frame(now); });
+
+// 動作確認用
+window.tsumi = {
+  aim: moveAim, drop: drop, advance: advance,
+  state: function () { return { mode: mode, height: height, blocks: blocks, current: current, top: world ? towerTop() : 0 }; }
+};
+</script>
+</body>
+</html>
