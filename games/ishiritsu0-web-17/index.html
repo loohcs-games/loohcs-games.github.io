@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>せんびき迷路</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #dfe5ea; color: #22303c;
+    font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; overflow: hidden; }
+  #wrap { display: flex; flex-direction: column; align-items: center; height: 100%; }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center;
+    padding: 10px; font-size: 16px; }
+  #bar button, #clear button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 0;
+    background: #24508f; color: #fff; cursor: pointer; }
+  #bar a { color: #24508f; font-size: 14px; }
+  #gauge { display: inline-block; width: 200px; height: 14px; border-radius: 7px; background: #b9c4ce;
+    overflow: hidden; vertical-align: middle; }
+  #ink { height: 100%; width: 100%; background: #24508f; }
+  #ink.low { background: #c8452f; }
+  #field { touch-action: none; cursor: crosshair; border-radius: 6px; background: #fff; }
+  #help { padding: 8px; font-size: 14px; text-align: center; }
+  #clear { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; background: rgba(20,30,40,.6); color: #fff; font-size: 32px; }
+  #clear.show { display: flex; }
+  #clear button { margin-top: 18px; font-size: 20px; padding: 10px 24px; }
+  #result { font-size: 18px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <a href="../../">← ゲーム一覧にもどる</a>
+    <span>インク <span id="gauge"><div id="ink"></div></span> <b id="inkText">100%</b></span>
+    <button id="again">やり直す</button>
+  </div>
+  <canvas id="field"></canvas>
+  <div id="help"></div>
+</div>
+<div id="clear">
+  <div>クリア！</div>
+  <div id="result"></div>
+  <button id="again2">もう一度</button>
+</div>
+
+<script>
+// ---- 設定 ----
+var W = 960, H = 540;                       // 画面の中の広さ（表示の大きさは窓に合わせて変わる）
+var START = { x: 90, y: 450, r: 24 };
+var GOAL  = { x: 870, y: 90, r: 24 };
+var INK_MAX = 1300;                         // 描ける線の長さの合計
+var LINE_R = 10;                            // 線の太さの半分。キャラの中心はこの中だけ動ける
+var SPEED = 200;                            // キャラの速さ（1秒に進む長さ）
+
+var HELP = "マウスで線を描いて、スタートとゴールをつなぐ。キャラは矢印キー（WASD）で線の上を動く";
+var HELP_EMPTY = "インクを使い切った。つながっていなければ「やり直す」";
+
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $("field"), ctx = canvas.getContext("2d");
+var strokes, ink, me, cleared;              // strokes = 線のリスト。1本の線は点の並び
+var pen = null;                             // いま描いている線
+var keys = {};
+var scale = 1;
+
+function newGame() {
+  strokes = []; ink = INK_MAX; pen = null; cleared = false; keys = {};
+  me = { x: START.x, y: START.y };
+  $("clear").classList.remove("show");
+  showInk();
+}
+
+function showInk() {
+  var p = Math.ceil(ink / INK_MAX * 100);
+  $("ink").style.width = p + "%";
+  $("ink").className = p <= 20 ? "low" : "";
+  $("inkText").textContent = p + "%";
+  $("help").textContent = ink > 0 ? HELP : HELP_EMPTY;
+}
+
+// ---- 線を描く ----
+function pos(e) {
+  var r = canvas.getBoundingClientRect();
+  return { x: Math.max(0, Math.min(W, (e.clientX - r.left) / r.width * W)),
+           y: Math.max(0, Math.min(H, (e.clientY - r.top) / r.height * H)) };
+}
+function penDown(p) {
+  if (cleared || ink <= 0) return;
+  // 点を打つだけでも、線の太さの分のインクを使う（点を並べてただで進めないように）
+  ink = Math.max(0, ink - LINE_R * 2);
+  pen = [p];
+  strokes.push(pen);
+  showInk();
+}
+function penMove(p) {
+  if (!pen || cleared || ink <= 0) return;
+  var a = pen[pen.length - 1], d = Math.hypot(p.x - a.x, p.y - a.y);
+  if (d < 3) return;
+  if (d > ink) {                            // 足りないときは、残りのインクで届くところまで
+    p = { x: a.x + (p.x - a.x) * ink / d, y: a.y + (p.y - a.y) * ink / d };
+    d = ink;
+  }
+  ink -= d;
+  pen.push(p);
+  showInk();
+}
+function penUp() { pen = null; }
+
+canvas.addEventListener("pointerdown", function (e) {
+  if (e.button !== 0 || !e.isPrimary) return;
+  canvas.setPointerCapture(e.pointerId);
+  penDown(pos(e));
+});
+canvas.addEventListener("pointermove", function (e) { if (e.isPrimary) penMove(pos(e)); });
+canvas.addEventListener("pointerup", penUp);
+canvas.addEventListener("pointercancel", penUp);
+
+// ---- キャラを動かす ----
+function distToSegment(x, y, a, b) {
+  var dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+  var t = len ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len)) : 0;
+  return Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+}
+// その場所が通れるか（描いた線の上か、スタートの丸の中）
+function canStand(x, y) {
+  if (Math.hypot(x - START.x, y - START.y) <= START.r) return true;
+  for (var i = 0; i < strokes.length; i++) {
+    var s = strokes[i];
+    if (s.length === 1 && distToSegment(x, y, s[0], s[0]) <= LINE_R) return true;
+    for (var j = 1; j < s.length; j++) if (distToSegment(x, y, s[j - 1], s[j]) <= LINE_R) return true;
+  }
+  return false;
+}
+// まっすぐ進めないときは、少しずつ向きを変えて試す（曲がった線に沿って進める）
+var TURNS = [0, 20, -20, 40, -40, 60, -60, 80, -80].map(function (d) { return d * Math.PI / 180; });
+
+function move(dx, dy, dist) {
+  if (cleared || (!dx && !dy)) return;
+  var dir = Math.atan2(dy, dx);
+  for (; dist > 0; dist--) {                // 1ずつ進めて、線の切れ目を飛びこえないようにする
+    var step = Math.min(1, dist), moved = false;
+    for (var i = 0; i < TURNS.length && !moved; i++) {
+      var x = me.x + Math.cos(dir + TURNS[i]) * step, y = me.y + Math.sin(dir + TURNS[i]) * step;
+      if (canStand(x, y)) { me.x = x; me.y = y; moved = true; }
+    }
+    if (!moved) return;
+    if (Math.hypot(me.x - GOAL.x, me.y - GOAL.y) <= GOAL.r) return clear();
+  }
+}
+function clear() {
+  cleared = true; pen = null;
+  $("result").textContent = "残りのインク " + Math.ceil(ink / INK_MAX * 100) + "%";
+  $("clear").classList.add("show");
+}
+
+var KEY = { ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" };
+addEventListener("keydown", function (e) {
+  if (!KEY[e.code] || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  keys[e.code] = true;
+});
+addEventListener("keyup", function (e) { delete keys[e.code]; });
+addEventListener("blur", function () { keys = {}; });
+function held(d) { return Object.keys(keys).some(function (c) { return KEY[c] === d; }) ? 1 : 0; }
+
+// ---- 表示 ----
+function disc(o, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill();
+}
+function draw() {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  disc(START, START.r, "#8fb7e8");
+  disc(GOAL, GOAL.r, "#f2b632");
+  ctx.strokeStyle = "#24508f"; ctx.lineWidth = LINE_R * 2; ctx.lineCap = ctx.lineJoin = "round";
+  strokes.forEach(function (s) {
+    if (s.length === 1) return disc(s[0], LINE_R, "#24508f");
+    ctx.beginPath();
+    s.forEach(function (p) { ctx.lineTo(p.x, p.y); });
+    ctx.stroke();
+  });
+  ctx.fillStyle = "#22303c"; ctx.font = "bold 16px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("スタート", START.x, START.y + 46);
+  ctx.fillText("ゴール", GOAL.x, GOAL.y - 34);
+  disc(me, 13, "#fff");
+  disc(me, 11, "#e4572e");
+  disc({ x: me.x - 4, y: me.y - 2 }, 2, "#fff");
+  disc({ x: me.x + 4, y: me.y - 2 }, 2, "#fff");
+}
+function resize() {
+  var other = $("bar").offsetHeight + $("help").offsetHeight;
+  var w = Math.max(200, Math.min(innerWidth - 16, (innerHeight - other - 8) * W / H));
+  canvas.style.width = w + "px";
+  canvas.style.height = w * H / W + "px";
+  scale = w / W * (window.devicePixelRatio || 1);
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
+  draw();
+}
+
+var last = 0;
+function frame(t) {
+  var dt = Math.min(0.05, (t - last) / 1000); last = t;
+  move(held("r") - held("l"), held("d") - held("u"), SPEED * dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+$("again").onclick = $("again2").onclick = function () { this.blur(); newGame(); };
+addEventListener("resize", resize);
+
+newGame();
+resize();
+requestAnimationFrame(frame);
+
+// 動作確認用
+window.meiro = { state: function () { return { ink: ink, me: me, strokes: strokes, cleared: cleared }; } };
+</script>
+</body>
+</html>
