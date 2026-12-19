@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>あそびばの大人</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: #b9d48b; color: #33402a;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
+  #hud { display: flex; gap: 18px; align-items: center; padding: 10px 14px; background: #fffdf3;
+    border-bottom: 3px solid #8fae62; font-size: 14px; font-weight: bold; }
+  .m { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .bar { position: relative; flex: 1; height: 14px; border-radius: 7px; background: #e6e3d2; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: #b5ab93; }
+  .bar.good i { background: var(--c); }
+  .bar b { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #33402a; opacity: .55; }
+  #time { font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: right; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+  .panel { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(60, 80, 40, .45); overflow: auto; }
+  .panel.on { display: flex; }
+  .box { margin: auto; width: min(440px, calc(100% - 28px)); padding: 22px; border-radius: 16px; background: #fffdf3; line-height: 1.75; }
+  h1, h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.4; }
+  p { margin: 0 0 12px; font-size: 15px; }
+  .keys { font-size: 13px; color: #66705a; }
+  button { font: inherit; font-size: 18px; font-weight: bold; width: 100%; padding: 12px; border: 0; border-radius: 12px;
+    background: #d9622b; color: #fff; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #33402a; outline-offset: 2px; }
+  .back-to-list { display: block; margin-top: 14px; text-align: center; font-size: 14px; color: #4f6a35; }
+  #score { font-size: 20px; font-weight: bold; }
+  @media (max-width: 560px) {
+    #hud { flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+    #time { width: 100%; order: -1; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="m">生き生き<div class="bar" id="bar-energy" style="--c:#ee9a2e"><i></i><b></b></div></div>
+  <div class="m">交流<div class="bar" id="bar-social" style="--c:#4b94c4"><i></i><b></b></div></div>
+  <div id="time"></div>
+</div>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div class="panel on" id="p-title"><div class="box">
+    <h1>あそびばの大人</h1>
+    <p>子どもに関わると、その子は生き生きします。でも関わりすぎると、その子は大人についてきて、友だちと遊ばなくなります。</p>
+    <p>上の「生き生き」と「交流」（子ども同士の遊び）のメーターを、両方とも真ん中の線より右に保ってください。</p>
+    <p class="keys">子どもをクリック（タップ）：近づいて関わる<br>地面をクリック：歩く<br>キーボード：矢印 / WASD で歩く、スペースで近くの子に関わる</p>
+    <button id="start">はじめる</button>
+    <a class="back-to-list" href="../../">← ゲーム一覧にもどる</a>
+  </div></div>
+
+  <div class="panel" id="p-end"><div class="box">
+    <h2 id="end-title"></h2>
+    <p id="end-text"></p>
+    <p id="score"></p>
+    <button id="again">もう一度</button>
+    <a class="back-to-list" href="../../">← ゲーム一覧にもどる</a>
+  </div></div>
+</div>
+
+<!-- ===== ルール（画面とは切りはなしてある） ===== -->
+<script id="sim">
+// 調整する数字はここにまとめてある
+var CFG = {
+  kids: 7,             // 子どもの人数
+  time: 90,            // 1回の長さ（秒）
+  line: 50,            // メーターの「ちょうどよい」線
+
+  engageEnergy: 32,    // 1回関わると上がる生き生き
+  engageAttach: 42,    // 1回関わると上がる「大人をたよる気持ち」
+  engageRange: 62,     // 関われる距離
+  engageWait: 0.7,     // 次に関われるまでの秒数
+
+  attachFollow: 55,    // これ以上で友だちから離れ、大人についてくる
+  attachBack: 30,      // これ以下で友だちのほうへ戻る
+  attachDown: 3.2,     // たよる気持ちが1秒に下がる量
+
+  tiredLine: 22,       // 生き生きがこれ以下だと、すわりこんで遊びに入らない
+  downAlone: 2.6,      // 1秒に下がる生き生き（一人のとき）
+  downPlay: 1.1,       // 〃（友だちと遊んでいるとき）
+  downFollow: 1.1,     // 〃（大人についているとき）
+
+  seek: 0.55,          // 1秒あたりの、友だちをさがしに行く確率のもと
+  playMin: 9, playMax: 18,  // 1回の遊びの長さ（秒）
+  groupMax: 4,         // 1つの遊びに入れる人数
+  adultSpeed: 230, kidSpeed: 95
+};
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function createWorld(W, H) {
+  var w = { W: W, H: H, t: 0, balanced: 0, social: 50, energy: 50, over: false,
+    sumE: 0, sumS: 0, engages: 0, kids: [], groups: [],
+    adult: { x: W / 2, y: H / 2, tx: null, ty: null, target: null, wait: 0, face: 1 } };
+  for (var i = 0; i < CFG.kids; i++) {
+    var a = i / CFG.kids * Math.PI * 2;
+    w.kids.push({ id: i, x: W / 2 + Math.cos(a) * W * .33, y: H / 2 + Math.sin(a) * H * .3,
+      tx: 0, ty: 0, energy: rnd(48, 66), attach: 0, state: "alone", group: null,
+      idle: 0, leave: 0, glow: 0, phase: rnd(0, 6), playing: false, moving: false });
+  }
+  // はじめは2組が遊んでいる
+  joinGroup(w, w.kids[0], w.kids[1]);
+  joinGroup(w, w.kids[3], w.kids[4]);
+  return w;
+}
+
+function leaveGroup(w, k) {
+  var g = k.group;
+  if (!g) return;
+  g.members.splice(g.members.indexOf(k), 1);
+  k.group = null; k.playing = false; k.state = "alone"; k.idle = 0;
+  if (g.members.length < 2) {
+    w.groups.splice(w.groups.indexOf(g), 1);
+    if (g.members.length) { var last = g.members[0]; last.group = null; last.playing = false; last.state = "alone"; last.idle = 0; }
+  }
+}
+
+function joinGroup(w, k, other) {
+  var g = other.group;
+  if (!g) {
+    g = { x: clamp((k.x + other.x) / 2, 80, w.W - 80), y: clamp((k.y + other.y) / 2, 90, w.H - 70), members: [other] };
+    w.groups.push(g);
+    other.group = g; other.state = "group"; other.leave = rnd(CFG.playMin, CFG.playMax);
+  }
+  g.members.push(k);
+  k.group = g; k.state = "group"; k.leave = rnd(CFG.playMin, CFG.playMax);
+}
+
+function canPlay(k) { return k.state !== "follow" && k.energy > CFG.tiredLine; }
+
+// 大人が子どもに関わる
+function engage(w, k) {
+  var a = w.adult;
+  if (w.over || a.wait > 0 || dist(a, k) > CFG.engageRange) return false;
+  a.wait = CFG.engageWait;
+  a.face = k.x < a.x ? -1 : 1;
+  k.energy = Math.min(100, k.energy + CFG.engageEnergy);
+  k.attach = Math.min(100, k.attach + CFG.engageAttach);
+  k.glow = 1;
+  w.engages++;
+  if (k.attach >= CFG.attachFollow) { leaveGroup(w, k); k.state = "follow"; }
+  return true;
+}
+
+function nearestKid(w) {
+  var best = null, bd = CFG.engageRange;
+  w.kids.forEach(function (k) { var d = dist(k, w.adult); if (d <= bd) { bd = d; best = k; } });
+  return best;
+}
+
+function moveTo(o, x, y, speed, dt, stop) {
+  var dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
+  if (d <= (stop || 2)) return true;
+  var s = Math.min(speed * dt, d);
+  o.x += dx / d * s; o.y += dy / d * s;
+  if (Math.abs(dx) > 2) o.face = dx < 0 ? -1 : 1;
+  return false;
+}
+
+// dt 秒ぶん進める。dir は {x, y}（キーボードの向き）
+function step(w, dt, dir) {
+  if (w.over) return;
+  var a = w.adult;
+  w.t += dt;
+  a.wait = Math.max(0, a.wait - dt);
+
+  // --- 大人 ---
+  if (dir && (dir.x || dir.y)) {
+    var l = Math.hypot(dir.x, dir.y);
+    a.target = null; a.tx = null;
+    a.x += dir.x / l * CFG.adultSpeed * dt; a.y += dir.y / l * CFG.adultSpeed * dt;
+    if (dir.x) a.face = dir.x < 0 ? -1 : 1;
+  } else if (a.target) {
+    if (moveTo(a, a.target.x, a.target.y, CFG.adultSpeed, dt, CFG.engageRange * .8) && engage(w, a.target)) a.target = null;
+  } else if (a.tx !== null) {
+    if (moveTo(a, a.tx, a.ty, CFG.adultSpeed, dt)) a.tx = null;
+  }
+
+  // --- 子ども ---
+  w.kids.forEach(function (k) {
+    k.glow = Math.max(0, k.glow - dt * 1.4);
+    k.attach = Math.max(0, k.attach - CFG.attachDown * dt);
+    k.phase += dt * (3 + k.energy / 18);
+    var ox = k.x, oy = k.y, tired = k.energy <= CFG.tiredLine;
+    var speed = CFG.kidSpeed * (.5 + k.energy / 100);
+
+    if (k.state === "follow") {
+      k.energy -= CFG.downFollow * dt;
+      moveTo(k, a.x, a.y, speed * 1.3, dt, 58);
+      if (k.attach <= CFG.attachBack) { k.state = "alone"; k.idle = 0; }
+    } else if (k.state === "group") {
+      var g = k.group, i = g.members.indexOf(k), n = g.members.length;
+      var ang = i / n * Math.PI * 2 + w.t * .35, r = 26 + n * 6;
+      var there = moveTo(k, g.x + Math.cos(ang) * r, g.y + Math.sin(ang) * r * .8, speed * 1.2, dt, 8);
+      if (there) k.playing = true;
+      k.energy -= (k.playing ? CFG.downPlay : CFG.downAlone) * dt;
+      if (k.playing) k.leave -= dt;
+      if (k.leave <= 0 || tired) leaveGroup(w, k);
+    } else {
+      k.energy -= CFG.downAlone * dt;
+      if (!tired) {
+        k.idle -= dt;
+        if (k.idle <= 0) { k.idle = rnd(1.5, 4); k.tx = clamp(k.x + rnd(-110, 110), 40, w.W - 40); k.ty = clamp(k.y + rnd(-90, 90), 60, w.H - 40); }
+        moveTo(k, k.tx, k.ty, speed * .6, dt, 4);
+        // 大人をたよる気持ちが強いほど、友だちをさがしに行かない
+        var chance = CFG.seek * (k.energy / 100) * (1 - k.attach / 100);
+        if (Math.random() < chance * dt) {
+          var pal = null, bd = 1e9;
+          w.kids.forEach(function (o) {
+            if (o === k || !canPlay(o) || (o.group && o.group.members.length >= CFG.groupMax)) return;
+            var d = dist(o, k); if (d < bd) { bd = d; pal = o; }
+          });
+          if (pal) joinGroup(w, k, pal);
+        }
+      }
+    }
+    k.energy = clamp(k.energy, 0, 100);
+    k.moving = Math.hypot(k.x - ox, k.y - oy) > 12 * dt;
+  });
+
+  // --- 重ならないように少し押しあう ---
+  var all = w.kids.concat(a);
+  for (var i = 0; i < all.length; i++) for (var j = i + 1; j < all.length; j++) {
+    var p = all[i], q = all[j], d = dist(p, q) || .01, min = 40;
+    if (d < min) {
+      var f = (min - d) * Math.min(1, dt * 6) / 2, ux = (p.x - q.x) / d, uy = (p.y - q.y) / d;
+      p.x += ux * f; p.y += uy * f; q.x -= ux * f; q.y -= uy * f;
+    }
+  }
+  all.forEach(function (o) { o.x = clamp(o.x, 26, w.W - 26); o.y = clamp(o.y, 52, w.H - 20); });
+
+  // --- メーター ---
+  var e = 0, s = 0;
+  w.kids.forEach(function (k) { e += k.energy; if (k.playing) s++; });
+  w.energy = e / w.kids.length;
+  // 7割の子が友だちと遊んでいたら満タン。急に動かないようにならす
+  var now = Math.min(100, s / w.kids.length / .7 * 100);
+  w.social += (now - w.social) * Math.min(1, dt / 4);
+  if (w.energy >= CFG.line && w.social >= CFG.line) w.balanced += dt;
+  w.sumE += w.energy * dt; w.sumS += w.social * dt;
+  if (w.t >= CFG.time) w.over = true;
+}
+</script>
+
+<!-- ===== 画面と操作 ===== -->
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var cv = $("cv"), ctx = cv.getContext("2d");
+var world, running = false, scale = 1, keys = {}, last = 0;
+var SHIRTS = ["#e4572e", "#2e86ab", "#f2b134", "#7a5ba6", "#3c9d72", "#d9658f", "#5c6f7b"];
+var HAIRS = ["#3a2a20", "#5b3a22", "#2b2b30", "#6e4a2c", "#3a2a20", "#2b2b30", "#5b3a22"];
+
+// 画面の形に合わせて、広さがほぼ同じ遊び場にする
+function fit() {
+  var r = $("stage").getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (!r.width || !r.height) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  var W = Math.sqrt(480000 * r.width / r.height), H = 480000 / W;
+  if (world) {
+    var sx = W / world.W, sy = H / world.H;
+    world.kids.concat(world.groups, world.adult).forEach(function (o) {
+      o.x *= sx; o.y *= sy;
+      if (o.tx != null) { o.tx *= sx; o.ty *= sy; }
+    });
+    world.W = W; world.H = H;
+  } else world = createWorld(W, H);
+  scale = cv.width / W;
+}
+
+function start() {
+  world = createWorld(world.W, world.H);
+  keys = {}; running = true;
+  $("p-title").classList.remove("on"); $("p-end").classList.remove("on");
+  document.activeElement.blur();
+}
+
+function finish() {
+  running = false;
+  var e = world.sumE / world.t, s = world.sumS / world.t, sec = Math.round(world.balanced), title, text;
+  if (sec >= CFG.time * .6) { title = "ちょうどよい関わりでした"; text = "子どもたちは生き生きしながら、友だち同士でもよく遊んでいました。"; }
+  else if (e < CFG.line && e <= s) { title = "関わりが少なめでした"; text = "元気がなくなって、すわりこむ子が多くなりました。"; }
+  else if (s < CFG.line) { title = "関わりが多めでした"; text = "大人のまわりに集まって、友だち同士の遊びが少なくなりました。"; }
+  else { title = "あと少しでした"; text = "2つのメーターが、そろって線をこえる時間が短めでした。"; }
+  if (title === "関わりが多めでした" && world.engages < CFG.time / 8) {
+    title = "友だち同士の遊びが少なめでした"; text = "一人ですごす子が多くなりました。";
+  }
+  $("end-title").textContent = title;
+  $("end-text").textContent = text;
+  $("score").textContent = "両方が線をこえていた時間：" + sec + "秒 / " + CFG.time + "秒";
+  $("p-end").classList.add("on");
+  $("again").focus();
+}
+
+// ----- 絵 -----
+function ell(x, y, rx, ry, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+
+function drawGround(w) {
+  ctx.fillStyle = "#b9d48b"; ctx.fillRect(0, 0, w.W, w.H);
+  ell(w.W * .5, w.H * .55, w.W * .4, w.H * .34, "#c8de9c");
+  // 砂場
+  ctx.fillStyle = "#c79a5f"; ctx.beginPath(); ctx.roundRect(w.W * .06, w.H * .66, 170, 110, 14); ctx.fill();
+  ctx.fillStyle = "#ecd9a6"; ctx.beginPath(); ctx.roundRect(w.W * .06 + 9, w.H * .66 + 9, 152, 92, 8); ctx.fill();
+  // 木
+  [[.9, .17, 1], [.08, .16, .8], [.93, .8, .75]].forEach(function (t) {
+    var x = w.W * t[0], y = w.H * t[1], s = t[2];
+    ell(x, y + 40 * s, 44 * s, 13 * s, "rgba(50,80,30,.22)");
+    ctx.fillStyle = "#8a6242"; ctx.fillRect(x - 7 * s, y, 14 * s, 42 * s);
+    ell(x, y - 12 * s, 46 * s, 38 * s, "#6f9f4e"); ell(x - 12 * s, y - 22 * s, 24 * s, 18 * s, "#83b35f");
+  });
+}
+
+function bubble(x, y, text) {
+  ctx.font = "bold 13px 'Hiragino Maru Gothic ProN', sans-serif"; ctx.textAlign = "center";
+  var tw = ctx.measureText(text).width + 14;
+  ctx.fillStyle = "#fffdf3"; ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 20, tw, 20, 9); ctx.fill();
+  ctx.fillStyle = "#33402a"; ctx.fillText(text, x, y - 5);
+}
+
+function drawKid(k) {
+  var tired = k.energy <= CFG.tiredLine, lively = k.energy >= 55;
+  var hop = tired ? 0 : Math.abs(Math.sin(k.phase)) * (k.energy / 100) * (k.moving || k.playing || lively ? 9 : 3);
+  var x = k.x, y = k.y - hop, sit = tired ? 7 : 0;
+  ell(k.x, k.y + 3, 15, 5, "rgba(50,80,30,.28)");
+  if (k.glow > 0) {
+    ctx.strokeStyle = "rgba(255,247,190," + k.glow + ")"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(x, y - 22, 26 + (1 - k.glow) * 22, 0, 7); ctx.stroke();
+  }
+  if (!tired) { // 足
+    var leg = k.moving ? Math.sin(k.phase * 2) * 4 : 0;
+    ctx.strokeStyle = "#54483c"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - 5, y - 8); ctx.lineTo(x - 5 + leg, y); ctx.moveTo(x + 5, y - 8); ctx.lineTo(x + 5 - leg, y); ctx.stroke();
+  }
+  ctx.globalAlpha = tired ? .75 : 1;
+  ctx.fillStyle = SHIRTS[k.id % SHIRTS.length];
+  ctx.beginPath(); ctx.roundRect(x - 11, y - 24 + sit, 22, 19, 8); ctx.fill();
+  ctx.strokeStyle = "#f3cfa9"; ctx.lineWidth = 5; ctx.lineCap = "round"; // 腕
+  var arm = lively ? -10 : 7;
+  ctx.beginPath(); ctx.moveTo(x - 11, y - 19 + sit); ctx.lineTo(x - 18, y - 19 + sit + arm);
+  ctx.moveTo(x + 11, y - 19 + sit); ctx.lineTo(x + 18, y - 19 + sit + arm); ctx.stroke();
+  var hy = y - 36 + sit;
+  ell(x, hy - 2, 15, 15, HAIRS[k.id % HAIRS.length]);
+  ell(x, hy + 2, 13, 11.5, "#f8d9b6");
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = ctx.fillStyle = "#33281f"; ctx.lineWidth = 1.8;
+  if (tired) { ctx.beginPath(); ctx.moveTo(x - 7, hy + 2); ctx.lineTo(x - 3, hy + 2); ctx.moveTo(x + 3, hy + 2); ctx.lineTo(x + 7, hy + 2); ctx.stroke(); }
+  else { ell(x - 5, hy + 1, 1.8, 2.2, "#33281f"); ell(x + 5, hy + 1, 1.8, 2.2, "#33281f"); }
+  ctx.beginPath();
+  if (lively) { ctx.fillStyle = "#b8432f"; ctx.arc(x, hy + 5, 4, 0, Math.PI); ctx.fill(); }
+  else if (tired) { ctx.moveTo(x - 2, hy + 8); ctx.lineTo(x + 2, hy + 8); ctx.stroke(); }
+  else { ctx.arc(x, hy + 4, 3, .3, Math.PI - .3); ctx.stroke(); }
+  if (k.state === "follow") bubble(x, hy - 20, "ねえねえ");
+  else if (tired) bubble(x, hy - 20, "……");
+}
+
+function drawAdult(a, t) {
+  var x = a.x, y = a.y, walk = (a.tx !== null || a.target || keys.move) ? Math.sin(t * 12) * 5 : 0;
+  ell(x, y + 3, 20, 6, "rgba(50,80,30,.3)");
+  ctx.strokeStyle = "#3d4a5c"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - 6, y - 22); ctx.lineTo(x - 6 + walk, y - 2); ctx.moveTo(x + 6, y - 22); ctx.lineTo(x + 6 - walk, y - 2); ctx.stroke();
+  ctx.fillStyle = "#fffdf3"; ctx.beginPath(); ctx.roundRect(x - 15, y - 56, 30, 36, 10); ctx.fill();
+  ctx.fillStyle = "#6b8f5e"; ctx.beginPath(); ctx.roundRect(x - 11, y - 46, 22, 30, 6); ctx.fill(); // エプロン
+  ctx.strokeStyle = "#f0c9a0"; ctx.lineWidth = 6;
+  var up = a.wait > 0 ? -16 : 14;
+  ctx.beginPath(); ctx.moveTo(x - 15 * a.face, y - 48); ctx.lineTo(x - 20 * a.face, y - 34);
+  ctx.moveTo(x + 15 * a.face, y - 48); ctx.lineTo(x + 25 * a.face, y - 48 + up); ctx.stroke();
+  ell(x, y - 70, 16, 16, "#4a3426"); ell(x + a.face, y - 66, 13.5, 12.5, "#f5d2ab");
+  ell(x - 5 + a.face * 2, y - 67, 1.8, 2.2, "#33281f"); ell(x + 5 + a.face * 2, y - 67, 1.8, 2.2, "#33281f");
+  ctx.strokeStyle = "#33281f"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(x + a.face * 2, y - 63, 3.5, .3, Math.PI - .3); ctx.stroke();
+}
+
+function draw() {
+  var w = world;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  drawGround(w);
+  // 遊びの輪：子ども同士の交流が目で見える
+  w.groups.forEach(function (g) {
+    var on = g.members.filter(function (k) { return k.playing; });
+    if (on.length < 2) return;
+    ell(g.x, g.y, 40 + on.length * 8, (40 + on.length * 8) * .72, "rgba(90,165,215,.3)");
+    var p = (w.t * 1.1) % on.length, i = Math.floor(p), f = p - i, A = on[i], B = on[(i + 1) % on.length];
+    ell(A.x + (B.x - A.x) * f, A.y + (B.y - A.y) * f - 14 - Math.sin(f * Math.PI) * 26, 7, 7, "#e4572e");
+  });
+  // 関われる相手に輪をつける
+  var near = running && (w.adult.target || nearestKid(w));
+  if (near) { ctx.strokeStyle = "#fffdf3"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(near.x, near.y + 2, 23, 10, 0, 0, 7); ctx.stroke(); }
+  w.kids.concat(w.adult).sort(function (a, b) { return a.y - b.y; }).forEach(function (o) {
+    if (o === w.adult) drawAdult(o, w.t); else drawKid(o);
+  });
+  [["bar-energy", w.energy], ["bar-social", w.social]].forEach(function (m) {
+    var el = $(m[0]); el.firstElementChild.style.width = m[1] + "%"; el.classList.toggle("good", m[1] >= CFG.line);
+  });
+  $("time").textContent = "のこり " + Math.max(0, Math.ceil(CFG.time - w.t)) + "秒";
+}
+
+function frame(now) {
+  var dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+  if (running) {
+    var d = { x: (keys.r ? 1 : 0) - (keys.l ? 1 : 0), y: (keys.d ? 1 : 0) - (keys.u ? 1 : 0) };
+    keys.move = !!(d.x || d.y);
+    step(world, dt, d);
+    if (world.over) finish();
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ----- 操作 -----
+cv.addEventListener("pointerdown", function (e) {
+  if (!running) return;
+  var r = cv.getBoundingClientRect(), s = world.W / r.width;
+  var x = (e.clientX - r.left) * s, y = (e.clientY - r.top) * s, hit = null, bd = 42;
+  world.kids.forEach(function (k) { var d = Math.hypot(k.x - x, k.y - 24 - y); if (d < bd) { bd = d; hit = k; } });
+  var a = world.adult;
+  if (hit) { a.target = hit; a.tx = null; } else { a.target = null; a.tx = x; a.ty = y; }
+});
+var MAP = { ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" };
+addEventListener("keydown", function (e) {
+  if (!running || e.metaKey || e.ctrlKey) return;
+  if (MAP[e.code]) { keys[MAP[e.code]] = true; e.preventDefault(); }
+  if (e.code === "Space") {
+    e.preventDefault();
+    var k = nearestKid(world); if (k && !e.repeat) engage(world, k);
+  }
+});
+addEventListener("keyup", function (e) { if (MAP[e.code]) keys[MAP[e.code]] = false; });
+addEventListener("blur", function () { keys = {}; });
+addEventListener("resize", fit);
+$("start").onclick = $("again").onclick = start;
+
+fit();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
