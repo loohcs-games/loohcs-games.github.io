@@ -69,7 +69,7 @@ canvas#c{display:block;width:100%;height:100%}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="areas.js?v=20261219-shimmer2"></script>
+<script src="areas.js?v=20261220-msaa2"></script>
 <script>
 'use strict';
 // ================= utilities =================
@@ -1612,7 +1612,10 @@ document.getElementById('start').addEventListener('click',()=>{
 // ================= illustration post-process =================
 const post=(()=>{
   const size=new THREE.Vector2(); renderer.getDrawingBufferSize(size);
-  const rtC=new THREE.WebGLRenderTarget(size.x,size.y,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+  // MSAA on the main scene render (WebGL2): smooths the jagged, crawling edges of far-away houses/windows
+  const canMS=renderer.capabilities.isWebGL2&&!!THREE.WebGLMultisampleRenderTarget;
+  const rtC=canMS?new THREE.WebGLMultisampleRenderTarget(size.x,size.y,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter}):new THREE.WebGLRenderTarget(size.x,size.y,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+  if(canMS) rtC.samples=Math.min(4,renderer.capabilities.maxSamples||4);
   rtC.depthTexture=new THREE.DepthTexture(size.x,size.y); rtC.depthTexture.type=THREE.UnsignedIntType;
   let useN=!isTouch; const canN=useN;
   const rtN=new THREE.WebGLRenderTarget(useN?size.x:2,useN?size.y:2,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
@@ -1655,9 +1658,9 @@ const post=(()=>{
           vec3 nl=texture2D(tN,vUv-vec2(px.x,0.0)).xyz*2.0-1.0, nr=texture2D(tN,vUv+vec2(px.x,0.0)).xyz*2.0-1.0;
           vec3 nd=texture2D(tN,vUv-vec2(0.0,px.y)).xyz*2.0-1.0, nu=texture2D(tN,vUv+vec2(0.0,px.y)).xyz*2.0-1.0;
           float ne=1.0-min(min(dot(n,nl),dot(n,nr)),min(dot(n,nd),dot(n,nu)));
-          edge=max(edge,smoothstep(0.32,0.55,ne)*0.8);
+          edge=max(edge,smoothstep(0.32,0.55,ne)*0.8*(1.0-smoothstep(35.0,120.0,d)));
         }
-        edge*=1.0-smoothstep(70.0,300.0,d);
+        edge*=1.0-smoothstep(55.0,210.0,d);
         bool sky=raw>0.99999;
         // drifting cloud shadows on the ground
         if(!sky){
@@ -1675,7 +1678,6 @@ const post=(()=>{
         col=mix(col,col*vec3(0.32,0.24,0.22),edge*0.9);
         // vignette + paper grain
         vec2 q=vUv-0.5; col*=1.0-dot(q,q)*0.5;
-        col+=(hash(vUv*res+time)-0.5)*0.012;
         gl_FragColor=vec4(col,1.0);
       }`,
     depthTest:false,depthWrite:false
@@ -1703,7 +1705,8 @@ const post=(()=>{
     renderer.setRenderTarget(null); renderer.render(pscene,pcam);
   }
   function setFx(n,b){ useN=n&&canN; useB=b&&canB; }
-  return {render,resize,setFx};
+  function setSamples(n){ if(!canMS) return; n=Math.min(n,renderer.capabilities.maxSamples||4); if(rtC.samples===n) return; rtC.samples=n; rtC.dispose(); rtC.depthTexture.dispose(); }
+  return {render,resize,setFx,setSamples,get samples(){ return canMS?rtC.samples:0; }};
 })();
 addEventListener('resize',()=>post.resize());
 
@@ -1956,7 +1959,7 @@ loop();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="cars.js?v=20261219-shimmer2"></script>
-<script src="battle.js?v=20261219-shimmer2"></script>
+<script src="cars.js?v=20261220-msaa2"></script>
+<script src="battle.js?v=20261220-msaa2"></script>
 </body>
 </html>
