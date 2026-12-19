@@ -36,6 +36,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #banner h2{margin:0;font:400 clamp(28px,6vw,52px)/1.1 "Dela Gothic One",sans-serif;text-shadow:0 3px 18px rgba(0,0,0,.6)}
 #banner p{margin:6px 0 0;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.7)}
 #menuBtn{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:10px 16px;font-weight:700;min-height:44px}
+#dot{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000;display:none;pointer-events:none;z-index:6}
 #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;display:none;pointer-events:none}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
 #cross:before{left:10px;top:0;width:2px;height:22px}#cross:after{top:10px;left:0;height:2px;width:22px}
@@ -101,7 +102,7 @@ body.touch.free #tbtns{bottom:max(76px,calc(env(safe-area-inset-bottom) + 76px))
  <div id="stat" class="box"></div>
  <div id="task" class="box"><h3 id="tT"></h3><div class="pg" id="tP"></div><div class="bar"><i id="tB"></i></div><p id="tD"></p></div>
  <div id="prompt" class="box"></div>
- <div id="cross"></div>
+ <div id="cross"></div><div id="dot"></div>
  <div id="mini" class="box"></div>
  <div id="fpal" class="box"></div>
  <div id="joy"><i></i></div>
@@ -342,11 +343,29 @@ const btn=(id,...keys)=>TB[id]||key(...keys),btnP=(id,...keys)=>TBP[id]||kp(...k
 // camera orbit by dragging
 const CAM={yaw:0,pitch:.32,dist:7.5,tgt:V3(0,1.5,0),minD:2.5,maxD:28,lock:false};
 const PTR={down:false,moved:0,x:0,y:0,id:null,btn:0,sx:0,sy:0,hx:-1,hy:-1};
-cv.addEventListener('pointerdown',e=>{if(modal)return;if(PTR.id!==null&&e.pointerType=='touch')return;PTR.down=true;PTR.id=e.pointerId;PTR.moved=0;PTR.x=PTR.sx=e.clientX;PTR.y=PTR.sy=e.clientY;PTR.btn=e.button;cv.setPointerCapture(e.pointerId);if(e.button==0)mouseBtn=1;GAME.onPointerDown?.(e)});
+cv.addEventListener('pointerdown',e=>{if(modal)return;if(PTR.id!==null&&e.pointerType=='touch')return;PTR.down=true;PTR.id=e.pointerId;PTR.moved=0;PTR.x=PTR.sx=e.clientX;PTR.y=PTR.sy=e.clientY;PTR.btn=e.button;try{cv.setPointerCapture(e.pointerId)}catch(_){}if(e.button==0)mouseBtn=1;GAME.onPointerDown?.(e)});
 cv.addEventListener('pointermove',e=>{PTR.hx=e.clientX;PTR.hy=e.clientY;if(!PTR.down||e.pointerId!==PTR.id)return;const dx=e.clientX-PTR.x,dy=e.clientY-PTR.y;PTR.x=e.clientX;PTR.y=e.clientY;PTR.moved+=Math.abs(dx)+Math.abs(dy);if((typeof GAME.dragOrbit=='function'?GAME.dragOrbit(e):GAME.dragOrbit!==false)&&!CAM.lock&&(PTR.moved>6||e.pointerType!='mouse')){CAM.yaw-=dx*.006;CAM.pitch=clamp(CAM.pitch+dy*.005,-.25,1.35)}GAME.onPointerMove?.(e,dx,dy)});
-const endPtr=e=>{if(e.pointerId!==PTR.id)return;PTR.down=false;PTR.id=null;mouseBtn=0;GAME.onPointerUp?.(e,PTR.moved<8)};
+const endPtr=e=>{if(e.pointerId!==PTR.id)return;PTR.down=false;PTR.id=null;mouseBtn=0;if(MLOOK.eat){MLOOK.eat=false;mlookStart();return}GAME.onPointerUp?.(e,PTR.moved<8)};
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+// mouse look: click the 3D view (or press V), then moving the mouse turns the camera. Esc releases.
+// Uses pointer lock when the browser allows it; otherwise a soft mode that turns by cursor movement (and keeps turning at the screen edge).
+const MLOOK={sens:.0024,hinted:false,eat:false,soft:false};
+const mlockOn=()=>document.pointerLockElement===cv;
+const mlookActive=()=>mlockOn()||MLOOK.soft;
+const mlookAllowed=()=>!TOUCH&&!modal&&(GAME.mode=='story'||GAME.mode=='free')&&(GAME.mouseLook?GAME.mouseLook():true);
+function mlookShow(){$('dot').style.display=mlookActive()?'block':'none'}
+function mlookStart(){if(mlookActive()||!mlookAllowed())return;MLOOK.want=true;let r;try{r=cv.requestPointerLock()}catch(_){mlookSoft();return}if(r&&r.catch)r.catch(()=>{})}
+function mlookSoft(){if(!MLOOK.want||!mlookAllowed())return;MLOOK.want=false;MLOOK.soft=true;mlookShow();toast('マウス視点 ON（Escで解除）',1.8)}
+function mlookStop(){MLOOK.soft=false;MLOOK.want=false;if(mlockOn())document.exitPointerLock();mlookShow()}
+cv.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'&&e.button==0&&!mlookActive()&&mlookAllowed())MLOOK.eat=true},true);
+document.addEventListener('pointerlockerror',mlookSoft);
+document.addEventListener('pointerlockchange',()=>{MLOOK.want=false;if(mlockOn())MLOOK.soft=false;mlookShow()});
+document.addEventListener('mousemove',e=>{if(CAM.lock)return;if(mlockOn()||(MLOOK.soft&&!PTR.down)){CAM.yaw-=(e.movementX||0)*MLOOK.sens;CAM.pitch=clamp(CAM.pitch+(e.movementY||0)*MLOOK.sens*.85,-.25,1.35)}});
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if(e.code=='Escape'&&MLOOK.soft){mlookStop();e.stopImmediatePropagation();e.preventDefault()}else if(e.code=='KeyV'&&!e.repeat&&!TOUCH){if(mlookActive())mlookStop();else mlookStart()}},true);
+function mlookTick(dt){if(mlookActive()&&!mlookAllowed()){mlookStop();return}
+ if(MLOOK.soft&&!CAM.lock&&PTR.hx>=0){const ex=PTR.hx/innerWidth,ey=PTR.hy/innerHeight,m=.06;if(ex<m)CAM.yaw+=dt*1.8*(1-ex/m);else if(ex>1-m)CAM.yaw-=dt*1.8*(1-(1-ex)/m);if(ey<m)CAM.pitch=clamp(CAM.pitch-dt*(1-ey/m),-.25,1.35);else if(ey>1-m)CAM.pitch=clamp(CAM.pitch+dt*(1-(1-ey)/m),-.25,1.35)}}
+function mlookHint(){if(TOUCH||MLOOK.hinted)return;MLOOK.hinted=true;setTimeout(()=>toast('画面をクリック（またはV）すると、マウスを動かすだけで視点が回ります（Escで解除）',4.5),900)}
 cv.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();if(GAME.onWheel?.(e))return;CAM.dist=clamp(CAM.dist*(e.deltaY>0?1.1:.9),CAM.minD,CAM.maxD)},{passive:false});
 // pinch zoom
 {let pd=0;const ts={};cv.addEventListener('touchstart',e=>{if(e.touches.length==2)pd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
@@ -1022,6 +1041,7 @@ function startStory(cfg){$('task').style.display='';
  CAM.yaw=0;CAM.pitch=.3;CAM.dist=7.5;CAM.tgt.copy(PL.pos);
  GAME.update=storyUpdate;GAME.menu=storyMenu;GAME.onPointerDown=e=>{if(PL.mode=='aim'&&e.button==0)SS.click=true;if(PL.mode=='pump'){SS.ptr={x:e.clientX,y:e.clientY};SS.ptrDown=true}};
  GAME.onPointerMove=e=>{if(PL.mode=='pump'&&(!TOUCH||PTR.down))SS.ptr={x:e.clientX,y:e.clientY}};GAME.onPointerUp=()=>{SS.ptrDown=false};
+ GAME.mouseLook=()=>!(PL&&(PL.mode=='pump'||PL.mode=='gon'||PL.mode=='aim'));mlookHint();
  GAME.dragOrbit=e=>{if(!PL)return true;if(PL.mode=='pump'||PL.mode=='gon')return e.pointerType=='mouse'&&PTR.btn==2;if(PL.mode=='aim'){SS.ay-=(e.movementX||0)*.0012;SS.ap=clamp(SS.ap+(e.movementY||0)*.0012,-.3,.3);return false}return true};
  cv.onpointermove=e=>{if(PL&&PL.mode=='pump'&&!TOUCH)SS.ptr={x:e.clientX,y:e.clientY}};
  if(G.si>=G.stages.length){G.min=11*60}else startStage();
@@ -1083,7 +1103,7 @@ function voxRay(o,d,max){
   if(tmx<tmy&&tmx<tmz){i+=sx;t=tmx;tmx+=tdx;n=[-sx,0,0]}else if(tmy<tmz){j+=sy;t=tmy;tmy+=tdy;n=[0,-sy,0]}else{k+=sz;t=tmz;tmz+=tdz;n=[0,0,-sz]}
  }return null}
 function freeTarget(){
- let sx,sy;const useHover=!TOUCH&&PTR.hx>=0;if(FS.tap){sx=FS.tap.x;sy=FS.tap.y}else if(useHover){sx=PTR.hx;sy=PTR.hy}else{sx=innerWidth/2;sy=innerHeight/2}
+ let sx,sy;const useHover=!TOUCH&&PTR.hx>=0&&!mlookActive();if(FS.tap){sx=FS.tap.x;sy=FS.tap.y}else if(useHover){sx=PTR.hx;sy=PTR.hy}else{sx=innerWidth/2;sy=innerHeight/2}
  _ndc.set(sx/innerWidth*2-1,-(sy/innerHeight)*2+1);_ray.setFromCamera(_ndc,cam);
  const h=voxRay(_ray.ray.origin,_ray.ray.direction,90);if(!h)return null;
  const place={i:h.i+h.n[0],j:h.j+h.n[1],k:h.k+h.n[2]};
@@ -1207,7 +1227,7 @@ function startFree(){$('task').style.display='none';
  GAME.onPointerDown=e=>{if(e.pointerType=='mouse'&&e.button==2){FS.rdown=true}};
  GAME.onPointerUp=(e,click)=>{if(!click)return;if(e.pointerType=='mouse'){if(e.button==2)breakF();else if(e.button==0)placeF()}else{FS.tap={x:e.clientX,y:e.clientY};if(F.tmode=='put')placeF();else breakF();FS.tap=null}};
  GAME.onWheel=e=>{if(e.shiftKey||e.altKey){F.sel=(F.sel+(e.deltaY>0?1:-1)+FPAL.length)%FPAL.length;markPal();return true}return false};
- GAME.dragOrbit=true;
+ GAME.dragOrbit=true;GAME.mouseLook=null;mlookHint();
  FS.h=freeHeight();FS.saveT=0;FS.cmT=0;
  if(!LS.get('genba3d-free-help')){LS.set('genba3d-free-help',1);setTimeout(()=>showFreeHelp(),500)}
  banner('自由建築モード','となりの区画では、職人たちが今日もビルを建てている');
@@ -1216,7 +1236,7 @@ function buildPalette(){const el=$('fpal');el.innerHTML=FPAL.map((t,k)=>'<button
  el.querySelectorAll('canvas').forEach((c,k)=>{const g=c.getContext('2d'),t=FPAL[k],m=MAT[BT[t].m];g.fillStyle='#2b3038';g.fillRect(0,0,84,84);const img=m.map&&m.map.image;if(img){g.drawImage(img,0,0,img.width,img.height,6,6,72,72)}else{g.fillStyle='#'+m.color.getHexString();g.beginPath();g.arc(42,40,26,0,7);g.fill();g.fillStyle='#7a5434';g.fillRect(30,62,24,14)}if(t==6){g.strokeStyle='#cfe4f5';g.strokeRect(6,6,72,72)}});
  el.onclick=e=>{const b=e.target.closest('button');if(b){F.sel=+b.dataset.s;markPal()}};markPal()}
 function markPal(){document.querySelectorAll('#fpal button').forEach((b,k)=>b.classList.toggle('on',k==F.sel));const s=document.querySelector('#fpal button.on');if(s)s.scrollIntoView({block:'nearest',inline:'nearest'})}
-function freeHelpHTML(){return'<div class="keys"><kbd>WASD / 矢印</kbd><span>歩く（Shiftで走る）。1段の段差はジャンプ（Space）</span><kbd>ドラッグ</kbd><span>カメラを回す。ホイールでズーム（遠くまで引ける）</span><kbd>左クリック</kbd><span>ブロックを置く（手の届く範囲）</span><kbd>右クリック</kbd><span>ブロックを壊す</span><kbd>1〜0・Shift+ホイール</kbd><span>ブロックを選ぶ（下のパレットでも）</span><kbd>足場</kbd><span>足場ブロックの中で W / Space を押すと登れる</span><kbd>スマホ</kbd><span>左のスティックで歩き、画面をなぞってカメラ。タップで置く／壊す（右のボタンで切り替え）</span></div>'}
+function freeHelpHTML(){return'<div class="keys"><kbd>WASD / 矢印</kbd><span>歩く（Shiftで走る）。1段の段差はジャンプ（Space）</span><kbd>クリック / V</kbd><span>画面をクリック（またはV）すると、マウスで視点が回る（Escで解除）。そのあとは画面中央の○に置く・壊す</span><kbd>ドラッグ</kbd><span>カメラを回す。ホイールでズーム（遠くまで引ける）</span><kbd>左クリック</kbd><span>ブロックを置く（手の届く範囲）</span><kbd>右クリック</kbd><span>ブロックを壊す</span><kbd>1〜0・Shift+ホイール</kbd><span>ブロックを選ぶ（下のパレットでも）</span><kbd>足場</kbd><span>足場ブロックの中で W / Space を押すと登れる</span><kbd>スマホ</kbd><span>左のスティックで歩き、画面をなぞってカメラ。タップで置く／壊す（右のボタンで切り替え）</span></div>'}
 function showFreeHelp(){openOv('<h2>自由建築モード</h2><p>決まった図面はありません。コンクリート・タイル・ガラス・部屋の窓・鉄骨・足場などのブロックで、好きな建物を好きな高さまで建てられます。</p><p>ここは本物の街の一区画。となりの区画では職人たちがクレーンを使ってビルを建て、完成すると解体してまた次を建てます。あなたの区画にも手伝いの職人が来て、作業したり声をかけてくれます。</p>'+freeHelpHTML()+'<div class="btns"><button class="btn" id="cl">建てる！</button></div>',id=>{if(id=='cl')closeOv()})}
 function freeMenu(){saveFree();openOv('<h2>メニュー</h2><p>自由建築モード · 最高 '+FS.h+'m · ブロック '+Object.values(F.sets).reduce((a,s)=>a+s.size,0)+'個</p><div class="btns"><button class="btn" id="cl">建築に戻る</button><button class="btn g" id="hp">操作説明</button><button class="btn g" id="ti">タイトルへ</button><button class="btn g" id="rs">更地に戻す</button></div>',(id,b)=>{if(id=='cl')closeOv();if(id=='hp')showFreeHelp();if(id=='ti'){saveFree();closeOv();showTitle()}if(id=='rs'){if(b.dataset.ok){newFree();for(const t in BT)FS.dirty.add(+t);saveFree();closeOv();banner('更地','また一から建てよう')}else{b.dataset.ok=1;b.textContent='本当に全部こわす？もう一度押す'}}})}
 
@@ -1257,7 +1277,7 @@ function groundAtF(x,z,y){const i=Math.floor(x-VX.X0),k=Math.floor(z-VX.Z0);let 
 function helpHTML(){return'<div class="steps">'+[
  ['朝礼','ヘルメットをかぶって監督にあいさつ'],['測量','測量機をのぞいて、標尺の的を十字線でとらえる'],['掘削','ショベルカーを運転して掘り、土をダンプへ'],['配筋','鉄筋をかついで運び、矢印の順に結束'],['型枠','パネルを立てて、タイミングよくくぎ打ち'],['打設','ポンプ車の筒先を動かし、ムラなく流し込む'],['建て方','タワークレーンで柱・梁を吊って据える'],['外壁','ゴンドラで外壁を塗りつぶす'],['サッシ','水平・垂直を合わせて窓をはめる'],['竣工検査','工期と出来ばえで総合ランク']
  ].map(([a,b],i)=>'<div><b>'+(i+1)+'. '+a+'</b>'+b+'</div>').join('')+'</div>'}
-function keysHTML(){return'<div class="keys"><kbd>WASD / 矢印</kbd><span>歩く（Shiftで走る）・機械の運転</span><kbd>ドラッグ・ホイール</kbd><span>カメラを回す・ズーム</span><kbd>E</kbd><span>話す・拾う・乗る・作業する</span><kbd>Space</kbd><span>ジャンプ／機械では掘る・流す・塗る</span><kbd>Q</kbd><span>機械からおりる</span><kbd>Esc</kbd><span>メニュー</span><kbd>スマホ</kbd><span>左下のスティックと右下のボタン。画面をなぞるとカメラが回る</span></div>'}
+function keysHTML(){return'<div class="keys"><kbd>WASD / 矢印</kbd><span>歩く（Shiftで走る）・機械の運転</span><kbd>クリック / V</kbd><span>画面をクリック（またはV）すると、マウスを動かすだけで視点が回る（Escで解除）</span><kbd>ドラッグ・ホイール</kbd><span>カメラを回す・ズーム</span><kbd>E</kbd><span>話す・拾う・乗る・作業する</span><kbd>Space</kbd><span>ジャンプ／機械では掘る・流す・塗る</span><kbd>Q</kbd><span>機械からおりる</span><kbd>Esc</kbd><span>メニュー</span><kbd>スマホ</kbd><span>左下のスティックと右下のボタン。画面をなぞるとカメラが回る</span></div>'}
 function showHelp(back){openOv('<h2>遊び方</h2><p>あなたは現場の作業員。工程ごとに道具も操作もちがいます。工期（日数）を守りながら、ていねいな仕事で出来ばえを上げよう。</p>'+helpHTML()+'<h3>操作</h3>'+keysHTML()+'<div class="btns"><button class="btn" id="cl">OK</button></div>',id=>{closeOv();back&&back()})}
 function showTitle(){$('task').style.display='none';
  GAME.mode='title';document.body.classList.remove('free');document.body.classList.add('title');setTouchButtons([]);$('cross').style.display='none';promptK();MINI.on=false;$('mini').style.display='none';
@@ -1287,7 +1307,7 @@ function showDesign(){
 let last=performance.now(),errShown=false;
 function frame(now){
  requestAnimationFrame(frame);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
- try{if(GAME.update&&(!modal||GAME.mode=='title'))GAME.update(dt);updParticles(dt);drawBubbles();R.render(scene,cam)}catch(e){if(!errShown){errShown=true;console.error(e)}}
+ mlookTick(dt);try{if(GAME.update&&(!modal||GAME.mode=='title'))GAME.update(dt);updParticles(dt);drawBubbles();R.render(scene,cam)}catch(e){if(!errShown){errShown=true;console.error(e)}}
  for(const k in KP)delete KP[k];for(const k in TBP)delete TBP[k];
 }
 function boot(){
