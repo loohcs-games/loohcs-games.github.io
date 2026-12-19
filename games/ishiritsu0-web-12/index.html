@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>影の正体</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #14100c; color: #f6e7c8; overflow: hidden;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
+  #wrap { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #wall { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; cursor: grab; }
+  #wall:active { cursor: grabbing; }
+  #dial { position: absolute; right: 12px; top: 12px; width: 84px; height: 84px; pointer-events: none; }
+  #back { position: absolute; left: 12px; top: 12px; font-size: 14px; color: #f6e7c8; text-decoration: none;
+    padding: 6px 10px; border-radius: 8px; background: rgba(20,16,12,.72); }
+  #hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 14px;
+    color: #f6e7c8; pointer-events: none; }
+  #panel { padding: 12px 12px 16px; background: #14100c; }
+  #msg { text-align: center; font-size: 18px; font-weight: bold; min-height: 28px; margin-bottom: 8px; }
+  #choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 760px; margin: 0 auto; }
+  button { font: inherit; font-size: 18px; font-weight: bold; padding: 14px 6px; border: 0; border-radius: 10px;
+    background: #e9c98a; color: #2a1d10; cursor: pointer; }
+  button:disabled { background: #3a3027; color: #a3937c; cursor: default; }
+  #next { display: none; width: 100%; max-width: 320px; margin: 0 auto; }
+  .clear #choices { display: none; }
+  .clear #next { display: block; }
+  .clear #msg { font-size: 24px; color: #ffd76a; }
+  @media (max-width: 560px) { #choices { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="wall"></canvas>
+    <canvas id="dial"></canvas>
+    <a id="back" href="../../">← ゲーム一覧にもどる</a>
+    <div id="hint">ドラッグ（矢印キーでもOK）で光の向きを変える</div>
+  </div>
+  <div id="panel">
+    <div id="msg" aria-live="polite"></div>
+    <div id="choices"></div>
+    <button id="next">次の影へ</button>
+  </div>
+</div>
+
+<script>
+// ---- 立体の部品 ----
+// 部品はどれも「でっぱりだけの形（凸）」の点の集まり。影は、点を壁にうつして外側を囲めばできる。
+// 座標は x: 右, y: 上, z: 手前。大きさはあとで自動でそろえる。
+function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function cross(a, b) { return [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]]; }
+function unit(a) { var l = Math.hypot(a[0], a[1], a[2]); return [a[0]/l, a[1]/l, a[2]/l]; }
+
+// 箱（中心と、幅・高さ・奥行き）
+function box(c, w, h, d) {
+  var out = [];
+  [-1, 1].forEach(function (x) { [-1, 1].forEach(function (y) { [-1, 1].forEach(function (z) {
+    out.push(add(c, [x*w/2, y*h/2, z*d/2]));
+  }); }); });
+  return out;
+}
+// だ円の玉（中心と、3方向の半径）
+function ball(c, rx, ry, rz) {
+  if (ry === undefined) ry = rz = rx;
+  var out = [];
+  for (var i = 0; i <= 12; i++) {
+    var v = Math.PI * i / 12;
+    for (var j = 0; j < 24; j++) {
+      var u = Math.PI * 2 * j / 24;
+      out.push(add(c, [rx*Math.sin(v)*Math.cos(u), ry*Math.cos(v), rz*Math.sin(v)*Math.sin(u)]));
+    }
+  }
+  return out;
+}
+// 円柱・円すい（点aで半径ra、点bで半径rb）
+function cone(a, ra, b, rb) {
+  var n = unit([b[0]-a[0], b[1]-a[1], b[2]-a[2]]);
+  var s = unit(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), t = cross(n, s);
+  var out = [];
+  for (var i = 0; i < 32; i++) {
+    var c = Math.cos(Math.PI*2*i/32), d = Math.sin(Math.PI*2*i/32);
+    var o = [s[0]*c + t[0]*d, s[1]*c + t[1]*d, s[2]*c + t[2]*d];
+    out.push(add(a, [o[0]*ra, o[1]*ra, o[2]*ra]), add(b, [o[0]*rb, o[1]*rb, o[2]*rb]));
+  }
+  return out;
+}
+function rod(a, b, r) { return cone(a, r, b, r); }
+// 平たい板（xy の角の並びに、z の厚みをつける）
+function plate(corners, z, thick) {
+  var out = [];
+  corners.forEach(function (p) { out.push([p[0], p[1], z - thick/2], [p[0], p[1], z + thick/2]); });
+  return out;
+}
+// 輪（xy の面。角度 from〜to の部分だけも作れる）。短い棒をつないで作るので、部品の配列を返す
+function ring(c, R, r, from, to) {
+  if (from === undefined) { from = 0; to = 360; }
+  var n = Math.max(6, Math.round((to - from) / 12)), out = [], prev = null;
+  for (var i = 0; i <= n; i++) {
+    var a = (from + (to - from) * i / n) * Math.PI / 180;
+    var p = add(c, [R*Math.cos(a), R*Math.sin(a), 0]);
+    if (prev) out.push(rod(prev, p, r));
+    out.push(ball(p, r));
+    prev = p;
+  }
+  return out;
+}
+
+// ---- 物の一覧 ----
+// start は最初の光の向き [横, 縦]（度）。正体が分かりにくい向きにしてある。
+var THINGS = [
+  { name: "マグカップ", start: [80, 78], parts: [
+      cone([0,-0.7,0], 0.58, [0,0.7,0], 0.64)
+    ].concat(ring([0.62,0,0], 0.4, 0.08, -90, 90)) },
+  { name: "イス", start: [4, 82], parts: [
+      box([0,0,0], 1.1, 0.12, 1.1),
+      box([-0.48,-0.55,-0.48], 0.12, 1, 0.12), box([0.48,-0.55,-0.48], 0.12, 1, 0.12),
+      box([-0.48,-0.55,0.48], 0.12, 1, 0.12), box([0.48,-0.55,0.48], 0.12, 1, 0.12),
+      box([-0.48,0.65,-0.48], 0.12, 1.3, 0.12), box([0.48,0.65,-0.48], 0.12, 1.3, 0.12),
+      box([0,1.15,-0.48], 1, 0.28, 0.1), box([0,0.65,-0.48], 1, 0.14, 0.1)
+    ] },
+  { name: "メガネ", start: [86, 6], parts: [
+      rod([-0.18,0.08,0], [0.18,0.08,0], 0.05),
+      rod([-1.05,0.1,0], [-1.1,0.1,-1.3], 0.045), rod([1.05,0.1,0], [1.1,0.1,-1.3], 0.045),
+      rod([-1.1,0.1,-1.3], [-1.1,-0.2,-1.6], 0.045), rod([1.1,0.1,-1.3], [1.1,-0.2,-1.6], 0.045)
+    ].concat(ring([-0.6,0,0], 0.44, 0.055), ring([0.6,0,0], 0.44, 0.055)) },
+  { name: "飛行機", start: [3, 3], parts: [
+      ball([0,0,0], 0.2, 0.2, 1.5),
+      [[0,-0.05,0.45],[0,0.02,0.45],[0,-0.05,-0.15],[0,0.02,-0.15],[1.5,0.1,-0.35],[1.5,0.1,-0.6]],
+      [[0,-0.05,0.45],[0,0.02,0.45],[0,-0.05,-0.15],[0,0.02,-0.15],[-1.5,0.1,-0.35],[-1.5,0.1,-0.6]],
+      [[0,0.02,-0.95],[0,0.08,-0.95],[0,0.05,-1.3],[0.6,0.08,-1.3],[0.6,0.08,-1.45]],
+      [[0,0.02,-0.95],[0,0.08,-0.95],[0,0.05,-1.3],[-0.6,0.08,-1.3],[-0.6,0.08,-1.45]],
+      [[-0.03,0.05,-0.9],[0.03,0.05,-0.9],[-0.03,0.05,-1.35],[0.03,0.05,-1.35],[0,0.65,-1.3],[0,0.65,-1.5]]
+    ] },
+  { name: "かさ", start: [0, 84], parts: [
+      ball([0,0.2,0], 1.2, 0.75, 1.2).filter(function (p) { return p[1] >= 0.19; }),
+      rod([0,1.15,0], [0,-1.15,0], 0.04)
+    ].concat(ring([0.18,-1.15,0], 0.18, 0.05, 180, 360)) },
+  { name: "ハンマー", start: [84, 8], parts: [
+      rod([0,-1.2,0], [0,0.8,0], 0.1),
+      cone([0.1,0.85,0], 0.2, [0.55,0.85,0], 0.26),
+      [[0.1,1.05,0.2],[0.1,1.05,-0.2],[0.1,0.65,0.2],[0.1,0.65,-0.2],[-0.75,0.8,0.18],[-0.75,0.8,-0.18]]
+    ] },
+  { name: "カギ", start: [87, 5], parts: [
+      rod([0,0.45,0], [0,-1.2,0], 0.09),
+      box([0.22,-1.05,0], 0.4, 0.14, 0.1), box([0.18,-0.75,0], 0.32, 0.14, 0.1)
+    ].concat(ring([0,0.85,0], 0.4, 0.1)) },
+  { name: "はさみ", start: [88, 4], parts: [
+      plate([[-0.14,0.02],[0.1,-0.06],[0.62,1.5]], 0.04, 0.06),
+      plate([[0.14,0.02],[-0.1,-0.06],[-0.62,1.5]], -0.04, 0.06),
+      rod([0,0,0], [-0.3,-0.5,0], 0.07), rod([0,0,0], [0.3,-0.5,0], 0.07)
+    ].concat(ring([-0.42,-0.8,0], 0.3, 0.075), ring([0.42,-0.8,0], 0.3, 0.075)) },
+  { name: "電球", start: [0, 82], parts: [
+      ball([0,0.35,0], 0.75), cone([0,-0.15,0], 0.58, [0,-0.65,0], 0.33),
+      cone([0,-0.65,0], 0.33, [0,-1.1,0], 0.31), cone([0,-1.1,0], 0.2, [0,-1.22,0], 0.12)
+    ] },
+  { name: "フライパン", start: [88, 3], parts: [
+      cone([-0.5,-0.12,0], 0.7, [-0.5,0.12,0], 0.85),
+      rod([0.25,0.06,0], [1.7,0.2,0], 0.08)
+    ] },
+  { name: "魚", start: [88, 4], parts: [
+      ball([0.2,0,0], 0.95, 0.45, 0.22),
+      plate([[-0.6,0],[-1.25,0.5],[-1.1,0]], 0, 0.06), plate([[-0.6,0],[-1.25,-0.5],[-1.1,0]], 0, 0.06),
+      plate([[0.45,0.35],[-0.3,0.3],[-0.15,0.7]], 0, 0.05), plate([[0.2,-0.35],[-0.2,-0.35],[-0.1,-0.65]], 0, 0.05)
+    ] },
+  { name: "自転車", start: [87, 4], parts: [
+      rod([-0.9,0,0], [-0.45,0.75,0], 0.045), rod([-0.9,0,0], [-0.15,-0.02,0], 0.045),
+      rod([-0.15,-0.02,0], [-0.48,0.85,0], 0.045), rod([-0.15,-0.02,0], [0.65,0.7,0], 0.045),
+      rod([-0.43,0.7,0], [0.65,0.7,0], 0.045), rod([0.9,0,0], [0.58,1,0], 0.045),
+      rod([0.58,1,-0.38], [0.58,1,0.38], 0.045),
+      ball([-0.5,0.92,0], 0.24, 0.06, 0.12),
+      rod([-0.15,-0.02,-0.2], [-0.15,-0.02,0.2], 0.05),
+      box([-0.15,-0.28,0.22], 0.22, 0.05, 0.14), rod([-0.15,-0.02,0.18], [-0.15,-0.28,0.18], 0.035),
+      box([-0.15,0.24,-0.22], 0.22, 0.05, 0.14), rod([-0.15,-0.02,-0.18], [-0.15,0.24,-0.18], 0.035)
+    ].concat(ring([-0.9,0,0], 0.6, 0.05), ring([0.9,0,0], 0.6, 0.05)) }
+];
+
+// まん中を原点に、いちばん遠い点までの長さを 1 にそろえる
+THINGS.forEach(function (t) {
+  var lo = [9,9,9], hi = [-9,-9,-9], far = 0;
+  function each(f) { t.parts.forEach(function (pts) { pts.forEach(f); }); }
+  each(function (p) { for (var i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); } });
+  var c = [0,1,2].map(function (i) { return (lo[i] + hi[i]) / 2; });
+  each(function (p) { far = Math.max(far, Math.hypot(p[0]-c[0], p[1]-c[1], p[2]-c[2])); });
+  t.parts = t.parts.map(function (pts) {
+    return pts.map(function (p) { return [(p[0]-c[0])/far, (p[1]-c[1])/far, (p[2]-c[2])/far]; });
+  });
+});
+
+// ---- 影を描く ----
+var LIGHT_DIST = 5;         // 光から物までの距離（物の大きさを 1 として）
+var MAX_PITCH = 88;         // 縦に動かせる角度
+var stage = document.getElementById("stage");
+var wall = document.getElementById("wall"), g = wall.getContext("2d");
+var dial = document.getElementById("dial"), d = dial.getContext("2d");
+var yaw = 0, pitch = 0;     // 光の向き（度）
+var thing = null, cleared = false, queued = false;
+
+// 点の集まりの外側を囲む線（凸包）
+function hull(pts) {
+  pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+  function half(list) {
+    var h = [];
+    list.forEach(function (p) {
+      while (h.length > 1) {
+        var a = h[h.length-2], b = h[h.length-1];
+        if ((b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]) > 0) break;
+        h.pop();
+      }
+      h.push(p);
+    });
+    h.pop();
+    return h;
+  }
+  return half(pts).concat(half(pts.slice().reverse()));
+}
+
+// 壁はいつも光の正面にある。光から出た線が物を通って壁に当たる所を求める
+function project(p, cy, sy, cp, sp) {
+  var x = p[0]*cy - p[2]*sy, z = p[0]*sy + p[2]*cy;
+  var y = p[1]*cp - z*sp;
+  z = p[1]*sp + z*cp;
+  var k = LIGHT_DIST / (LIGHT_DIST - z);
+  return [x*k, -y*k];
+}
+
+function fit(canvas, c) {
+  var r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.round(r.width*dpr), h = Math.round(r.height*dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [r.width, r.height];
+}
+
+function draw() {
+  queued = false;
+  var s = fit(wall, g), w = s[0], h = s[1];
+  var light = g.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h)*0.62);
+  light.addColorStop(0, cleared ? "#fff3cf" : "#f4dcaa");
+  light.addColorStop(0.45, cleared ? "#f3cf86" : "#cfa763");
+  light.addColorStop(1, "#2a1d10");
+  g.fillStyle = light;
+  g.fillRect(0, 0, w, h);
+
+  var ry = yaw*Math.PI/180, rp = pitch*Math.PI/180;
+  var cy = Math.cos(ry), sy = Math.sin(ry), cp = Math.cos(rp), sp = Math.sin(rp);
+  var size = Math.min(w, h)*0.39;
+  g.fillStyle = "#17100a";
+  thing.parts.forEach(function (pts) {
+    var line = hull(pts.map(function (p) { return project(p, cy, sy, cp, sp); }));
+    g.beginPath();
+    line.forEach(function (p) { g.lineTo(w/2 + p[0]*size, h/2 + p[1]*size); });
+    g.fill();
+  });
+  drawDial(sy*cp, sp, cy*cp);
+}
+
+// 右上の小さな図。まん中の「？」のまわりの、どこに光があるかを示す
+function drawDial(x, y, z) {
+  var s = fit(dial, d), c = s[0]/2, R = c - 12;
+  d.clearRect(0, 0, s[0], s[1]);
+  d.fillStyle = "rgba(20,16,12,.72)";
+  d.beginPath(); d.arc(c, c, c, 0, 7); d.fill();
+  d.strokeStyle = "rgba(246,231,200,.45)";
+  d.beginPath(); d.arc(c, c, R, 0, 7); d.stroke();
+  d.beginPath(); d.ellipse(c, c, R, R*0.3, 0, 0, 7); d.stroke();
+  // 少し上から見た向きにして、手前と奥が分かるようにする
+  var px = c + x*R, py = c - (y*0.95 - z*0.3)*R, front = z >= 0;
+  function lamp() {
+    d.strokeStyle = "rgba(255,215,106,.6)";
+    d.beginPath(); d.moveTo(px, py); d.lineTo(c, c); d.stroke();
+    d.fillStyle = front ? "#ffd76a" : "#b08a3c";
+    d.beginPath(); d.arc(px, py, front ? 7 : 5, 0, 7); d.fill();
+  }
+  if (!front) lamp();
+  d.fillStyle = "#f6e7c8"; d.font = "bold 18px system-ui, sans-serif";
+  d.textAlign = "center"; d.textBaseline = "middle";
+  d.fillText("？", c, c);
+  if (front) lamp();
+}
+
+function redraw() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
+
+function turn(dx, dy) {
+  yaw = (yaw + dx) % 360;
+  pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy));
+  redraw();
+}
+
+// ---- 光を動かす操作 ----
+var last = null;
+wall.addEventListener("pointerdown", function (e) {
+  if (last) return;
+  last = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  try { wall.setPointerCapture(e.pointerId); } catch (err) {}
+});
+wall.addEventListener("pointermove", function (e) {
+  if (!last || last.id !== e.pointerId) return;
+  turn((e.clientX - last.x)*0.45, (last.y - e.clientY)*0.45);
+  last.x = e.clientX; last.y = e.clientY;
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach(function (n) {
+  wall.addEventListener(n, function (e) { if (last && last.id === e.pointerId) last = null; });
+});
+window.addEventListener("keydown", function (e) {
+  var m = { ArrowLeft: [-5,0], ArrowRight: [5,0], ArrowUp: [0,5], ArrowDown: [0,-5] }[e.key];
+  if (m) { e.preventDefault(); turn(m[0], m[1]); }
+});
+new ResizeObserver(redraw).observe(stage);
+
+// ---- 問題と答え ----
+var panel = document.getElementById("panel"), msg = document.getElementById("msg");
+var choices = document.getElementById("choices"), next = document.getElementById("next");
+var bag = [];               // まだ出していない物
+
+function shuffle(a) {
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random()*(i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function newRound() {
+  if (!bag.length) {
+    bag = shuffle(THINGS.slice());
+    if (bag[bag.length-1] === thing) bag.reverse();   // 同じ物を続けて出さない
+  }
+  thing = bag.pop();
+  cleared = false;
+  yaw = thing.start[0]; pitch = thing.start[1];
+  panel.classList.remove("clear");
+  msg.textContent = "この影の正体は？";
+  var others = shuffle(THINGS.filter(function (t) { return t !== thing; })).slice(0, 3);
+  choices.textContent = "";
+  shuffle(others.concat(thing)).forEach(function (t) {
+    var b = document.createElement("button");
+    b.textContent = t.name;
+    b.onclick = function () { answer(t, b); };
+    choices.appendChild(b);
+  });
+  redraw();
+}
+
+function answer(t, b) {
+  if (cleared) return;
+  if (t === thing) {
+    cleared = true;
+    panel.classList.add("clear");
+    msg.textContent = "クリア！ 正体は「" + thing.name + "」";
+    redraw();
+  } else {
+    b.disabled = true;
+    msg.textContent = "「" + t.name + "」ではない。光を動かしてもう一度";
+  }
+}
+
+next.onclick = newRound;
+newRound();
+</script>
+</body>
+</html>
