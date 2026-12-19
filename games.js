@@ -54,6 +54,7 @@ window.GAMES = [
   { id: "ishiritsu0-web-9", title: "ミクロダイブ", author: "ishiritsu0-web", date: "2026-12-18 22:27", description: "ズームしていくと、葉っぱのしずく→微生物→細胞→分子と、より小さい世界が次々に現れる。光っているところへ潜っていく。ホイール・ピンチ・＋ボタンでズーム、ドラッグで移動。スマホ・PC 両対応。音なし" },
   { id: "ishiritsu0-web-10", title: "体内時計", author: "ishiritsu0-web", date: "2026-12-19 13:40", description: "「10秒」などの目標を見てスタートすると、時間が消える。心の中で数えて、ちょうどだと思ったらボタンを押す。ズレが小さいほど高得点。クリック・タップ・スペースキーで遊べる。音なし" },
   { id: "ishiritsu0-web-12", title: "影の正体", author: "ishiritsu0-web", date: "2026-12-19 13:42", description: "壁に映るのは影だけ。ドラッグか矢印キーで光の向きを変え、形の変わる影から何の物かを4択で当てたらクリア。全12種類。スマホ・PC 両対応。音なし" },
+  { id: "ishiritsu0-web-17", title: "せんびき迷路", author: "ishiritsu0-web", date: "2026-12-19 13:42", description: "マウスで線を描いて道を作り、その線の上だけをキャラが進む迷路。インクには限りがあり、使い切ると描けない。ゴールに着いたらクリア。移動は矢印キーか WASD、PC 向け。音なし" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },
