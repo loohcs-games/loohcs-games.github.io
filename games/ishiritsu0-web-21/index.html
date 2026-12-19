@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>瓶の中の生態系</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #22302b; color: #eef5e9;
+    font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; overflow: hidden; }
+  #wrap { display: flex; flex-direction: column; align-items: center; height: 100%; height: 100dvh; }
+  #top { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; align-items: center;
+    padding: 10px 10px 2px; font-size: 16px; }
+  #top b { display: inline-block; min-width: 1.4em; text-align: right; }
+  .gauge { display: flex; align-items: center; gap: 6px; }
+  .bar { position: relative; width: 96px; height: 10px; border-radius: 5px; background: #111a17; overflow: hidden; }
+  .bar .ok { position: absolute; top: 0; bottom: 0; background: #3f5a4c; }   /* ちょうどいい範囲 */
+  .bar .now { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #fff; }
+  #msg { min-height: 1.5em; padding: 2px 10px; font-size: 15px; text-align: center; color: #ffe9a8; }
+  #stage { flex: 1; min-height: 0; width: 100%; }
+  #jar { display: block; margin: 0 auto; }
+  #tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    padding: 6px 10px calc(12px + env(safe-area-inset-bottom)); }
+  button { font: inherit; font-size: 16px; padding: 9px 14px; border-radius: 10px; border: 0;
+    background: #d7e8c4; color: #22302b; cursor: pointer; touch-action: manipulation; }
+  button:active { transform: translateY(1px); }
+  #tools a { align-self: center; font-size: 14px; color: #a9c4a8; }
+  button.sub { background: #3f5a4c; color: #eef5e9; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="top">
+    <span><b id="day">1</b> 日目</span>
+    <span>草 <b id="nPlant">0</b></span>
+    <span>虫 <b id="nBug">0</b></span>
+    <span class="gauge">水 <span class="bar"><span class="ok" id="okWater"></span><span class="now" id="water"></span></span></span>
+    <span class="gauge">光 <span class="bar"><span class="ok" id="okLight"></span><span class="now" id="light"></span></span></span>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="stage"><canvas id="jar"></canvas></div>
+  <div id="tools">
+    <button data-act="plant">草を入れる</button>
+    <button data-act="bug">虫を入れる</button>
+    <button data-act="water">水を足す</button>
+    <button data-act="light">光を足す</button>
+    <button class="sub" id="speed">速さ ×1</button>
+    <button class="sub" id="reset">新しい瓶</button>
+    <a href="../../">← ゲーム一覧にもどる</a>
+  </div>
+</div>
+
+<script>
+// ==== ここから瓶の中の計算（画面のことは何も知らない） ====
+
+// ---- 設定。バランスはここの数字で決まる ----
+var CFG = {
+  daySec: 8,                 // 1日の長さ（秒）
+  addWater: 14, addLight: 14,          // ボタン1回で足される量
+  restWater: 46, restLight: 50,        // 放っておくと戻っていく値
+  waterBack: 0.03, lightBack: 0.035,  // 戻る速さ
+  okWater: [30, 72], okLight: [30, 74], // ちょうどいい範囲
+  soil: 16,                  // 最初に土にある養分
+  plantGrow: 0.1, plantMax: 34, plantGap: 2.6, plantLife: 200, seedRate: 0.1, seedSize: 0.3,
+  bugUse: 0.016, bugEat: 0.12, bugGain: 0.75, bugSpeed: 9, bugLife: 150,
+  bugBirth: 1.05, bugRest: 20, bugMax: 60,
+  leafLeft: 0.2             // 虫はここより小さい草は食べられない（根は残る）
+};
+
+function newJar() {
+  return { t: 0, water: CFG.restWater, light: CFG.restLight, soil: CFG.soil, plants: [], bugs: [], used: false };
+}
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+
+// 値が ok の範囲なら 1、外れるほど下がって、0 や 100 の近くではマイナス（＝弱っていく）
+function fit(v, ok) {
+  if (v < ok[0]) return 1 - 2 * (ok[0] - v) / ok[0];
+  if (v > ok[1]) return 1 - 2 * (v - ok[1]) / (100 - ok[1]);
+  return 1;
+}
+
+function addPlant(j, x, size) {
+  j.plants.push({ x: x, size: size, hp: 1, age: 0, life: CFG.plantLife * rnd(0.7, 1.3), lean: rnd(-1, 1), fall: 0 });
+}
+function addBug(j, x, energy) {
+  j.bugs.push({ x: x, energy: energy, hp: 1, age: 0, life: CFG.bugLife * rnd(0.7, 1.3), rest: CFG.bugRest,
+    dir: Math.random() < 0.5 ? -1 : 1, up: 0, target: null, fall: 0 });
+}
+
+// 草が生える場所があるか
+function roomAt(j, x) {
+  if (x < 3 || x > 97 || j.plants.length >= CFG.plantMax) return false;
+  return j.plants.every(function (p) { return Math.abs(p.x - x) >= CFG.plantGap; });
+}
+
+// プレイヤーの手出し。できなかったら false
+function act(j, kind) {
+  if (kind === "water") j.water = Math.min(100, j.water + CFG.addWater);
+  if (kind === "light") j.light = Math.min(100, j.light + CFG.addLight);
+  if (kind === "plant") {
+    var x, ok = false;
+    for (var i = 0; i < 60 && !ok; i++) { x = rnd(8, 92); ok = roomAt(j, x); }
+    if (!ok) return false;
+    addPlant(j, x, 0.3);
+    j.plants[j.plants.length - 1].fall = 1;
+    j.used = true;
+  }
+  if (kind === "bug") {
+    if (j.bugs.length >= CFG.bugMax) return false;
+    addBug(j, rnd(25, 75), 0.7);
+    j.bugs[j.bugs.length - 1].fall = 1;
+    j.used = true;
+  }
+  return true;
+}
+
+// dt 秒ぶん進める
+function step(j, dt) {
+  j.t += dt;
+  // 光が強いほど水は早くかわく
+  j.water += (CFG.restWater - j.water) * CFG.waterBack * dt;
+  if (j.light > CFG.okLight[1]) j.water -= (j.light - CFG.okLight[1]) * 0.05 * dt;
+  j.water = Math.max(0, j.water);
+  j.light += (CFG.restLight - j.light) * CFG.lightBack * dt;
+
+  var fw = fit(j.water, CFG.okWater), fl = fit(j.light, CFG.okLight);
+  var env = Math.min(fw, fl);                       // いちばん悪い条件が効く
+  var boost = 0.6 + 0.4 * (Math.min(j.water, 70) + Math.min(j.light, 70)) / 120;  // 少し足すとよく育つ
+
+  // ---- 草 ----
+  var born = [];
+  j.plants.forEach(function (p) {
+    p.age += dt;
+    p.fall = Math.max(0, p.fall - dt * 1.4);
+    if (env > 0) {
+      var food = j.soil / (j.soil + 2);             // 土の養分が減ると育ちにくい
+      var g = CFG.plantGrow * env * boost * food * p.size * (1.15 - p.size) * 2 * dt;
+      g = Math.min(g, j.soil);
+      p.size += g; j.soil -= g;
+      p.hp = Math.min(1, p.hp + 0.05 * env * dt);
+    } else {
+      p.hp += env * 0.09 * dt;                      // 水びたし・からから・光が強すぎ
+    }
+    if (p.age > p.life) p.hp -= 0.08 * dt;          // 寿命
+    if (p.size > CFG.seedSize && env > 0 && Math.random() < CFG.seedRate * env * p.size * dt) {
+      var x = p.x + rnd(-22, 22);
+      if (roomAt(j, x)) { born.push(x); p.size -= 0.08; }
+    }
+  });
+  born.forEach(function (x) { if (roomAt(j, x)) addPlant(j, x, 0.08); else j.soil += 0.08; });
+
+  // ---- 虫 ----
+  var kids = [];
+  j.bugs.forEach(function (b) {
+    b.age += dt; b.rest -= dt;
+    b.fall = Math.max(0, b.fall - dt * 1.4);
+    b.energy -= CFG.bugUse * dt;
+    j.soil += CFG.bugUse * dt;                      // 使ったぶんは土にもどる
+    if (env < 0) b.hp += env * 0.06 * dt; else b.hp = Math.min(1, b.hp + 0.04 * dt);
+
+    var p = b.target;
+    if (p && (p.size < CFG.leafLeft + 0.03 || p.hp <= 0)) p = b.target = null;   // 食べつくしたら次へ
+    if (!p && b.energy < 1.3) {                     // 近くて大きい草をさがす
+      var best = 1e9;
+      j.plants.forEach(function (q) {
+        if (q.size < CFG.leafLeft + 0.1) return;
+        var d = Math.abs(q.x - b.x) + rnd(0, 25);
+        if (d < best) { best = d; p = q; }
+      });
+      b.target = p;
+    }
+    if (p && Math.abs(p.x - b.x) > 0.8) {
+      b.dir = p.x > b.x ? 1 : -1;
+      if (b.up > 0.02) b.up = Math.max(0, b.up - dt * 0.8);
+      else b.x += b.dir * Math.min(CFG.bugSpeed * dt, Math.abs(p.x - b.x));
+    } else if (p) {
+      b.up = Math.min(p.size * 0.7, b.up + dt * 0.5);
+      var bite = Math.min(CFG.bugEat * dt * p.size, p.size - CFG.leafLeft);
+      if (bite > 0) {
+        p.size -= bite;
+        b.energy += bite * CFG.bugGain;
+        j.soil += bite * (1 - CFG.bugGain);
+      }
+      if (b.energy > 1.4) b.target = null;
+    } else {                                        // 食べものがないのでうろうろ
+      b.up = Math.max(0, b.up - dt * 0.8);
+      if (Math.random() < 0.4 * dt) b.dir = -b.dir;
+      b.x += b.dir * CFG.bugSpeed * 0.4 * dt;
+    }
+    if (b.x < 4) { b.x = 4; b.dir = 1; }
+    if (b.x > 96) { b.x = 96; b.dir = -1; }
+
+    if (b.energy > CFG.bugBirth && b.rest <= 0 && j.bugs.length + kids.length < CFG.bugMax) {
+      b.energy -= 0.5; b.rest = CFG.bugRest;
+      kids.push(b.x);
+    }
+  });
+  kids.forEach(function (x) { addBug(j, x, 0.5); });
+
+  // ---- 死んだものは土の養分にもどる ----
+  j.plants = j.plants.filter(function (p) {
+    if (p.hp > 0) return true;
+    j.soil += p.size; return false;
+  });
+  j.bugs = j.bugs.filter(function (b) {
+    if (b.hp > 0 && b.energy > 0 && b.age < b.life) return true;
+    j.soil += Math.max(0, b.energy); return false;
+  });
+}
+
+// いまの様子をひとことで
+function status(j) {
+  if (!j.used) return "空っぽの瓶。まずは草を入れてみよう";
+  if (!j.plants.length && !j.bugs.length) return "瓶の中は静かになった…";
+  if (!j.plants.length) return "草がなくなった。虫は食べものがない";
+  if (j.water > CFG.okWater[1]) return fit(j.water, CFG.okWater) < 0 ? "水びたし！ 根がくさっていく" : "水が多すぎる";
+  if (j.light > CFG.okLight[1]) return fit(j.light, CFG.okLight) < 0 ? "光が強すぎて焼けていく！" : "光が強すぎる";
+  if (j.water < CFG.okWater[0]) return "土がかわいている";
+  var leaf = j.plants.reduce(function (s, p) { return s + p.size; }, 0);
+  if (j.bugs.length && leaf < j.bugs.length * 0.25) return "虫が多すぎて、草が食べつくされそう";
+  if (!j.bugs.length) return "草だけの静かな瓶";
+  return "落ち着いている";
+}
+// ==== 計算ここまで ====
+
+
+// ==== ここから画面 ====
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $("jar"), ctx = canvas.getContext("2d");
+var jar = newJar();
+var SPEEDS = [1, 4, 0], speedAt = 0;
+var cw = 300, ch = 400, drops = [];          // drops: 落ちる水のつぶ（見た目だけ）
+var note = "", noteUntil = 0;
+
+[["okWater", CFG.okWater], ["okLight", CFG.okLight]].forEach(function (a) {
+  $(a[0]).style.left = a[1][0] + "%";
+  $(a[0]).style.width = (a[1][1] - a[1][0]) + "%";
+});
+
+function resize() {
+  var r = $("stage").getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  ch = Math.max(120, r.height);
+  cw = Math.min(r.width - 12, ch * 1.05);
+  canvas.style.width = cw + "px"; canvas.style.height = ch + "px";
+  canvas.width = cw * dpr; canvas.height = ch * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// 瓶の形（口が細く、下が広い）
+function jarPath(L, R, T, B) {
+  var w = R - L, nl = L + w * 0.22, nr = R - w * 0.22, sh = T + (B - T) * 0.16, r = w * 0.09;
+  ctx.beginPath();
+  ctx.moveTo(nl, T);
+  ctx.lineTo(nl, T + (B - T) * 0.05);
+  ctx.quadraticCurveTo(L, T + (B - T) * 0.07, L, sh + r);
+  ctx.lineTo(L, B - r);
+  ctx.quadraticCurveTo(L, B, L + r, B);
+  ctx.lineTo(R - r, B);
+  ctx.quadraticCurveTo(R, B, R, B - r);
+  ctx.lineTo(R, sh + r);
+  ctx.quadraticCurveTo(R, T + (B - T) * 0.07, nr, T + (B - T) * 0.05);
+  ctx.lineTo(nr, T);
+}
+
+function mix(a, b, k) {      // 2色をまぜる
+  k = Math.max(0, Math.min(1, k));
+  return "rgb(" + a.map(function (v, i) { return Math.round(v + (b[i] - v) * k); }).join(",") + ")";
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, cw, ch);
+  var L = cw * 0.04, R = cw * 0.96, T = ch * 0.07, B = ch * 0.985;
+  var ground = B - (B - T) * 0.17, tall = (ground - T) * 0.72;
+  var X = function (x) { return L + (R - L) * (0.03 + 0.94 * x / 100); };
+
+  // コルクのふた
+  ctx.fillStyle = "#b98a58";
+  ctx.fillRect(L + (R - L) * 0.24, ch * 0.015, (R - L) * 0.52, T - ch * 0.015 + 4);
+
+  ctx.save();
+  jarPath(L, R, T, B); ctx.closePath(); ctx.clip();
+
+  // 空気（光が強いほど明るく黄色い）
+  var k = jar.light / 100, sky = ctx.createLinearGradient(0, T, 0, B);
+  sky.addColorStop(0, mix([70, 95, 95], [255, 244, 190], k));
+  sky.addColorStop(1, mix([45, 70, 66], [190, 220, 180], k));
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, cw, ch);
+
+  // 土（ぬれるほど濃い）
+  ctx.fillStyle = mix([176, 138, 96], [62, 42, 30], jar.water / 100);
+  ctx.fillRect(0, ground, cw, ch);
+
+  // 草
+  ctx.lineCap = "round";
+  jar.plants.forEach(function (p) {
+    var x = X(p.x), h = tall * p.size, sway = Math.sin(now / 900 + p.x) * h * 0.04 + p.lean * h * 0.12;
+    var y = ground + 2 - p.fall * p.fall * (ground - T);
+    ctx.strokeStyle = ctx.fillStyle = mix([150, 118, 60], [58, 138, 62], p.hp);
+    ctx.lineWidth = 1.5 + p.size * 3;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x, y - h * 0.5, x + sway, y - h); ctx.stroke();
+    var n = 1 + Math.round(p.size * 6);
+    for (var i = 1; i <= n; i++) {
+      var f = i / n, side = i % 2 ? 1 : -1, len = (0.35 + 0.65 * p.size) * cw * 0.035;
+      ctx.save();
+      ctx.translate(x + sway * f * f, y - h * f);
+      ctx.rotate(side * 0.5 + (side < 0 ? Math.PI : 0));
+      ctx.beginPath(); ctx.ellipse(len, 0, len, len * 0.42, 0, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // 虫
+  jar.bugs.forEach(function (b) {
+    var s = cw * 0.011 * (0.65 + 0.35 * Math.min(1, b.age / 20));
+    var y = ground - s * 0.8 - b.up * tall - b.fall * b.fall * (ground - T);
+    ctx.save();
+    ctx.translate(X(b.x), y);
+    ctx.scale(b.dir * s, s);
+    ctx.strokeStyle = "#2a1a16"; ctx.lineWidth = 0.22;
+    var wig = Math.sin(now / 70 + b.x * 3) * 0.25;
+    for (var i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 0.7, 0.3); ctx.lineTo(i * 0.9 + wig * (i ? i : 1), 1.2); ctx.stroke();
+    }
+    ctx.fillStyle = mix([120, 110, 100], [214, 72, 48], Math.min(b.hp, b.energy * 2));   // 弱ると色がぬける
+    ctx.beginPath(); ctx.ellipse(0, 0, 1.5, 1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2a1a16";
+    ctx.beginPath(); ctx.arc(1.45, 0.05, 0.6, 0, 7); ctx.fill();
+    ctx.restore();
+  });
+
+  // 足した水のつぶ
+  ctx.fillStyle = "rgba(120,190,240,.9)";
+  drops = drops.filter(function (d) { return now - d.t < 900; });
+  drops.forEach(function (d) {
+    var f = (now - d.t) / 900;
+    if (f < 0) return;
+    ctx.beginPath(); ctx.arc(X(d.x), T + f * f * (ground - T), cw * 0.006, 0, 7); ctx.fill();
+  });
+
+  // 水びたしのときは土の上に水がたまる
+  if (jar.water > CFG.okWater[1]) {
+    var wh = (jar.water - CFG.okWater[1]) / (100 - CFG.okWater[1]) * (ground - T) * 0.14;
+    ctx.fillStyle = "rgba(90,150,200,.5)";
+    ctx.fillRect(0, ground - wh, cw, wh);
+  }
+  // 光が強すぎるときは白っぽく
+  if (jar.light > CFG.okLight[1]) {
+    ctx.fillStyle = "rgba(255,250,210," + (jar.light - CFG.okLight[1]) / 50 + ")";
+    ctx.fillRect(0, 0, cw, ch);
+  }
+  ctx.restore();
+
+  // ガラス
+  jarPath(L, R, T, B);
+  ctx.strokeStyle = "rgba(225,245,240,.75)"; ctx.lineWidth = 4; ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = cw * 0.014;
+  ctx.beginPath(); ctx.moveTo(L + cw * 0.04, T + (B - T) * 0.28); ctx.lineTo(L + cw * 0.04, T + (B - T) * 0.6); ctx.stroke();
+}
+
+function showInfo(now) {
+  $("day").textContent = 1 + Math.floor(jar.t / CFG.daySec);
+  $("nPlant").textContent = jar.plants.length;
+  $("nBug").textContent = jar.bugs.length;
+  $("water").style.left = jar.water + "%";
+  $("light").style.left = jar.light + "%";
+  var m = now < noteUntil ? note : status(jar);
+  if ($("msg").textContent !== m) $("msg").textContent = m;
+}
+
+document.querySelectorAll("[data-act]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    var kind = btn.dataset.act, now = performance.now();
+    if (!act(jar, kind)) { note = "瓶がいっぱいで、もう入らない"; noteUntil = now + 1500; }
+    if (kind === "water") for (var i = 0; i < 14; i++) drops.push({ x: rnd(25, 75), t: now + rnd(0, 300) });
+  });
+});
+$("speed").addEventListener("click", function () {
+  speedAt = (speedAt + 1) % SPEEDS.length;
+  this.textContent = SPEEDS[speedAt] ? "速さ ×" + SPEEDS[speedAt] : "止めている";
+});
+$("reset").addEventListener("click", function () { jar = newJar(); drops = []; noteUntil = 0; });
+
+var last = performance.now(), left = 0, STEP = 0.05;
+function loop(now) {
+  left += Math.min(0.25, Math.max(0, (now - last) / 1000)) * SPEEDS[speedAt];
+  last = now;
+  while (left >= STEP) { step(jar, STEP); left -= STEP; }
+  draw(now);
+  showInfo(now);
+  requestAnimationFrame(loop);
+}
+window.addEventListener("resize", resize);
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
