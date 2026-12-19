@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>かがみ迷路</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e9edf0; color: #1f2d3a;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; height: 100%; }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: center;
+    padding: 10px; font-size: 16px; }
+  #bar a { color: #1f5f6b; font-size: 14px; }
+  button { font: inherit; padding: 6px 14px; border: 0; border-radius: 8px; background: #1f5f6b; color: #fff; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #e0912f; outline-offset: 2px; }
+  #help { padding: 10px; font-size: 14px; text-align: center; }
+  #clear { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(20, 35, 45, .65); color: #fff; font-size: 32px; }
+  #clear.show { display: flex; }
+  #clear button { margin-top: 18px; padding: 10px 24px; font-size: 20px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <a href="../../">← ゲーム一覧にもどる</a>
+    <span>左右が反対に動く迷路</span>
+    <button id="reset">スタートに戻る</button>
+  </div>
+  <canvas id="field"></canvas>
+  <div id="help">→ を押すと左へ、← を押すと右へ動く。↑ ↓ はそのまま（WASD でも動かせる）</div>
+</div>
+<div id="clear">
+  <div>クリア！</div>
+  <button id="again">もう一度</button>
+</div>
+
+<script>
+// ---- 設定 ----
+var COLS = 21, ROWS = 13;      // 迷路のマスの数（壁もふくむ。どちらも奇数にする）
+var STEP_MS = 130;             // キーを押しっぱなしにしたとき、1マス進む間かく
+var START = { x: 1, y: 1 };
+var GOAL = { x: COLS - 2, y: ROWS - 2 };
+
+// 押したキー → 動く向き。左右だけ反対にしてある（ここを変えると操作が変わる）
+var MOVES = {
+  ArrowRight: [-1, 0], KeyD: [-1, 0],
+  ArrowLeft:  [ 1, 0], KeyA: [ 1, 0],
+  ArrowUp:    [ 0, -1], KeyW: [ 0, -1],
+  ArrowDown:  [ 0, 1], KeyS: [ 0, 1]
+};
+
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $("field"), ctx = canvas.getContext("2d");
+var maze;                      // maze[y][x] が true なら壁
+var me, shown;                 // me = いるマス、shown = 画面に描く位置（なめらかに追いかける）
+var cleared, size = 30;
+var held = [], wait = 0;       // held = 押しているキー（最後に押したものが優先）
+
+// ---- 迷路を作る（どのマスにも必ず行ける形になる）----
+function makeMaze() {
+  maze = [];
+  for (var y = 0; y < ROWS; y++) maze.push(new Array(COLS).fill(true));
+  maze[START.y][START.x] = false;
+  var path = [START];
+  while (path.length) {
+    var c = path[path.length - 1];
+    var next = [[2, 0], [-2, 0], [0, 2], [0, -2]].filter(function (d) {
+      var row = maze[c.y + d[1]];
+      return row && row[c.x + d[0]] === true;
+    });
+    if (!next.length) { path.pop(); continue; }
+    var d = next[Math.floor(Math.random() * next.length)];
+    maze[c.y + d[1] / 2][c.x + d[0] / 2] = false;
+    maze[c.y + d[1]][c.x + d[0]] = false;
+    path.push({ x: c.x + d[0], y: c.y + d[1] });
+  }
+}
+
+function toStart() {
+  me = { x: START.x, y: START.y };
+  shown = { x: START.x, y: START.y };
+  held = []; cleared = false;
+  $("clear").classList.remove("show");
+}
+function newGame() { makeMaze(); toStart(); }
+
+// ---- 動かす ----
+function step(code) {
+  if (cleared) return;
+  var x = me.x + MOVES[code][0], y = me.y + MOVES[code][1];
+  if (maze[y][x]) return;
+  me.x = x; me.y = y;
+  if (x === GOAL.x && y === GOAL.y) {
+    cleared = true; held = [];
+    $("clear").classList.add("show");
+    $("again").focus();
+  }
+}
+
+addEventListener("keydown", function (e) {
+  if (!MOVES[e.code] || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  if (e.repeat || cleared) return;
+  held = held.filter(function (k) { return k !== e.code; });
+  held.push(e.code);
+  wait = STEP_MS;
+  step(e.code);
+});
+addEventListener("keyup", function (e) { held = held.filter(function (k) { return k !== e.code; }); });
+addEventListener("blur", function () { held = []; });
+
+$("reset").onclick = function () { toStart(); this.blur(); };
+$("again").onclick = function () { newGame(); this.blur(); };
+
+// ---- 描く ----
+function resize() {
+  var w = innerWidth - 24, h = innerHeight - $("bar").offsetHeight - $("help").offsetHeight - 8;
+  size = Math.max(8, Math.floor(Math.min(w / COLS, h / ROWS)));
+  var dpr = window.devicePixelRatio || 1;
+  canvas.style.width = COLS * size + "px";
+  canvas.style.height = ROWS * size + "px";
+  canvas.width = Math.round(COLS * size * dpr);
+  canvas.height = Math.round(ROWS * size * dpr);
+  ctx.setTransform(canvas.width / (COLS * size), 0, 0, canvas.height / (ROWS * size), 0, 0);
+}
+addEventListener("resize", resize);
+
+function draw() {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, COLS * size, ROWS * size);
+  ctx.fillStyle = "#2f4858";
+  for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++)
+    if (maze[y][x]) ctx.fillRect(x * size, y * size, size, size);
+
+  ctx.fillStyle = "#e0912f";
+  ctx.fillRect(GOAL.x * size, GOAL.y * size, size, size);
+  ctx.fillStyle = "#1f2d3a";
+  ctx.font = "bold " + Math.floor(size * .6) + "px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("G", (GOAL.x + .5) * size, (GOAL.y + .54) * size);
+
+  ctx.fillStyle = "#1c8c9c";
+  ctx.beginPath();
+  ctx.arc((shown.x + .5) * size, (shown.y + .5) * size, size * .36, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+var last = performance.now();
+function loop(now) {
+  var dt = Math.min(100, now - last); last = now;
+  if (held.length) {
+    wait -= dt;
+    if (wait <= 0) { wait += STEP_MS; step(held[held.length - 1]); }
+  }
+  var k = 1 - Math.exp(-dt / 35);
+  shown.x += (me.x - shown.x) * k;
+  shown.y += (me.y - shown.y) * k;
+  draw();
+  requestAnimationFrame(loop);
+}
+
+newGame();
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
