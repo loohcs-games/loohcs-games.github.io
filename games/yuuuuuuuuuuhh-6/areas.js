@@ -675,7 +675,7 @@ function buildAreasLate(){
     if(roadD(x,z)<3) continue;
     if(solids.some(o=>x>o.minX-2.2&&x<o.maxX+2.2&&z>o.minZ-2.2&&z<o.maxZ+2.2)) continue;
     if(treeCol.some(t=>Math.abs(t.x-x)<2.4&&Math.abs(t.z-z)<2.4)) continue;
-    const t={x,z,y,s:R(0.9,1.6)}; (rand()<0.58?pines:broads).push(t); treeCol.push({x,z,y,s:t.s*1.25});
+    const t={x,z,y,s:R(0.9,1.6)}; const isP=rand()<0.58; (isP?pines:broads).push(t); treeCol.push({x,z,y,s:t.s*1.25,k:isP?'pine':'broad',vs:t.s});
   }
   const merge=list=>{ let n=0; const gs=list.map(g=>{ const q=g.index?g.toNonIndexed():g; n+=q.attributes.position.count; return q; });
     const p=new Float32Array(n*3), nn=new Float32Array(n*3); let o=0; for(const q of gs){ p.set(q.attributes.position.array,o*3); nn.set(q.attributes.normal.array,o*3); o+=q.attributes.position.count; }

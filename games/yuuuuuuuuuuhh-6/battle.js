@@ -176,10 +176,10 @@ if(location.search.includes('battle')){ const b=$('bStart'); b.style.transform='
 // ------------------------------------------------------------ data
 const RAR=[{n:'コモン',c:'#b9b9b9',m:1},{n:'レア',c:'#4aa3ff',m:1.1},{n:'エピック',c:'#b36bff',m:1.2},{n:'レジェンド',c:'#ffb52e',m:1.32}];
 const WP={
-  pistol: {name:'ピストル',dmg:24,rate:0.22,mag:12,reload:1.2,spread:0.012,pellets:1,range:150,auto:false,len:0.36,pref:18},
-  smg:    {name:'サブマシンガン',dmg:13,rate:0.075,mag:28,reload:1.7,spread:0.034,pellets:1,range:110,auto:true,len:0.55,pref:10},
-  rifle:  {name:'アサルトライフル',dmg:19,rate:0.12,mag:30,reload:2.0,spread:0.02,pellets:1,range:220,auto:true,len:0.8,pref:25},
-  shotgun:{name:'ショットガン',dmg:10,rate:0.85,mag:5,reload:2.6,spread:0.085,pellets:9,range:45,auto:false,len:0.75,pref:6},
+  pistol: {name:'ピストル',dmg:24,rate:0.22,mag:12,reload:1.2,spread:0.012,pellets:1,range:220,auto:false,len:0.36,pref:18},
+  smg:    {name:'サブマシンガン',dmg:13,rate:0.075,mag:28,reload:1.7,spread:0.034,pellets:1,range:170,auto:true,len:0.55,pref:10},
+  rifle:  {name:'アサルトライフル',dmg:19,rate:0.12,mag:30,reload:2.0,spread:0.02,pellets:1,range:300,auto:true,len:0.8,pref:25},
+  shotgun:{name:'ショットガン',dmg:10,rate:0.85,mag:5,reload:2.6,spread:0.085,pellets:9,range:70,auto:false,len:0.75,pref:6},
   sniper: {name:'スナイパー',dmg:100,rate:1.3,mag:1,reload:2.1,spread:0.002,pellets:1,range:500,auto:false,len:1.1,pref:70,scope:true},
 };
 const WTYPES=['pistol','smg','rifle','shotgun','sniper'], WWEIGHT=[30,20,25,17,8], RWEIGHT=[50,30,15,5];
@@ -275,6 +275,11 @@ function raySphere(ox,oy,oz,dx,dy,dz,cx,cy,cz,r){
   const lx=ox-cx,ly=oy-cy,lz=oz-cz, b=lx*dx+ly*dy+lz*dz, c=lx*lx+ly*ly+lz*lz-r*r, h=b*b-c;
   if(h<0) return -1; const t=-b-Math.sqrt(h); return t>=0?t:-1;
 }
+const TREE_SHAPES={round:{tr:0.2,th:1.9,c:[[2.5,1.12]]},cyp:{tr:0.2,th:1.2,c:[[1.6,0.68],[2.9,0.55],[4.1,0.36]]},
+  pine:{tr:0.28,th:4.2,c:[[2.6,1.4],[4.5,1.05],[6.3,0.66]]},broad:{tr:0.3,th:4.2,c:[[5.1,1.75],[4.4,1.3]]}};
+function rayTrunk(o,d,x,y,z,r,h){ // ray vs vertical cylinder
+  const ox=o.x-x, oz=o.z-z, a=d.x*d.x+d.z*d.z; if(a<1e-8) return -1; const b=ox*d.x+oz*d.z, c=ox*ox+oz*oz-r*r, disc=b*b-a*c; if(disc<0) return -1;
+  const t=(-b-Math.sqrt(disc))/a; if(t<0) return -1; const yy=o.y+d.y*t; return (yy>=y-0.3&&yy<=y+h)?t:-1; }
 function rayWorld(o,d,maxT){
   let best=maxT;
   for(const s of solids){
@@ -285,10 +290,11 @@ function rayWorld(o,d,maxT){
       if(e) for(let u=e[0];u<=e[1];u+=0.2){ const x=o.x+d.x*u, y=o.y+d.y*u, z=o.z+d.z*u; if(y<solidTop(s,x,z)-0.02){ if(u<best) best=u; break; } }
     }
   }
-  for(const tr of treeCol){
-    const cy=tr.y+2.2*tr.s, r=1.25*tr.s;
-    const lx=tr.x-o.x, lz=tr.z-o.z; const along=lx*d.x+lz*d.z; if(along<-2||along>best+2) continue;
-    const t=raySphere(o.x,o.y,o.z,d.x,d.y,d.z,tr.x,cy,tr.z,r); if(t>=0&&t<best) best=t;
+  for(const tr of treeCol){ // shapes follow what is actually drawn: a thin trunk + the leafy crown
+    const lx=tr.x-o.x, lz=tr.z-o.z; const along=lx*d.x+lz*d.z; if(along<-3||along>best+3) continue;
+    const sh=TREE_SHAPES[tr.k]||TREE_SHAPES.round, sc=tr.vs||tr.s;
+    let t=rayTrunk(o,d,tr.x,tr.y,tr.z,sh.tr*sc,sh.th*sc); if(t>=0&&t<best) best=t;
+    for(const [hy,r] of sh.c){ t=raySphere(o.x,o.y,o.z,d.x,d.y,d.z,tr.x,tr.y+hy*sc,tr.z,r*sc); if(t>=0&&t<best) best=t; }
   }
   const step=1.2; let prevT=0;
   for(let t=step;t<best+step;t+=step){
@@ -299,7 +305,7 @@ function rayWorld(o,d,maxT){
   return best;
 }
 function rayFighters(o,d,maxT,skip,big){
-  const hr=big?0.33:0.26, br=big?[[0.6,0.46],[1.18,0.5]]:[[0.55,0.36],[1.15,0.4]];
+  const hr=big?0.33:0.26, br=big?[[0.24,0.32],[0.6,0.46],[1.18,0.5]]:[[0.22,0.26],[0.55,0.36],[1.15,0.4]];
   let hit=null;
   for(const f of fighters){
     if(f===skip||!f.alive||f.state==='ship') continue;
@@ -343,7 +349,7 @@ function entPhys(e,dt,mx,mz,speed,jump){
   e.x=nx; e.z=nz;
   const hit=entCollide(e), len=Math.hypot(mx,mz);
   const was=e.climbing;
-  e.climbing=!!(hit&&len>0.15&&(mx*-hit.nx+mz*-hit.nz)>0.4&&!e.gliding&&!e.swim);
+  e.climbing=!!(hit&&len>0.15&&(mx*-hit.nx+mz*-hit.nz)>0.4&&!e.gliding); // can also climb out of the water (quay walls, ship hull)
   if(e.climbing){ e.vy=0; e.y+=3.4*dt; e.grounded=false; }
   else if(was&&!hit) e.vy=Math.max(e.vy,3.5);
   if(jump&&e.grounded){ e.vy=9.2; e.grounded=false; }
