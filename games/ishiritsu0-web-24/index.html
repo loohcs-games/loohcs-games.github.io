@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>もうひとつの視点</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1a2b; }
+  body {
+    --who: #f4c98b;
+    color: #fff8ee;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+  /* 上：だれの目で見ているか */
+  #top {
+    position: fixed; top: 0; left: 0; right: 0; padding: 14px 16px 30px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: linear-gradient(rgba(20,18,34,.75), rgba(20,18,34,0)); pointer-events: none;
+  }
+  #eye { font-size: 20px; font-weight: bold; }
+  #eye b { color: var(--who); }
+  #tabs { display: none; gap: 6px; pointer-events: auto; }
+  #tabs.on { display: flex; }
+  #tabs button {
+    background: rgba(20,18,34,.7); border: 2px solid var(--c); border-radius: 999px;
+    padding: 8px 14px; font-size: 15px; font-weight: bold; min-height: 44px;
+  }
+  #tabs button[aria-pressed="true"] { background: var(--c); color: #1c1a2b; }
+
+  #se {
+    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%) rotate(-6deg);
+    font-size: clamp(44px, 11vw, 104px); font-weight: 900; letter-spacing: 4px; white-space: nowrap;
+    color: #fff; -webkit-text-stroke: 2px #1c1a2b; text-shadow: 0 5px 0 #1c1a2b; opacity: 0; pointer-events: none;
+  }
+  #se.on { animation: se 1.5s ease-out; }
+  @keyframes se {
+    0% { opacity: 0; transform: translate(-50%, -50%) rotate(-6deg) scale(1.5); }
+    12% { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
+    70% { opacity: 1; } 100% { opacity: 0; }
+  }
+
+  /* 下：聞こえた声と、心の中 */
+  #talk { position: fixed; left: 0; right: 0; bottom: 0; padding: 60px 16px 18px;
+    background: linear-gradient(rgba(20,18,34,0), rgba(20,18,34,.9) 45%); pointer-events: none; }
+  #talk .in { max-width: 760px; margin: 0 auto; pointer-events: auto; }
+  #lines p { margin: 0 0 6px; font-size: 18px; font-weight: bold; line-height: 1.6; }
+  #lines span { display: inline-block; font-size: 14px; margin-right: 8px; color: var(--c, #ddd); }
+  #mind {
+    margin: 0 0 14px; min-height: 3.6em; padding-left: 12px; border-left: 4px solid var(--who);
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 19px; line-height: 1.8;
+  }
+  #nav { display: flex; align-items: center; gap: 12px; }
+  #dots { flex: 1; display: flex; gap: 7px; justify-content: center; }
+  #dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.28); }
+  #dots i.on { background: var(--who); }
+  .btn {
+    border: 2px solid #fff8ee; background: rgba(20,18,34,.6); border-radius: 10px;
+    padding: 10px 20px; min-height: 48px; font-size: 17px; font-weight: bold;
+  }
+  .btn.main { background: #fff8ee; color: #1c1a2b; }
+  .btn:disabled { opacity: .3; cursor: default; }
+
+  /* タイトル・質問・けっか */
+  .card {
+    position: fixed; inset: 0; display: none; overflow: auto; padding: 24px 18px;
+    background: rgba(24,21,40,.66);
+  }
+  .card.on { display: flex; }
+  .card > div { margin: auto; width: 100%; max-width: 500px; text-align: center; }
+  h1, h2 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; margin: 0 0 16px; line-height: 1.5; }
+  h1 { font-size: clamp(34px, 8.5vw, 54px); }
+  h2 { font-size: 26px; }
+  .card p { line-height: 1.9; margin: 0 0 22px; }
+  .stack { display: grid; gap: 12px; }
+  .stack .btn { width: 100%; }
+  .keys { font-size: 13px; color: #d8d0de; margin-top: 18px !important; }
+  .card a { color: #d8d0de; font-size: 14px; }
+  #log { list-style: none; margin: 0 0 22px; padding: 0; text-align: left; }
+  #log li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 4px; border-bottom: 1px solid rgba(255,255,255,.25); }
+  #log b:first-child { color: var(--c); }
+
+  /* まばたき（視点が切り替わるとき） */
+  .lid { position: fixed; left: -10%; right: -10%; height: 56%; background: #0d0c15; pointer-events: none; transition: transform .32s ease-in; }
+  #lid1 { top: 0; transform: translateY(-102%); border-radius: 0 0 50% 50% / 0 0 14% 14%; }
+  #lid2 { bottom: 0; transform: translateY(102%); border-radius: 50% 50% 0 0 / 14% 14% 0 0; }
+  body.shut .lid { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .lid { transition: none; } #se.on { animation-timing-function: steps(1); } }
+  @media (max-width: 560px) { #mind { font-size: 17px; } #top { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+
+<div id="hud" hidden>
+  <div id="top"><div id="eye"><b id="eye-name"></b>の目</div><div id="tabs"></div></div>
+  <div id="se" aria-hidden="true"></div>
+  <div id="talk"><div class="in">
+    <div aria-live="polite"><div id="lines"></div><p id="mind"></p></div>
+    <div id="nav">
+      <button class="btn" id="prev">もどる</button>
+      <div id="dots"></div>
+      <button class="btn main" id="next">次へ</button>
+    </div>
+  </div></div>
+</div>
+
+<section class="card on" id="title"><div>
+  <h1>もうひとつの視点</h1>
+  <p>放課後の教室で、ひとつの出来事が起きます。<br>同じ場面を、3人の目で順番に見てください。</p>
+  <div class="stack"><button class="btn main" id="start">はじめる</button></div>
+  <p class="keys">次へ：ボタン・→・Enter ／ もどる：←<br>画面をドラッグすると、まわりを見られます</p>
+  <a href="../../">← ゲーム一覧にもどる</a>
+</div></section>
+
+<section class="card" id="ask"><div>
+  <h2>いま、だれが悪いと思う？</h2>
+  <div class="stack" id="answers"></div>
+</div></section>
+
+<section class="card" id="change"><div>
+  <h2 id="change-title"></h2>
+  <p>時間を、出来事の始まりにもどします。</p>
+  <div class="stack"><button class="btn main" id="go">目をあける</button></div>
+</div></section>
+
+<section class="card" id="end"><div>
+  <h2 id="end-title"></h2>
+  <ul id="log"></ul>
+  <div class="stack">
+    <button class="btn main" id="compare">3人の目を見くらべる</button>
+    <button class="btn" id="again">はじめから</button>
+  </div>
+</div></section>
+
+<div class="lid" id="lid1"></div><div class="lid" id="lid2"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// =====================================================================
+// 場面のデータ。話を変えるときは、ここだけ直せばよい
+// =====================================================================
+
+// 登場人物。見る順番は ORDER
+var CAST = {
+  mio:   { name: "ミオ",   color: "#ff9d8a", hair: 0x3b2430, long: true },
+  souta: { name: "ソウタ", color: "#8cc4ff", hair: 0x1d1c26 },
+  haru:  { name: "ハル",   color: "#a5dc94", hair: 0x8a5a33, bag: true }
+};
+var ORDER = ["mio", "souta", "haru"];
+
+// 見終わるたびに聞く質問の答え
+var ANSWERS = ["ソウタが悪い", "ハルが悪い", "だれも悪くない"];
+
+// 出来事はひとつだけ。だれの目で見ても、人の動き（at）と声（say）は同じ。
+//   at   : 人 → [立つ場所 x, z, 見る先 x, y, z, 顔]
+//          x は −4 がろうか側・4 が窓側、z は −5 が黒板・5 がうしろ
+//   door : 1 で開く   vase : 1 でたおれる   note : ノートの場所（desk / front / back）
+//   mind : その人の心の中。ここだけが人によってちがう
+//   hear : その人にだけ、声の主が別の名前に聞こえるとき
+var BEFORE = {
+  at: { mio: [-6.3, -0.6, -4, 1.3, -2.9, "normal"], souta: [0.3, -3.6, 0.3, 1.5, -5, "normal"], haru: [2.6, 1.0, 3.9, 1.2, 2.2, "normal"] },
+  door: 0, vase: 0, note: "desk"
+};
+var BEATS = [
+  {
+    at: { mio: [-6.2, -1.3, -4, 1.6, -2.9, "normal"], souta: [0.3, -3.6, 0.3, 1.5, -5, "normal"], haru: [2.55, 0.95, 3.1, 0.8, -0.1, "shock"] },
+    door: 0, vase: 1, note: "desk", se: "ガタン！", say: [],
+    mind: {
+      mio: "忘れたノートを取りに来たら、教室の中から大きな音がした。",
+      souta: "黒板に書いていたら、うしろで大きな音がした。",
+      haru: "ふり向いたとき、かばんが花びんに当たった。おれだ。おれが、たおした。"
+    }
+  },
+  {
+    at: { mio: [-6.1, -2.3, -4, 1.35, -3.0, "normal"], souta: [2.0, -1.1, 2.3, 1.12, 0.5, "shock"], haru: [1.4, 3.3, 2.1, 1.0, -0.6, "shock"] },
+    door: 0, vase: 1, note: "front", say: [["haru", "やばい……！"]],
+    hear: { mio: { haru: "中からの声" } },
+    mind: {
+      mio: "だれかがあわてている。走る足音も聞こえる。",
+      souta: "花びんがたおれて、ミオの机が水びたしだ。窓から風が入ったのかな。とにかく、ノートを助けないと。",
+      haru: "足がすくんで動けない。ソウタが走ってきて、ノートを持ち上げた。"
+    }
+  },
+  {
+    at: { mio: [-4.3, -3.0, 2.0, 1.1, -1.0, "worry"], souta: [2.0, -1.1, -4.3, 1.4, -3.0, "shock"], haru: [1.4, 3.3, 0.2, 1.1, -1.4, "stiff"] },
+    door: 1, vase: 1, note: "front", se: "ガラッ", say: [],
+    mind: {
+      mio: "ソウタがいる。わたしの席の前で、わたしのノートを持っている。",
+      souta: "これは文化祭の劇の台本だ。ミオが毎日、書いていたやつ。……まずい、ミオが来た。",
+      haru: "よりによって、ミオが来た。早く言わないと。"
+    }
+  },
+  {
+    at: { mio: [-0.6, -3.2, 2.0, 1.15, -1.1, "worry"], souta: [2.0, -1.1, -0.6, 1.4, -3.2, "worry"], haru: [1.4, 3.3, 1.5, 1.0, -1.1, "stiff"] },
+    door: 1, vase: 1, note: "back", say: [["mio", "……何してるの？"], ["souta", "な、なんでもない！"]],
+    mind: {
+      mio: "いま、ノートをうしろにかくした。なんでもないわけ、ないのに。",
+      souta: "とっさに、かくしてしまった。ぬれた台本を見たら、ミオはきっと泣いてしまう。",
+      haru: "ソウタの背中で、ノートから水がたれている。ちがうんだ、ミオ。やったのは、おれなんだ。"
+    }
+  },
+  {
+    at: { mio: [-0.6, -3.2, -4.6, 1.25, -3.0, "shock"], souta: [-4.7, -3.0, -6.4, 1.0, -1.4, "worry"], haru: [1.4, 3.3, -2.0, 1.2, -2.4, "stiff"] },
+    door: 1, vase: 1, note: "front", say: [["souta", "ごめん、ちょっと借りる！"], ["mio", "ちょっと……！"]],
+    mind: {
+      mio: "わたしのノートを持ったまま、走って出ていった。",
+      souta: "すぐに乾かせば、まだ間に合う。説明は、あとだ。",
+      haru: "ソウタは、おれのことを何も言わなかった。このままだと、ソウタのせいになる。"
+    }
+  },
+  {
+    at: { mio: [2.35, -1.75, 2.05, 0.95, 1.2, "tear"], souta: [-5.6, -0.6, -5.75, 0.95, 0.0, "worry"], haru: [1.4, 3.3, 2.25, 1.35, -1.75, "smile"] },
+    door: 1, vase: 1, note: "front", say: [["haru", "は、はは……"]],
+    hear: { souta: { haru: "教室のハル" } },
+    mind: {
+      mio: "机は水びたし。なのに、ハルは笑っている。……二人で、わたしをからかったんだ。",
+      souta: "よかった、字はまだ読める。……ハルのやつ、笑ってる。見ていたのに、手伝いもしないで。",
+      haru: "「おれがやった」と言いたいのに、顔がひきつって、笑ったみたいな声しか出ない。ミオの目に、涙がたまっていた。"
+    }
+  }
+];
+
+// =====================================================================
+// ゲームの進み方
+// =====================================================================
+var $ = function (id) { return document.getElementById(id); };
+var seen = 0;          // ORDER の何人目を見ているか
+var eye = ORDER[0];    // いま、だれの目か
+var beat = 0;          // 出来事の何コマ目か
+var picks = [];        // 質問の答え
+var comparing = false; // 見くらべ中か
+var busy = false;      // まばたき中か
+
+function card(id) {
+  ["title", "ask", "change", "end"].forEach(function (c) { $(c).classList.toggle("on", c === id); });
+  $("hud").hidden = !!id;
+  if (id) { var b = $(id).querySelector("button"); if (b) b.focus(); }
+}
+
+function blink(then) {
+  if (busy) return;
+  busy = true;
+  document.body.classList.add("shut");
+  setTimeout(function () {
+    then();
+    document.body.classList.remove("shut");
+    setTimeout(function () { busy = false; }, 250);
+  }, 380);
+}
+
+function newGame() {
+  seen = 0; picks = []; comparing = false;
+  blink(function () { openEyes(); });
+}
+
+// 出来事の始まりから、その人の目で見る
+function openEyes() {
+  eye = ORDER[seen];
+  card(null);
+  world.jump(BEFORE);
+  play(0);
+}
+
+function play(i) {
+  beat = i;
+  var b = BEATS[i], c = CAST[eye];
+  world.go(b);
+  document.body.style.setProperty("--who", c.color);
+  $("eye-name").textContent = c.name;
+  $("lines").textContent = "";
+  b.say.forEach(function (s) {
+    var p = document.createElement("p"), n = document.createElement("span");
+    var other = b.hear && b.hear[eye] && b.hear[eye][s[0]];
+    n.textContent = other || CAST[s[0]].name;
+    if (!other) n.style.setProperty("--c", CAST[s[0]].color);
+    p.appendChild(n);
+    p.appendChild(document.createTextNode("「" + s[1] + "」"));
+    $("lines").appendChild(p);
+  });
+  $("mind").textContent = b.mind[eye];
+  $("se").classList.remove("on");
+  if (b.se) { $("se").textContent = b.se; void $("se").offsetWidth; $("se").classList.add("on"); }
+  $("dots").innerHTML = BEATS.map(function (_, k) { return "<i" + (k === i ? ' class="on"' : "") + "></i>"; }).join("");
+  $("prev").disabled = i === 0;
+  $("next").textContent = i < BEATS.length - 1 ? "次へ" : comparing ? "おわる" : "見終わる";
+  drawTabs();
+}
+
+function drawTabs() {
+  $("tabs").classList.toggle("on", comparing);
+  $("tabs").innerHTML = "";
+  if (!comparing) return;
+  ORDER.forEach(function (id) {
+    var b = document.createElement("button");
+    b.textContent = CAST[id].name;
+    b.style.setProperty("--c", CAST[id].color);
+    b.setAttribute("aria-pressed", id === eye);
+    b.onclick = function () { if (id !== eye) blink(function () { eye = id; world.jump(BEATS[beat]); play(beat); }); };
+    $("tabs").appendChild(b);
+  });
+}
+
+function next() {
+  if (busy) return;
+  if (beat < BEATS.length - 1) return play(beat + 1);
+  if (comparing) return finish();
+  card("ask");
+}
+function prev() { if (!busy && beat > 0) play(beat - 1); }
+
+ANSWERS.forEach(function (a) {
+  var b = document.createElement("button");
+  b.className = "btn"; b.textContent = a;
+  b.onclick = function () {
+    if (busy) return;
+    picks.push(a);
+    seen++;
+    if (seen === ORDER.length) return finish();
+    $("change-title").textContent = "同じ場面を、" + CAST[ORDER[seen]].name + "の目で見る";
+    card("change");
+  };
+  $("answers").appendChild(b);
+});
+
+function finish() {
+  comparing = false;
+  var same = picks.every(function (p) { return p === picks[0]; });
+  $("end-title").textContent = same ? "考えは、最後まで変わらなかった" : "見る人が変わると、考えも変わった";
+  $("log").innerHTML = "";
+  picks.forEach(function (p, i) {
+    var li = document.createElement("li"), a = document.createElement("b"), s = document.createElement("span");
+    a.textContent = CAST[ORDER[i]].name + "の目で見たあと";
+    li.style.setProperty("--c", CAST[ORDER[i]].color);
+    s.textContent = p;
+    li.appendChild(a); li.appendChild(s);
+    $("log").appendChild(li);
+  });
+  card("end");
+}
+
+$("start").onclick = newGame;
+$("again").onclick = newGame;
+$("go").onclick = function () { blink(openEyes); };
+$("next").onclick = next;
+$("prev").onclick = prev;
+$("compare").onclick = function () {
+  blink(function () { comparing = true; seen = 0; openEyes(); });
+};
+document.addEventListener("keydown", function (e) {
+  if ($("hud").hidden || e.repeat) return;
+  if (e.key === "ArrowRight") next();
+  else if (e.key === "ArrowLeft") prev();
+  else if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); next(); }
+});
+
+// =====================================================================
+// 教室と人（3D）。カメラは、いま見ている人の目の位置に置く
+// =====================================================================
+var world = window.THREE ? makeWorld() : null;
+if (!world) {
+  $("title").querySelector("p").textContent = "3D の部品を読みこめませんでした。インターネットにつないで、ページを開き直してください。";
+  $("start").disabled = true;
+}
+
+function makeWorld() {
+  var T = THREE, renderer;
+  try { renderer = new T.WebGLRenderer({ antialias: true }); } catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+  var scene = new T.Scene();
+  scene.background = new T.Color(0xffb877);
+  var cam = new T.PerspectiveCamera(60, 1, 0.05, 60);
+
+  scene.add(new T.HemisphereLight(0xffeedd, 0x9a7f7c, 0.86));
+  var sun = new T.DirectionalLight(0xffa860, 1.05);
+  sun.position.set(11, 6.5, 2); sun.target.position.set(0, 0, -0.5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+  var s = sun.shadow.camera; s.left = -8; s.right = 8; s.top = 7; s.bottom = -7; s.far = 26;
+  scene.add(sun, sun.target);
+
+  function mat(c, o) { return new T.MeshLambertMaterial(Object.assign({ color: new T.Color(c).convertSRGBToLinear() }, o)); }
+  function add(geo, m, x, y, z, parent, noCast) {
+    var o = new T.Mesh(geo, m.isMaterial ? m : mat(m));
+    o.position.set(x, y, z); o.castShadow = !noCast; o.receiveShadow = true;
+    (parent || scene).add(o);
+    return o;
+  }
+  function box(w, h, d, m, x, y, z, parent) { return add(new T.BoxGeometry(w, h, d), m, x, y, z, parent); }
+  function picture(w, h, draw) {
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
+  }
+
+  // ----- 教室 -----
+  var wall = mat(0xf1e4d0), low = mat(0xb9c7b4), wood = mat(0xc08a57), steel = mat(0x8b8f9c), frame = mat(0xe9e4dc);
+  var floorTex = picture(256, 256, function (g, w, h) {
+    for (var i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#b98a5e" : "#b18156"; g.fillRect(0, i * 32, w, 32); g.fillStyle = "rgba(70,40,20,.35)"; g.fillRect(0, i * 32, w, 1); g.fillRect((i * 97) % 256, i * 32, 1, 32); }
+  });
+  floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(4, 5);
+  add(new T.BoxGeometry(8, 0.1, 10), new T.MeshLambertMaterial({ map: floorTex }), 0, -0.05, 0);
+  box(3.2, 0.1, 10, 0xb7bfa9, -5.6, -0.05, 0);                    // ろうかの床
+  box(11.4, 0.1, 10.2, 0xe8dccb, -1.6, 3.05, 0);                  // 天井
+  box(11.4, 3, 0.1, wall, -1.6, 1.5, -5.05);
+  box(11.4, 3, 0.1, wall, -1.6, 1.5, 5.05);
+  box(0.1, 3, 10, wall, -7.25, 1.5, 0); box(0.04, 1, 10, low, -7.18, 0.5, 0);
+  // ろうか側の壁と戸
+  box(0.12, 3, 1.4, wall, -4, 1.5, -4.3); box(0.12, 3, 7.4, wall, -4, 1.5, 1.3); box(0.12, 0.9, 1.2, wall, -4, 2.55, -3);
+  box(0.15, 1, 7.4, low, -4, 0.5, 1.3); box(0.15, 1, 1.4, low, -4, 0.5, -4.3);
+  var door = new T.Group(); scene.add(door);
+  box(0.06, 2.1, 1.2, wood, -4.1, 1.05, 0, door);
+  box(0.08, 0.7, 0.8, 0xe9eef0, -4.1, 1.5, 0, door);
+  box(0.12, 0.22, 0.06, 0x5b4636, -4.1, 1.0, 0.45, door);
+  var sign = add(new T.PlaneGeometry(0.7, 0.28), new T.MeshLambertMaterial({ side: T.DoubleSide, map: picture(256, 100, function (g, w, h) {
+    g.fillStyle = "#fffdf5"; g.fillRect(0, 0, w, h); g.fillStyle = "#2f2a3a"; g.font = "bold 62px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("2年3組", w / 2, h / 2 + 4);
+  }) }), -4.1, 2.45, -2.95); sign.rotation.y = -Math.PI / 2;
+  // 窓
+  box(0.14, 0.9, 10, wall, 4.02, 0.45, 0); box(0.14, 0.45, 10, wall, 4.02, 2.8, 0);
+  for (var i = 0; i <= 5; i++) box(0.16, 1.7, i % 5 ? 0.12 : 0.3, frame, 4.02, 1.74, -5 + i * 2);
+  box(0.55, 0.06, 10, wood, 3.7, 0.9, 0); box(0.45, 0.87, 10, 0xd9c6a6, 3.72, 0.44, 0);
+  // 外の街と夕日
+  var out = new T.Mesh(new T.PlaneGeometry(34, 12), new T.MeshBasicMaterial({ map: picture(1024, 360, function (g, w, h) {
+    var a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, "#f58b5e"); a.addColorStop(.6, "#ffc27c"); a.addColorStop(1, "#ffe2ac");
+    g.fillStyle = a; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#fff3cf"; g.beginPath(); g.arc(600, 190, 26, 0, 7); g.fill();
+    g.fillStyle = "#b4687a"; for (var x = 0, k = 0; x < w; k++) { var ww = 26 + (k * 37) % 44, hh = 46 + (k * 53) % 66; g.fillRect(x, h - 60 - hh, ww, hh + 60); x += ww; }
+  }) }));
+  out.position.set(14, 2.2, 0); out.rotation.y = -Math.PI / 2; scene.add(out);
+  // 開いた窓のカーテン
+  var cloth = add(new T.PlaneGeometry(0.9, 1.8, 10, 4), new T.MeshLambertMaterial({ color: 0xfff2dc, side: T.DoubleSide }), 3.82, 1.75, 1.2, null, true);
+  cloth.rotation.y = -Math.PI / 2;
+  var clothBase = cloth.geometry.attributes.position.array.slice();
+  // 黒板
+  box(5.4, 1.35, 0.08, wood, 0, 1.6, -4.97);
+  add(new T.PlaneGeometry(5.2, 1.2), new T.MeshLambertMaterial({ map: picture(1040, 240, function (g, w, h) {
+    g.fillStyle = "#2c5245"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(90, 40, 320, 90);
+    g.fillStyle = "#f5f3e6"; g.textAlign = "center"; g.font = "bold 46px 'Hiragino Maru Gothic ProN', sans-serif";
+    g.fillText("文化祭まで あと3日", 560, 92); g.font = "32px 'Hiragino Maru Gothic ProN', sans-serif"; g.fillText("劇のれんしゅう 4時から", 560, 158);
+  }) }), 0, 1.6, -4.92);
+  // 机といす
+  var legGeo = new T.BoxGeometry(0.04, 0.7, 0.04);
+  [-2.2, 0.1, 2.7].forEach(function (x) {
+    [0, 1.6, 3.2].forEach(function (z) {
+      box(0.9, 0.05, 0.6, wood, x, 0.72, z); box(0.8, 0.12, 0.5, steel, x, 0.63, z);
+      [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { add(legGeo, steel, x + a * 0.4, 0.35, z + b * 0.25); }); });
+      box(0.42, 0.04, 0.4, wood, x, 0.42, z + 0.52); box(0.42, 0.26, 0.04, wood, x, 0.74, z + 0.72);
+      [-1, 1].forEach(function (a) { box(0.03, 0.62, 0.03, steel, x + a * 0.18, 0.4, z + 0.71); box(0.03, 0.42, 0.03, steel, x + a * 0.18, 0.21, z + 0.35); });
+    });
+  });
+
+  // ----- 花びん・水・ノート -----
+  var vase = new T.Group(); scene.add(vase);
+  add(new T.CylinderGeometry(0.07, 0.085, 0.26, 16), 0x5f9fc0, 0, 0.13, 0, vase);
+  [[0, 0, 0xfff0a0], [0.07, 0.03, 0xff8f9c], [-0.06, 0.05, 0xffffff]].forEach(function (f, k) {
+    add(new T.CylinderGeometry(0.008, 0.008, 0.26, 5), 0x5d8a4d, f[0] * 0.6, 0.36, f[1], vase);
+    add(new T.IcosahedronGeometry(0.06, 1), f[2], f[0], 0.48 + k * 0.03, f[1], vase);
+  });
+  var water = mat(0x9fd4ea, { transparent: true, opacity: 0.78, emissive: 0x24414d });
+  var puddle = new T.Group(); puddle.position.set(2.7, 0.752, 0); scene.add(puddle);
+  [[0, 0, 0.22], [0.2, 0.06, 0.17], [-0.2, -0.05, 0.16], [-0.05, 0.14, 0.13]].forEach(function (p) {
+    add(new T.CylinderGeometry(p[2], p[2], 0.008, 20), water, p[0], 0, p[1], puddle, true);
+  });
+  var spill = add(new T.CylinderGeometry(0.34, 0.34, 0.008, 24), water, 2.5, 0.006, -0.5, null, true);
+  var note = new T.Group(); scene.add(note);
+  box(0.26, 0.36, 0.025, 0xff8fa8, 0, 0, 0, note);
+  add(new T.PlaneGeometry(0.18, 0.11), new T.MeshLambertMaterial({ map: picture(180, 110, function (g, w, h) {
+    g.fillStyle = "#fffdf5"; g.fillRect(0, 0, w, h); g.fillStyle = "#40344a"; g.textAlign = "center"; g.font = "bold 50px sans-serif"; g.fillText("台本", w / 2, 55); g.font = "28px sans-serif"; g.fillText("ミオ", w / 2, 94);
+  }) }), 0, 0.07, 0.014, note, true);
+  [[-0.07, -0.1, 0.05], [0.05, -0.13, 0.035], [0.09, 0.15, 0.03]].forEach(function (p) {   // ぬれたしみ
+    add(new T.CircleGeometry(p[2], 18), mat(0xb0607c), p[0], p[1], 0.0135, note, true);
+  });
+  var drops = [0, 1, 2].map(function () { return add(new T.SphereGeometry(0.014, 8, 8), water, 0, 0, 0, null, true); });
+
+  // ----- 顔 -----
+  function face(kind) {
+    return picture(256, 256, function (g) {
+      g.lineCap = "round"; g.strokeStyle = g.fillStyle = "#33242c"; g.lineWidth = 9;
+      function line(a) { g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(a[2], a[3], a[4], a[5]); g.stroke(); }
+      function eyes(rx, ry) { [78, 178].forEach(function (x) { g.beginPath(); g.ellipse(x, 120, rx, ry, 0, 0, 7); g.fill(); g.save(); g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 4, 112, 4.5, 0, 7); g.fill(); g.restore(); }); }
+      g.save(); g.fillStyle = "rgba(255,120,100,.28)"; [52, 204].forEach(function (x) { g.beginPath(); g.ellipse(x, 160, 20, 12, 0, 0, 7); g.fill(); }); g.restore();
+      var sad = kind === "worry" || kind === "tear" || kind === "stiff";
+      eyes(kind === "shock" ? 10 : 12, kind === "shock" ? 13 : 17);
+      line(sad ? [52, 92, 74, 78, 98, 76] : kind === "shock" ? [54, 78, 78, 62, 100, 76] : [56, 86, 78, 78, 100, 86]);
+      line(sad ? [204, 92, 182, 78, 158, 76] : kind === "shock" ? [202, 78, 178, 62, 156, 76] : [200, 86, 178, 78, 156, 86]);
+      if (kind === "shock") { g.beginPath(); g.ellipse(128, 188, 12, 17, 0, 0, 7); g.fill(); }
+      else if (kind === "smile") { g.beginPath(); g.moveTo(88, 172); g.quadraticCurveTo(128, 184, 170, 170); g.quadraticCurveTo(128, 226, 88, 172); g.fill(); }
+      else if (kind === "normal") line([108, 184, 128, 194, 148, 184]);
+      else if (kind === "stiff") line([98, 186, 128, 192, 162, 180]);
+      else line([106, 194, 128, 180, 150, 194]);
+      if (kind === "tear") { g.fillStyle = "#7cc8f2"; [66, 190].forEach(function (x) { g.beginPath(); g.ellipse(x, 152, 8, 15, 0, 0, 7); g.fill(); }); }
+      if (kind === "stiff" || kind === "smile") { g.fillStyle = "#7cc8f2"; g.beginPath(); g.ellipse(222, 84, 8, 14, 0, 0, 7); g.fill(); }
+    });
+  }
+  var faces = {};
+  ["normal", "worry", "shock", "stiff", "smile", "tear"].forEach(function (k) { faces[k] = face(k); });
+
+  // ----- 人（正面は +z）-----
+  function person(c) {
+    var g = new T.Group(), skin = mat(0xffd9bd), cloth = mat(c.color), navy = mat(0x39405e), hair = mat(c.hair, { side: T.DoubleSide });
+    var body = new T.Group(), head = new T.Group(); g.add(body, head); scene.add(g);
+    [-0.09, 0.09].forEach(function (x) { add(new T.CylinderGeometry(0.06, 0.055, 0.62, 10), navy, x, 0.36, 0, body); box(0.11, 0.07, 0.22, 0xf5f1ea, x, 0.035, 0.03, body); });
+    if (c.long) add(new T.CylinderGeometry(0.17, 0.28, 0.34, 18), navy, 0, 0.7, 0, body);
+    add(new T.CylinderGeometry(0.15, 0.2, 0.56, 18), cloth, 0, 0.98, 0, body);
+    add(new T.SphereGeometry(0.15, 18, 10), cloth, 0, 1.25, 0, body).scale.y = 0.5;
+    add(new T.CylinderGeometry(0.06, 0.06, 0.12, 10), skin, 0, 1.31, 0, body);
+    head.position.y = 1.52;
+    add(new T.SphereGeometry(0.22, 28, 22), skin, 0, 0, 0, head);
+    var f = add(new T.SphereGeometry(0.2225, 20, 20, Math.PI / 2 - 0.85, 1.7, Math.PI / 2 - 0.8, 1.6), new T.MeshLambertMaterial({ map: faces.normal, transparent: true }), 0, 0, 0, head, true);
+    var top = add(new T.SphereGeometry(0.242, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.43), hair, 0, 0.012, -0.012, head); top.rotation.x = -0.28;
+    add(new T.SphereGeometry(0.242, 24, 20, Math.PI * 0.97, Math.PI * 1.06, 0, Math.PI * 0.72), hair, 0, 0.012, -0.012, head);
+    if (c.long) add(new T.CylinderGeometry(0.235, 0.21, 0.3, 24, 1, true, Math.PI * 0.45, Math.PI * 1.1), hair, 0, -0.14, -0.012, head);
+    if (c.bag) {
+      var bag = new T.Group(); bag.position.set(0.27, 0.78, -0.1); body.add(bag);
+      box(0.14, 0.3, 0.42, 0x5a3f58, 0, 0, 0, bag);
+      var strap = box(0.04, 0.6, 0.05, 0x3f2c40, -0.12, 0.3, 0.05, bag); strap.rotation.z = 0.35;
+    }
+    var arms = [-1, 1].map(function (sd) {
+      var a = new T.Group(); a.position.set(sd * 0.185, 1.21, 0); g.add(a);
+      add(new T.CylinderGeometry(0.05, 0.045, 0.44, 10), cloth, 0, -0.2, 0, a);
+      add(new T.SphereGeometry(0.05, 12, 10), skin, 0, -0.45, 0, a);
+      return a;
+    });
+    return { g: g, body: body, head: head, face: f, arms: arms };
+  }
+  var men = {};
+  ORDER.forEach(function (id) { men[id] = person(CAST[id]); });
+
+  // ----- 出来事を動かす：前のコマ → いまのコマ へ、なめらかに -----
+  var from = BEFORE, to = BEFORE, t = 1, wait = 0, look = { x: 0, y: 0 };
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function mix(a, b, k) { return a + (b - a) * k; }
+  function ease(k) { return k * k * (3 - 2 * k); }
+
+  function hold(where, out) {          // ノートの場所
+    if (where === "desk") { out.p.set(2.62, 0.78, 0); out.q.setFromEuler(new T.Euler(-Math.PI / 2, 0, 0.2)); return out; }
+    var g = men.souta.g, fr = where === "front";
+    out.p.set(0, fr ? 1.13 : 0.86, fr ? 0.46 : -0.33).applyQuaternion(g.quaternion).add(g.position);
+    out.q.copy(g.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(fr ? 0.45 : 0, fr ? (eyeIs("souta") ? Math.PI : 0) : Math.PI, 0)));
+    if (fr && eyeIs("souta")) out.q.copy(g.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(-0.75, Math.PI, 0, "YXZ")));
+    return out;
+  }
+  function eyeIs(id) { return !$("hud").hidden && eye === id; }
+  function spot() { return { p: new T.Vector3(), q: new T.Quaternion() }; }
+  var h1 = spot(), h2 = spot(), target = new T.Vector3(), arm = { desk: 0, front: -1.15, back: 0.55 };
+
+  function frame3d(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (wait > 0) wait -= dt; else t = Math.min(1, t + dt / (still ? 0.01 : 1.1));
+    var k = ease(t), sec = now / 1000;
+
+    ORDER.forEach(function (id) {
+      var m = men[id], a = from.at[id], b = to.at[id];
+      var x = mix(a[0], b[0], k), z = mix(a[1], b[1], k), far = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      var y1 = Math.atan2(a[2] - a[0], a[4] - a[1]), y2 = Math.atan2(b[2] - b[0], b[4] - b[1]);
+      var d = Math.atan2(Math.sin(y2 - y1), Math.cos(y2 - y1));
+      var bob = t < 1 && far > 0.3 ? Math.abs(Math.sin(t * far * 3.2)) * 0.035 : 0;
+      m.g.position.set(x, bob, z);
+      m.g.rotation.y = y1 + d * ease(Math.min(1, t * 1.6));
+      m.face.material.map = faces[(t > 0.4 ? b : a)[5]];
+      var mine = eyeIs(id);
+      m.head.visible = m.body.visible = !mine;
+      var r = id === "souta" ? mix(arm[from.note], arm[to.note], k) : 0;
+      m.arms.forEach(function (o, n) {
+        o.rotation.x = r + (r || !bob ? 0 : Math.sin(t * far * 3.2) * (n ? 0.5 : -0.5));
+        o.rotation.z = r ? (n ? -0.22 : 0.22) : (n ? 0.1 : -0.1);
+        o.visible = !mine || r !== 0;
+      });
+      if (mine) {
+        var p1 = Math.atan2(a[3] - 1.5, Math.hypot(a[2] - a[0], a[4] - a[1])), p2 = Math.atan2(b[3] - 1.5, Math.hypot(b[2] - b[0], b[4] - b[1]));
+        var yaw = m.g.rotation.y + look.x, pit = Math.max(-1.3, Math.min(1.2, mix(p1, p2, k) + look.y));
+        cam.position.set(x, 1.5 + bob, z);
+        target.set(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), Math.cos(yaw) * Math.cos(pit)).add(cam.position);
+        cam.lookAt(target);
+      }
+    });
+
+    door.position.z = -3 + 1.15 * mix(from.door, to.door, ease(Math.min(1, t * 2)));
+    var v = mix(from.vase, to.vase, Math.min(1, t * 1.8)); v = v * v;
+    vase.position.set(mix(3.6, 2.98, v), mix(0.93, 0.83, v) + Math.sin(v * Math.PI) * 0.08, mix(0.1, 0.06, v));
+    vase.rotation.z = v * 1.62;
+    var w = Math.max(0.001, mix(from.vase, to.vase, Math.max(0, t * 2 - 1)));
+    puddle.scale.set(w, 1, w); spill.scale.set(w, 1, w); puddle.visible = spill.visible = w > 0.01;
+
+    men.souta.g.updateMatrixWorld();
+    hold(from.note, h1); hold(to.note, h2);
+    note.position.lerpVectors(h1.p, h2.p, k); note.quaternion.slerpQuaternions(h1.q, h2.q, k);
+    drops.forEach(function (o, n) {
+      var q = (sec * 0.9 + n / 3) % 1;
+      o.visible = to.note !== "desk";
+      o.position.set(note.position.x + (n - 1) * 0.05, Math.max(0.01, note.position.y - 0.18 - q * q * 1.1), note.position.z);
+    });
+
+    var pos = cloth.geometry.attributes.position;
+    for (var i = 0; i < pos.count; i++) {
+      var cx = clothBase[i * 3], cy = clothBase[i * 3 + 1], down = (0.9 - cy) / 1.8;
+      pos.setZ(i, Math.sin(cx * 13) * 0.035 + (still ? 0.1 : 0.14 + Math.sin(sec * 1.3 + cx * 2) * 0.1) * down);
+    }
+    pos.needsUpdate = true; cloth.geometry.computeVertexNormals();
+
+    if ($("hud").hidden) {             // タイトルなどのうしろでは、教室を引いて見せる
+      cam.position.set(-3.2, 1.9, 4.4); cam.lookAt(1.4, 1.1, -1.6);
+    }
+    renderer.render(scene, cam);
+    requestAnimationFrame(frame3d);
+  }
+
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    cam.aspect = w / h;
+    // たて長の画面でも、横に 58 度は見えるようにする
+    cam.fov = Math.min(88, Math.max(58, 2 * Math.atan(Math.tan(58 * Math.PI / 360) / cam.aspect) * 180 / Math.PI));
+    cam.setViewOffset(w, h, 0, h * 0.1, w, h);   // 下の字幕にかくれないよう、まん中を少し上にずらす
+    cam.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize); resize();
+
+  // ドラッグで、まわりを見る
+  var drag = null, el = renderer.domElement;
+  el.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    look.x = Math.max(-1.3, Math.min(1.3, look.x + (e.clientX - drag[0]) * 0.004));
+    look.y = Math.max(-0.7, Math.min(0.7, look.y + (e.clientY - drag[1]) * 0.004));
+    drag = [e.clientX, e.clientY];
+  });
+  ["pointerup", "pointercancel"].forEach(function (n) { el.addEventListener(n, function () { drag = null; }); });
+
+  var last = performance.now();
+  requestAnimationFrame(frame3d);
+  return {   // jump：すぐその形にする ／ go：いまの形から動かす（目をあけるときは、開ききるまで少し待つ）
+    jump: function (st) { from = to = st; t = 1; look.x = look.y = 0; },
+    go: function (st) { from = to; to = st; t = from === to ? 1 : 0; wait = busy ? 0.35 : 0; look.x = look.y = 0; }
+  };
+}
+</script>
+</body>
+</html>
