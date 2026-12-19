@@ -57,6 +57,7 @@ window.GAMES = [
   { id: "ishiritsu0-web-12", title: "影の正体", author: "ishiritsu0-web", date: "2026-12-19 13:42", description: "壁に映るのは影だけ。ドラッグか矢印キーで光の向きを変え、形の変わる影から何の物かを4択で当てたらクリア。全12種類。スマホ・PC 両対応。音なし" },
   { id: "ishiritsu0-web-17", title: "せんびき迷路", author: "ishiritsu0-web", date: "2026-12-19 13:42", description: "マウスで線を描いて道を作り、その線の上だけをキャラが進む迷路。インクには限りがあり、使い切ると描けない。ゴールに着いたらクリア。移動は矢印キーか WASD、PC 向け。音なし" },
   { id: "ishiritsu0-web-24", title: "もうひとつの視点", author: "ishiritsu0-web", date: "2026-12-19 13:46", description: "放課後の教室で起きたひとつの出来事を、3人の目で順番に見る。同じ場面なのに、見る人が変わると最初の印象も変わる。「次へ」で進み、ドラッグでまわりを見回せる。スマホ・PC 両対応。音なし" },
+  { id: "ishiritsu0-web-18", title: "いわないモコ", author: "ishiritsu0-web", date: "2026-12-19 13:44", description: "しゃべらないモコの表情や動きを見て、してほしいことを当てるゲーム。4つの応え方から選び、当たると近づき、外れるとはなれていく。クリック・タップ、1〜4 キーで遊べる。スマホ・PC 両対応。音なし" },
   // ---- masatotaniguchi ----
   { id: "masatotaniguchi", title: "乱世の領主", author: "MasatoTaniguchi", date: "2026-10-29 16:41", description: "応仁の乱から明応九年まで、山城の国衆として家臣を使い、名分を整えて領国を育てる戦国箱庭。スマホ向け" },
   { id: "masatotaniguchi-2", title: "終電まで、あと一曲。", author: "MasatoTaniguchi", date: "2026-12-14 19:06", description: "閉店するレコード喫茶で、終電まであと33分。会話と最後の一曲を選ぶ短編恋愛ゲーム。全14エンド、スマホ対応、試聴・セーブあり。" },
